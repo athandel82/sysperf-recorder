@@ -1,0 +1,52 @@
+{
+  "name": "sysperf-recorder - Rust - Claude Code Sandbox",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": "..",
+    "args": {
+      "TZ": "${localEnv:TZ:Europe/Warsaw}",
+      "CLAUDE_CODE_VERSION": "latest",
+      "GIT_DELTA_VERSION": "0.18.2"
+    }
+  },
+  "runArgs": [
+    "--cap-add=NET_ADMIN",
+    "--cap-add=NET_RAW",
+    "--tty"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "anthropic.claude-code",
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "vadimcn.vscode-lldb",
+        "eamodio.gitlens"
+      ]
+    }
+  },
+  "remoteUser": "node",
+  // Runs on the HOST before the container starts — see .devcontainer/initialize.sh
+  "initializeCommand": "WORKSPACE_FOLDER=${localWorkspaceFolder} .devcontainer/initialize.sh",
+  "mounts": [
+    "source=${localEnv:HOME}/.netrc_poc,target=/home/node/.netrc,type=bind",
+    "source=claude-code-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
+    "source=${localEnv:HOME}/.claude,target=/home/node/.claude,type=bind"
+  ],
+  "containerEnv": {
+    "NODE_OPTIONS": "--max-old-space-size=4096",
+    "CLAUDE_CONFIG_DIR": "/home/node/.claude",
+    "POWERLEVEL9K_DISABLE_GITSTATUS": "true",
+    // Billed-provider key for the opencode/pi explorers; empty when unset on the host.
+    "OPENROUTER_API_KEY": "${localEnv:OPENROUTER_API_KEY}",
+    // Password for `sshpass -e ssh ...`; empty when unset on the host.
+    "SSHPASS": "${localEnv:SSHPASS}"
+  },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=delegated",
+  "workspaceFolder": "/workspace",
+  // "postStartCommand": "sudo /usr/local/bin/init-firewall.sh",
+  // Refresh ccusage's model price list (LiteLLM) so commit cost and the status line price new models.
+  "postStartCommand": "rm -rf ~/.cache/ccusage/http-cache && npx ccusage session --json > /dev/null",
+  "postCreateCommand": "cargo fetch",
+  "waitFor": "postCreateCommand"
+}
