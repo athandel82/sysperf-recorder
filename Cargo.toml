@@ -2,5 +2,16 @@
 name = "sysperf-recorder"
 version = "0.1.0"
 edition = "2024"
+description = "Records and analyses CPU, memory and process data of Linux devices"
+publish = false
 
 [dependencies]
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[lints.clippy]
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+unwrap_used = "warn"
