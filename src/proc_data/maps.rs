@@ -224,6 +224,23 @@ mod tests {
     }
 
     #[test]
+    fn only_a_line_that_starts_with_an_address_range_is_a_mapping() {
+        for (range, mapping) in [
+            ("00400000-7fffABCD", true),
+            ("0-f", true),
+            ("-f", false),
+            ("0-", false),
+            ("0x1-f", false),
+            ("0-0xf", false),
+            ("0", false),
+        ] {
+            let line = format!("{range} r-xp 00000000 08:02 1 /a");
+
+            assert_eq!(mapping_path(&line), mapping.then_some("/a"), "{range}");
+        }
+    }
+
+    #[test]
     fn values_are_added_up_per_library_and_page_sizes_are_the_largest() {
         let text = format!(
             "=== 7\n{HEAD} /b\nKernelPageSize: 4 kB\nMMUPageSize: 64 kB\nRss: 1 kB\n\

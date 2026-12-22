@@ -142,6 +142,19 @@ impl Drop for Background {
     }
 }
 
+/// The settings of a session with a host for which `recorded` keys are known.
+fn client_config(recorded: &[PublicKey]) -> client::Config {
+    client::Config {
+        preferred: Preferred {
+            key: Cow::Owned(host_key::algorithms(recorded)),
+            ..Preferred::DEFAULT
+        },
+        keepalive_interval: Some(KEEPALIVE_INTERVAL),
+        nodelay: true,
+        ..client::Config::default()
+    }
+}
+
 /// A session with a host whose key is trusted.
 struct Session {
     handle: Handle<HostKeyCheck>,
@@ -160,15 +173,7 @@ impl Session {
             Some(known_hosts) => known_hosts.recorded(accept_new)?,
             None => Vec::new(),
         };
-        let config = client::Config {
-            preferred: Preferred {
-                key: Cow::Owned(host_key::algorithms(&recorded)),
-                ..Preferred::DEFAULT
-            },
-            keepalive_interval: Some(KEEPALIVE_INTERVAL),
-            nodelay: true,
-            ..client::Config::default()
-        };
+        let config = client_config(&recorded);
         let check = HostKeyCheck {
             address: address.clone(),
             known_hosts,
@@ -384,5 +389,50 @@ impl client::Handler for HostKeyCheck {
             Decision::Record => self.known_hosts().and_then(|known| known.record(key)),
         };
         checked.map(|()| true).map_err(SessionError::Refused)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+
+    use super::*;
+
+    #[test]
+    fn a_session_is_kept_alive_and_sends_at_once() {
+        let config = client_config(&[]);
+
+        // Sent while a command without an answer is waited for, not only after it.
+        let limit = ConnectOptions::default().command_limit;
+        assert!(
+            config
+                .keepalive_interval
+                .is_some_and(|interval| interval < limit)
+        );
+        assert!(config.nodelay);
+    }
+
+    #[test]
+    fn a_hanging_lookup_does_not_delay_the_end() {
+        let background = Background::start(Interrupt::default()).expect("a runtime");
+        let (started, start) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let ended = Arc::new(AtomicBool::new(false));
+        let lookup_ended = Arc::clone(&ended);
+        // Name lookups run as blocking tasks.
+        let runtime = background.runtime.as_ref().expect("a running runtime");
+        runtime.spawn_blocking(move || {
+            started.send(()).expect("the test waits");
+            // Ends by itself, so that a failing test ends too.
+            let _ = released.recv_timeout(Duration::from_secs(5));
+            lookup_ended.store(true, Ordering::SeqCst);
+        });
+        start.recv().expect("the lookup has started");
+
+        drop(background);
+
+        assert!(!ended.load(Ordering::SeqCst), "the end waited");
+        drop(release);
     }
 }

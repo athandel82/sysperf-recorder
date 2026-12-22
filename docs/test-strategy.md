@@ -43,13 +43,23 @@ trait, passed in by the caller, with its fake in `tests/support/`.
 
 The budgets are proposals; nothing enforces them yet.
 
+## Waiting and time
+
+- A test never depends on a fixed time to pass: it waits for a condition, such as a file, a row or a call of a fake.
+  A fixed pause is allowed only before an interrupt, so that the work under test has begun: the test also passes when
+  the interrupt comes earlier, and the pause is far shorter than any time limit the test checks.
+- A time limit that is not the behaviour under test is generous: 30 seconds in `tests/support/program.rs`.
+- A test on real time checks a lower limit; an upper one only where the time is the behaviour under test.
+- A test that acts while the program runs holds the program at that point, for example in a device command, instead of
+  checking afterwards that it was in time.
+
 ## Coverage
 
 This repository holds no check of the floor. The workspace it is developed in measures line coverage with the tests
 before a commit, and fails below a floor.
 
 - Measured levels: unit, component, acceptance, and multi-component once it exists.
-- Floors: 96.5 percent of lines with the test files counted, 97.5 percent of the lines of `src/` alone (its unit tests
+- Floors: 96.5 percent of lines with the test files counted, 98 percent of the lines of `src/` alone (its unit tests
   included), both measured with `cargo llvm-cov`.
 - Ratchet: only raise them.
 

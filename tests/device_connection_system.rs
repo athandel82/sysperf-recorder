@@ -124,9 +124,11 @@ fn req_req_con_010_interrupted_local_command() {
 
     // When: the program is interrupted
     program.signal(Signal::INT);
-    program.end();
+    let output = program.end();
 
-    // Then: the command's process is gone or a zombie
+    // Then: the program ends for the signal, and the command's process is gone or a zombie
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(err.contains("interrupted by SIGINT"), "{err}");
     let stat = format!("/proc/{id}/stat");
     until("the command ends", || {
         fs::read_to_string(&stat).map_or(true, |text| text.contains(") Z "))

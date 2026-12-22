@@ -156,18 +156,32 @@ mod capture_session {
     use std::time::Duration;
 
     use sysperf_recorder::{
-        CaptureError, CaptureSession, Clock, ConnectOptions, ConnectionError, Host, connect,
+        CaptureError, CaptureSession, Clock, ConnectOptions, ConnectionError, Host, Interrupt,
+        SystemClock, connect,
     };
     use tempfile::TempDir;
 
     use crate::support::{FakeClock, FakeDevice, lines_of, process_sample, record, sample};
 
     #[test]
+    fn the_time_of_the_machine_passes_while_its_clock_sleeps() {
+        let clock = SystemClock::new(Interrupt::default());
+        let time = Duration::from_millis(20);
+        let before = clock.elapsed();
+
+        clock.sleep(time).expect("no interrupt");
+
+        assert!(clock.elapsed() - before >= time);
+    }
+
+    #[test]
     fn a_slow_process_sample_delays_and_skips_cpu_samples() {
-        // Recording time, seconds of the CPU rows
-        for (time, rows) in [
-            (30, &["05", "09", "13", "24", "25", "29", "33"][..]),
-            (15, &["05", "09", "13"][..]),
+        // Recording time, skipped CPU samples, seconds of the CPU rows
+        for (time, skipped, rows) in [
+            (30, 1, &["05", "09", "13", "24", "25", "29", "33"][..]),
+            (15, 1, &["05", "09", "13"][..]),
+            // The recording time ends with the process sample: the samples due at 12 and 16 are not made up.
+            (19, 2, &["05", "09", "13"][..]),
         ] {
             let dir = TempDir::new().expect("temporary directory");
             let clock = FakeClock::new();
@@ -199,7 +213,9 @@ mod capture_session {
                 .collect();
             assert_eq!(
                 warnings,
-                ["Samples skipped, the device answered too late: 1 (sysStat.csv, sysMem.csv)"],
+                [format!(
+                    "Samples skipped, the device answered too late: {skipped} (sysStat.csv, sysMem.csv)"
+                )],
                 "{time}"
             );
         }

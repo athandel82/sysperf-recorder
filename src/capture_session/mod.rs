@@ -674,6 +674,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_process_listed_twice_is_asked_once_and_named_unless_in_doubt() {
+        // Names of the process 1, name it gets
+        for (names, name) in [(["init", "init"], "init"), (["init", "b"], "")] {
+            let line = |pid: u32, name: &str| {
+                format!("{pid} ({name}) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1 1\n")
+            };
+            let text = format!(
+                "1.0 1.0\ncpu 1 2 3 4\ncpu0 1\n=== processes\n{}{}{}",
+                line(1, names[0]),
+                line(2, "a"),
+                line(1, names[1])
+            );
+            let sample = ProcessSample::parse(&text).expect("a valid sample");
+
+            let found = processes_with_memory(&sample.processes);
+
+            assert_eq!(found, [(1, name), (2, "a")], "{names:?}");
+        }
+    }
+
+    #[test]
     fn a_new_directory_with_a_foreign_file_stays() {
         let directory = tempfile::TempDir::new().expect("temporary directory");
         let own = directory.path().join("sysStat.csv");

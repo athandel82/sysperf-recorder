@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use rustix::process::Signal;
 use sysperf_recorder::{ConnectionError, DeviceConnection, Host};
@@ -11,7 +12,7 @@ use tempfile::TempDir;
 mod program;
 mod support;
 
-use program::{Program, until};
+use program::{Program, fake_cat, until};
 use support::{
     FakeClock, FakeDevice, Outcome, directories, lines_of, local_config, record, run_args,
     run_config, sample,
@@ -281,20 +282,72 @@ fn req_req_cli_006_without_process_memory() {
 
 #[test]
 fn an_ignored_signal_stays_ignored() {
-    // As under `nohup`.
+    // As under `nohup` or in the background job of a script, with a device command that waits.
     let dir = TempDir::new().expect("temporary directory");
-    let program = Program::start(dir.path(), "trap '' HUP;", &["-t", "2", "--no-memory"]);
-    let parent = dir.path().join("result");
-    until("a memory row", || {
-        directories(&parent).first().is_some_and(|result| {
-            fs::read_to_string(result.join("sysMem.csv"))
-                .is_ok_and(|text| text.matches('\n').count() > 1)
-        })
-    });
+    let wait =
+        "touch waiting; until [ -e go ]; do sleep 0.01; done; PATH=${PATH#*:} exec cat \"$@\"";
+    let before = format!("{} trap '' HUP INT TERM;", fake_cat(dir.path(), wait));
+    let program = Program::start(dir.path(), &before, &["-t", "1", "--no-memory"]);
+    until("the command waits", || dir.path().join("waiting").exists());
 
-    program.signal(Signal::HUP);
+    for signal in [Signal::HUP, Signal::INT, Signal::TERM] {
+        program.signal(signal);
+    }
+    fs::write(dir.path().join("go"), "").expect("writable test directory");
     let output = program.end();
 
     let err = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(0), "{err}");
+}
+
+/// The local time of the shell in the time zone of `ZONE`, in the form of a result directory.
+fn shell_time() -> String {
+    let output = Command::new("sh")
+        .args(["-c", &format!("{ZONE} date +%Y%m%d%H%M%S")])
+        .output()
+        .expect("a shell");
+    String::from_utf8(output.stdout)
+        .expect("a date")
+        .trim_end()
+        .to_owned()
+}
+
+/// Shell text that sets a time zone no machine is likely to use.
+const ZONE: &str = "TZ=TST-5:17; export TZ;";
+
+#[test]
+fn a_recording_takes_its_time_and_carries_the_local_time() {
+    let dir = TempDir::new().expect("temporary directory");
+    let before = shell_time();
+    let start = Instant::now();
+
+    let output = Program::start(dir.path(), ZONE, &["-t", "1", "--no-memory"]).end();
+
+    let taken = start.elapsed();
+    let after = shell_time();
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{err}");
+    assert!(taken >= Duration::from_secs(1), "{taken:?}");
+    let result = directories(&dir.path().join("result")).remove(0);
+    let name = result.file_name().expect("a name").to_string_lossy();
+    let started = name.split('_').next().expect("the start time");
+    assert!(
+        (before.as_str()..=after.as_str()).contains(&started),
+        "{before} {started} {after}"
+    );
+}
+
+#[test]
+fn a_local_command_that_cannot_be_started_is_an_error() {
+    let dir = TempDir::new().expect("temporary directory");
+
+    // No `sh` in the search path of the program.
+    let program = Program::start(dir.path(), "PATH=/nonexistent; export PATH;", &["-t", "1"]);
+    let output = program.end();
+
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert_eq!(err.lines().count(), 1, "{err}");
+    let message = "error: this machine: cannot run a command: ";
+    assert!(err.starts_with(message), "{err}");
 }
