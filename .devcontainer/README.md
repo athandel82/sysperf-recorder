@@ -9,6 +9,7 @@ This directory contains the configuration for a secure, containerized developmen
   - `claude-code`: Pre-installed and configured.
   - `copilot`: GitHub Copilot CLI, pre-installed (`@github/copilot`); its sessions live in `~/.copilot`, which is not
     persisted across rebuilds.
+  - `uv`: Python tool installer, pre-installed into `~/.local/bin`.
   - `agy`: Antigravity CLI, pre-installed into `~/.local/bin`.
   - `cargo`, `rustc`, `rustfmt`, `clippy`, `rust-analyzer`, `build-essential`, `pkg-config`.
   - `fzf`, `zsh`, `gh` (GitHub CLI), `git-delta`, `git-lfs`, `zstd`.

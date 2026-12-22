@@ -82,6 +82,11 @@ RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | \
     --default-toolchain "${RUST_VERSION}" \
     --component rustfmt,clippy,rust-analyzer,rust-src
 
+# Install uv into ~/.local/bin (Python tool installer)
+ENV PATH=/home/node/.local/bin:$PATH
+RUN curl --proto '=https' --tlsv1.2 -fsSL https://astral.sh/uv/install.sh | \
+  env UV_NO_MODIFY_PATH=1 sh
+
 # Install Powerlevel10k (standalone, no Oh My Zsh required)
 RUN git clone --depth=1 https://github.com/romkatv/powerlevel10k.git ~/powerlevel10k
 
