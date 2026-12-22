@@ -1,0 +1,76 @@
+[DOCUMENT]
+TITLE: Device connection
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Approved, Implemented, Deprecated)
+    REQUIRED: True
+  - TITLE: FEATURE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: VERIFICATION_METHOD
+    TYPE: SingleChoice(test, analysis, review)
+    REQUIRED: True
+  - TITLE: TEST_LEVELS
+    TYPE: String
+    REQUIRED: False
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+
+[TEXT]
+STATEMENT: >>>
+Overview (informative; not a requirement).
+
+Purpose: the one way from the program to the device.
+
+Used by: the capture session.
+
+Main features:
+- Local Connection: recording the machine the program runs on.
+
+Terms: see the glossary.
+
+Not specified here: what a device command means.
+
+Owner: device_connection in the architecture document.
+<<<
+
+[[SECTION]]
+TITLE: Local Connection
+
+[REQUIREMENT]
+UID: REQ-CON-001
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-LOCAL
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Local device
+STATEMENT: While the connection type is local, the device connection shall run device commands on the machine the program runs on.
+RATIONALE: A tester could not record a machine without a network login.
+COMMENT: Not in the Python tool.
+
+[[/SECTION]]

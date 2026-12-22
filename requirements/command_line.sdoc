@@ -1,0 +1,103 @@
+[DOCUMENT]
+TITLE: Command line
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Approved, Implemented, Deprecated)
+    REQUIRED: True
+  - TITLE: FEATURE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: VERIFICATION_METHOD
+    TYPE: SingleChoice(test, analysis, review)
+    REQUIRED: True
+  - TITLE: TEST_LEVELS
+    TYPE: String
+    REQUIRED: False
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+
+[TEXT]
+STATEMENT: >>>
+Overview (informative; not a requirement).
+
+Purpose: the one place where a tester's input and the program's errors meet the tester.
+
+Used by: testers and test automation, through the sysperf-recorder program.
+
+Main features:
+- Commands: running a scenario.
+- Messages: where the result is and why a command failed.
+
+Terms: see the glossary.
+
+Not specified here: the configuration file, the recorded files and the device connection.
+
+Owner: command_line in the architecture document.
+<<<
+
+[[SECTION]]
+TITLE: Commands
+
+[REQUIREMENT]
+UID: REQ-CLI-001
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Scenario run
+STATEMENT: When the test command is given, the command line shall record the named scenario under the given recording name and for the given recording time.
+RATIONALE: Without it a tester cannot tell recordings apart or fit them to a test.
+COMMENT: -n/--name defaults to the scenario name in capitals, -t/--time to 360 seconds, -c/--config to config.yaml in the current directory. Scenario: base_load.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Messages
+
+[REQUIREMENT]
+UID: REQ-CLI-002
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Result directory message
+STATEMENT: When a recording ends, the command line shall print the path of its result directory.
+RATIONALE: The directory name holds the start time, so the tester would have to search for it.
+
+[REQUIREMENT]
+UID: REQ-CLI-003
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Failure report
+STATEMENT: If a command fails, the command line shall exit with code 1 after printing the cause as one line on standard error.
+RATIONALE: Test automation would take a failed recording for a good one.
+COMMENT: Wrong arguments exit with code 2 and a usage text. Differs from the Python tool, which logs most failures and exits with 0.
+
+[[/SECTION]]

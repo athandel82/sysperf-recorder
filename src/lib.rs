@@ -1,0 +1,13 @@
+//! Records CPU data of Linux devices: the behaviour behind the `sysperf-recorder` program.
+
+mod capture_session;
+mod command_line;
+mod configuration;
+mod device_connection;
+mod proc_data;
+
+pub use capture_session::{CaptureError, CaptureSession, Clock, SystemClock};
+pub use command_line::{Connect, System, run};
+pub use configuration::{Configuration, ConfigurationError, Host};
+pub use device_connection::{ConnectionError, DeviceConnection, connect};
+pub use proc_data::{CpuSample, ProcDataError};

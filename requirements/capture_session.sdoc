@@ -1,0 +1,135 @@
+[DOCUMENT]
+TITLE: Capture session
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Approved, Implemented, Deprecated)
+    REQUIRED: True
+  - TITLE: FEATURE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: VERIFICATION_METHOD
+    TYPE: SingleChoice(test, analysis, review)
+    REQUIRED: True
+  - TITLE: TEST_LEVELS
+    TYPE: String
+    REQUIRED: False
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+
+[TEXT]
+STATEMENT: >>>
+Overview (informative; not a requirement).
+
+Purpose: keeps the names, columns and timing of a recording in one place.
+
+Used by: the command line; testers and their evaluations read the files.
+
+Main features:
+- Result Directory: where a recording goes.
+- CPU Samples: the content and timing of sysStat.csv.
+
+Terms: see the glossary.
+
+Not specified here: how a command reaches the device.
+
+Owner: capture_session in the architecture document.
+<<<
+
+[[SECTION]]
+TITLE: Result Directory
+
+[REQUIREMENT]
+UID: REQ-CAP-001
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Result directory
+STATEMENT: The capture session shall write each recording to a new directory named after its start time and its recording name.
+RATIONALE: Recordings would overwrite or mix with each other.
+COMMENT: <YYYYmmddHHMMSS>_<recording name> in local time, as the Python tool names it.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: CPU Samples
+
+[REQUIREMENT]
+UID: REQ-CAP-002
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Column names of sysStat.csv
+STATEMENT: The capture session shall give sysStat.csv the column names of the Python tool perf_capture.
+RATIONALE: Existing evaluations of sysStat.csv would stop working.
+
+[REQUIREMENT]
+UID: REQ-CAP-003
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: CPU sample row
+STATEMENT: The capture session shall write each CPU sample as one row of sysStat.csv that holds one field per column.
+RATIONALE: A value under the wrong column name gives wrong results without any sign of it.
+COMMENT: A counter the kernel does not provide is an empty field.
+
+[REQUIREMENT]
+UID: REQ-CAP-004
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Idle share
+STATEMENT: The capture session shall record in the column idle_proc the idle share of the device since the previous CPU sample.
+RATIONALE: The tester could not trust the CPU load on a device with several cores.
+COMMENT: The term idle share is defined in the glossary; the first row has none. The Python tool does not divide by the number of cores and gives values such as -1824 % load.
+
+[REQUIREMENT]
+UID: REQ-CAP-005
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Sampling interval
+STATEMENT: The capture session shall take a CPU sample every 4 seconds until the recording time has passed.
+RATIONALE: Short load peaks would be missed, or the recording would not cover the test.
+COMMENT: The first sample is taken at once. A sample that takes longer than 4 seconds skips the times it missed.
+
+[REQUIREMENT]
+UID: REQ-CAP-006
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Failed sample
+STATEMENT: If a CPU sample fails, the capture session shall end the recording with an error and keep the rows already written.
+RATIONALE: Hours of recording would be lost, or a gap would look like an idle device.
+
+[[/SECTION]]

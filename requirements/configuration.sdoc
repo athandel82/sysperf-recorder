@@ -1,0 +1,87 @@
+[DOCUMENT]
+TITLE: Configuration
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Approved, Implemented, Deprecated)
+    REQUIRED: True
+  - TITLE: FEATURE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: VERIFICATION_METHOD
+    TYPE: SingleChoice(test, analysis, review)
+    REQUIRED: True
+  - TITLE: TEST_LEVELS
+    TYPE: String
+    REQUIRED: False
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+
+[TEXT]
+STATEMENT: >>>
+Overview (informative; not a requirement).
+
+Purpose: reads the settings of a recording and rejects a wrong one before anything is recorded.
+
+Used by: the command line; testers write the file.
+
+Main features:
+- Configuration File: the settings taken from it and how a faulty one is reported.
+
+Terms: see the glossary.
+
+Not specified here: command line arguments.
+
+Owner: configuration in the architecture document.
+<<<
+
+[[SECTION]]
+TITLE: Configuration File
+
+[REQUIREMENT]
+UID: REQ-CFG-001
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-CONFIG
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Settings from the file
+STATEMENT: The configuration shall take the connection type and the parent directory of the results from the configuration file.
+RATIONALE: The tester would record the wrong device or not find the results.
+COMMENT: Keys host.connection and result_dir; result_dir defaults to ./result/ and is relative to the current directory. The Python tool accepts --config and ignores it.
+
+[REQUIREMENT]
+UID: REQ-CFG-002
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-CONFIG
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Invalid configuration
+STATEMENT: If the configuration file is missing or invalid, the configuration shall fail with an error naming the file and the cause.
+RATIONALE: The tester would have to guess which setting is wrong.
+COMMENT: Invalid means: no YAML, an unknown key, a missing mandatory key or a value outside those supported.
+
+[[/SECTION]]

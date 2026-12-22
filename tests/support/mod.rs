@@ -1,0 +1,215 @@
+//! Fakes of the seams `Connect` and `Clock`, and a runner for the program.
+
+// No test target uses every helper.
+#![allow(dead_code)]
+
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use sysperf_recorder::{Clock, Connect, ConnectionError, DeviceConnection, Host, System, run};
+
+/// A clock that only moves when it is told to.
+#[derive(Clone)]
+pub struct FakeClock {
+    start: jiff::civil::DateTime,
+    passed: Rc<Cell<Duration>>,
+}
+
+impl FakeClock {
+    pub fn new() -> Self {
+        Self {
+            start: jiff::civil::date(2026, 1, 2).at(3, 4, 5, 0),
+            passed: Rc::default(),
+        }
+    }
+
+    pub fn advance(&self, time: Duration) {
+        self.passed.set(self.passed.get() + time);
+    }
+}
+
+impl Clock for FakeClock {
+    fn now(&self) -> jiff::civil::DateTime {
+        self.start
+            .checked_add(jiff::SignedDuration::try_from(self.passed.get()).expect("short time"))
+            .expect("date in range")
+    }
+
+    fn elapsed(&self) -> Duration {
+        self.passed.get()
+    }
+
+    fn sleep(&self, time: Duration) {
+        self.advance(time);
+    }
+}
+
+type Answer = Result<String, ConnectionError>;
+
+#[derive(Default)]
+struct DeviceState {
+    answers: VecDeque<(Answer, Duration)>,
+    clock: Option<FakeClock>,
+    commands: Vec<String>,
+}
+
+/// A device that answers from a list and repeats the last answer.
+#[derive(Clone, Default)]
+pub struct FakeDevice {
+    state: Rc<RefCell<DeviceState>>,
+}
+
+impl FakeDevice {
+    pub fn new(answers: impl IntoIterator<Item = Answer>) -> Self {
+        let device = Self::default();
+        device.state.borrow_mut().answers = answers
+            .into_iter()
+            .map(|answer| (answer, Duration::ZERO))
+            .collect();
+        device
+    }
+
+    /// A device whose answers each take the given time on `clock`.
+    pub fn slow(clock: &FakeClock, answers: impl IntoIterator<Item = (Answer, Duration)>) -> Self {
+        let device = Self::default();
+        {
+            let mut state = device.state.borrow_mut();
+            state.answers = answers.into_iter().collect();
+            state.clock = Some(clock.clone());
+        }
+        device
+    }
+
+    pub fn commands(&self) -> Vec<String> {
+        self.state.borrow().commands.clone()
+    }
+}
+
+impl DeviceConnection for FakeDevice {
+    fn execute(&mut self, command: &str) -> Answer {
+        let mut state = self.state.borrow_mut();
+        state.commands.push(command.to_owned());
+        let next = if state.answers.len() > 1 {
+            state.answers.pop_front()
+        } else {
+            state.answers.front().cloned()
+        };
+        let (answer, time) = next.expect("the fake device has an answer");
+        if let Some(clock) = &state.clock {
+            clock.advance(time);
+        }
+        answer
+    }
+}
+
+/// The output of the sample command for one core.
+pub fn sample() -> Answer {
+    Ok("1000.00 500.00\ncpu 1 2 3 4 5 6 7 8 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\n".to_owned())
+}
+
+/// What one run of the program left behind.
+pub struct Outcome {
+    pub code: u8,
+    pub out: String,
+    pub err: String,
+    /// The directories in the result directory, sorted.
+    pub results: Vec<PathBuf>,
+}
+
+impl Outcome {
+    /// The only result directory.
+    pub fn result(&self) -> &Path {
+        assert_eq!(self.results.len(), 1, "one result directory: {}", self.err);
+        &self.results[0]
+    }
+
+    /// The lines of `sysStat.csv` in the only result directory.
+    pub fn stat_lines(&self) -> Vec<String> {
+        lines_of(&self.result().join("sysStat.csv"))
+    }
+}
+
+pub fn lines_of(file: &Path) -> Vec<String> {
+    let text = fs::read_to_string(file).expect("readable result file");
+    text.lines().map(str::to_owned).collect()
+}
+
+/// A configuration that records this machine into `<dir>/result`.
+pub fn local_config(dir: &Path) -> String {
+    format!(
+        "host:\n  connection: local\nresult_dir: {}\n",
+        dir.join("result").display()
+    )
+}
+
+/// Runs the program with `args` as they are, without the program name.
+pub fn run_args(args: &[&str], connect: Connect, clock: &FakeClock) -> (u8, String, String) {
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let args = std::iter::once("sysperf-recorder")
+        .chain(args.iter().copied())
+        .map(OsString::from);
+    let code = run(
+        args,
+        System {
+            connect,
+            clock,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+    (
+        code,
+        String::from_utf8(out).expect("UTF-8 output"),
+        String::from_utf8(err).expect("UTF-8 errors"),
+    )
+}
+
+/// Writes `config` to a file in `dir` and runs the program with `-c <file>` added to `args`;
+/// the results are the directories in `<dir>/result`.
+pub fn run_config(
+    dir: &Path,
+    config: &str,
+    args: &[&str],
+    connect: Connect,
+    clock: &FakeClock,
+) -> Outcome {
+    let file = dir.join("config.yaml");
+    fs::write(&file, config).expect("writable test directory");
+    let file = file.to_str().expect("UTF-8 path");
+    let mut all = args.to_vec();
+    all.extend(["-c", file]);
+    let (code, out, err) = run_args(&all, connect, clock);
+    Outcome {
+        code,
+        out,
+        err,
+        results: directories(&dir.join("result")),
+    }
+}
+
+/// Records `base_load` into `<dir>/result` from a fake device.
+pub fn record(dir: &Path, args: &[&str], device: &FakeDevice, clock: &FakeClock) -> Outcome {
+    let mut all = vec!["test", "base_load"];
+    all.extend(args);
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        Ok(Box::new(device.clone()))
+    };
+    run_config(dir, &local_config(dir), &all, &connect, clock)
+}
+
+pub fn directories(parent: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(parent) else {
+        return Vec::new();
+    };
+    let mut found: Vec<PathBuf> = entries
+        .map(|entry| entry.expect("readable directory").path())
+        .collect();
+    found.sort();
+    found
+}
