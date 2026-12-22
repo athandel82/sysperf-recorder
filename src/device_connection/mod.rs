@@ -1,0 +1,175 @@
+//! Runs commands on the device.
+
+mod host_key;
+mod local;
+mod ssh;
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use crate::configuration::Host;
+
+/// The one seam to the device.
+pub trait DeviceConnection {
+    /// Runs a shell command and returns its standard output; an exit status other than 0 is an
+    /// error.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectionError`] when the command cannot be started or does not exit with status 0.
+    fn execute(&mut self, command: &str) -> Result<String, ConnectionError>;
+}
+
+/// The device cannot be reached or a command on it failed.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ConnectionError {
+    /// The command could not be started.
+    #[error("{host}: cannot run a command: {cause}")]
+    Start {
+        /// The device.
+        host: String,
+        /// Why it could not be started.
+        cause: String,
+    },
+    /// The command ran and did not succeed.
+    #[error("{host}: command failed ({status}): {message}")]
+    CommandFailed {
+        /// The device.
+        host: String,
+        /// How the command ended.
+        status: String,
+        /// First line of its standard error.
+        message: String,
+    },
+    /// The name lookup, the TCP connection or the SSH handshake failed.
+    #[error("{host}: cannot connect: {cause}")]
+    Unreachable {
+        /// The device.
+        host: String,
+        /// What failed.
+        cause: String,
+    },
+    /// `known_hosts` records no key for the host, and new keys are not accepted.
+    #[error(
+        "{host}: unknown host key {fingerprint}; if it is the device's, set \
+         host.accept_new_host_key: true to record it"
+    )]
+    UnknownHostKey {
+        /// The device.
+        host: String,
+        /// SHA-256 fingerprint of the key the host offered.
+        fingerprint: String,
+    },
+    /// `known_hosts` records only other keys for the host.
+    #[error(
+        "{host}: the host key is not the one recorded in {}; another machine may pose as the device",
+        file.display()
+    )]
+    ChangedHostKey {
+        /// The device.
+        host: String,
+        /// The `known_hosts` file.
+        file: PathBuf,
+    },
+    /// `known_hosts` cannot be read, understood or written.
+    #[error("{}: {cause}", file.display())]
+    KnownHosts {
+        /// The `known_hosts` file.
+        file: PathBuf,
+        /// What is wrong with it.
+        cause: String,
+    },
+    /// The host accepted neither the password nor a key file.
+    #[error(
+        "{host}: login refused for user '{username}'{}",
+        skipped_note(skipped_keys)
+    )]
+    LoginRefused {
+        /// The device.
+        host: String,
+        /// The configured user.
+        username: String,
+        /// Key files that could not be loaded.
+        skipped_keys: Vec<PathBuf>,
+    },
+    /// The host did not answer in time.
+    #[error("{host}: no answer within {limit:?}")]
+    TimeLimit {
+        /// The device.
+        host: String,
+        /// The time allowed.
+        limit: Duration,
+    },
+    /// An established connection ended.
+    #[error("{host}: connection lost")]
+    Lost {
+        /// The device.
+        host: String,
+    },
+    /// The host is connected but refuses to run a command.
+    #[error("{host}: command refused: {cause}")]
+    CommandRefused {
+        /// The device.
+        host: String,
+        /// What was refused.
+        cause: String,
+    },
+    /// The command ended, but not by itself; its output may be cut off.
+    #[error("{host}: command ended without an exit status")]
+    NoExitStatus {
+        /// The device.
+        host: String,
+    },
+}
+
+fn skipped_note(keys: &[PathBuf]) -> String {
+    if keys.is_empty() {
+        return String::new();
+    }
+    let keys: Vec<String> = keys.iter().map(|key| key.display().to_string()).collect();
+    format!("; encrypted or unreadable: {}", keys.join(", "))
+}
+
+/// Where the user's SSH files are and how long to wait for a device.
+#[derive(Debug, Clone)]
+pub struct ConnectOptions {
+    /// Directory of `known_hosts` and the key files; `None`: no recorded keys and no key files.
+    pub ssh_dir: Option<PathBuf>,
+    /// Time allowed for connecting and logging in.
+    pub connect_limit: Duration,
+    /// Time allowed for one device command.
+    pub command_limit: Duration,
+}
+
+impl Default for ConnectOptions {
+    /// `~/.ssh`, 20 seconds and 30 seconds.
+    fn default() -> Self {
+        Self {
+            ssh_dir: std::env::home_dir().map(|home| home.join(".ssh")),
+            connect_limit: Duration::from_secs(20),
+            command_limit: Duration::from_secs(30),
+        }
+    }
+}
+
+/// Connects to the device of `host`; the local connection needs none of the `options`.
+///
+/// # Errors
+///
+/// [`ConnectionError`] when an SSH host cannot be reached in time, its key is not trusted or it
+/// refuses the login.
+pub fn connect(
+    host: &Host,
+    options: &ConnectOptions,
+) -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+    Ok(match host {
+        Host::Local => Box::new(local::LocalConnection),
+        Host::Ssh(host) => Box::new(ssh::SshConnection::open(host, options)?),
+    })
+}
+
+/// The first line of a command's standard error.
+fn first_line(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    text.lines().next().unwrap_or_default().to_owned()
+}

@@ -1,7 +1,9 @@
-//! Fakes of the seams `Connect` and `Clock`, and a runner for the program.
+//! Fakes of the seams `Connect` and `Clock`, an SSH server, and a runner for the program.
 
 // No test target uses every helper.
 #![allow(dead_code)]
+
+pub mod ssh_server;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;

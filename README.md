@@ -2,8 +2,8 @@
 
 Records performance data of Linux devices. Successor of the Python tool `perf_capture`, in development.
 
-What works today: the scenario `base_load` records the **CPU counters only**, of **the machine the program runs on**.
-Memory, processes, other devices and summaries are not there yet.
+What works today: the scenario `base_load` records the **CPU counters only**, of **the machine the program runs on** or
+of **a device reached over SSH**. Memory, processes, ADB devices and summaries are not there yet.
 
 ## Use
 
@@ -11,9 +11,15 @@ Write a `config.yaml`:
 
 ```yaml
 host:
-  connection: local      # the only type so far; mandatory
+  connection: ssh        # ssh (default) or local, the machine the program runs on
+  name: 192.168.0.10     # host name or address, default localhost
+  port: 22               # default 22
+  username: root         # mandatory for ssh
+  password: secret       # optional; without it only key files are tried
 result_dir: ./result/    # optional; relative to the current directory
 ```
+
+With `connection: local` the other keys of `host` may stay in the file; they are not used.
 
 Record:
 
@@ -26,6 +32,27 @@ cargo run --release -- test base_load -n IDLE -t 60
 | `-n`, `--name` | recording name | the scenario name in capitals |
 | `-t`, `--time` | recording time in seconds, at least 1 | 360 |
 | `-c`, `--config` | configuration file | `config.yaml` in the current directory |
+
+## SSH
+
+**Login:** the password first, then the key files `id_ed25519`, `id_ecdsa` and `id_rsa` in `~/.ssh`. Encrypted key files,
+an SSH agent and keyboard-interactive login are not supported.
+
+**Host key:** the program connects only to a host whose key is in `~/.ssh/known_hosts`.
+
+- *Unknown host:* the error shows the key's fingerprint. Compare it with the one the device shows
+  (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), then log in once with `ssh`, or set
+  `host.accept_new_host_key: true` to have the program record keys of unknown hosts itself.
+- *Changed key:* always refused, also with that setting. If the device got a new key, for example after flashing, remove
+  the old one with `ssh-keygen -R <name>`, or `ssh-keygen -R '[<name>]:<port>'` for a port other than 22.
+
+`/etc/ssh/ssh_known_hosts` is not read. Lines of `known_hosts` with `@revoked`, `@cert-authority`, the patterns `*`, `?`
+and `!`, an upper-case host name, tabs or repeated spaces are not evaluated; while `accept_new_host_key` is set, such a
+line is an error for a host without a recorded key.
+
+**Time limits:** 20 seconds for connecting and logging in, 30 seconds for each command on the device.
+
+**Old devices:** a server that offers only SHA-1 key exchange or SHA-1 message authentication cannot be reached.
 
 ## Result
 

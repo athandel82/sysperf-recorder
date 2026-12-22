@@ -71,7 +71,7 @@ TEST_LEVELS: integration
 TITLE: Settings from the file
 STATEMENT: The configuration shall take the connection type and the parent directory of the results from the configuration file.
 RATIONALE: The tester would record the wrong device or not find the results.
-COMMENT: Keys host.connection and result_dir; result_dir defaults to ./result/ and is relative to the current directory. The Python tool accepts --config and ignores it.
+COMMENT: Keys host.connection (default ssh) and result_dir (default ./result/, relative to the current directory). The Python tool accepts --config and ignores it.
 
 [REQUIREMENT]
 UID: REQ-CFG-002

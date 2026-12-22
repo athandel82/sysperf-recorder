@@ -1,12 +1,19 @@
 # Differences from the Python tool `perf_capture`
 
-This list covers the functions ported so far: the `test` command with `base_load`, the configuration file and the CPU
-recording.
+This list covers the functions ported so far: the `test` command with `base_load`, the configuration file, the SSH
+connection and the CPU recording. SSH was tested only against a server inside the test process, not against a real device.
 
 | Difference | Reason |
 |---|---|
 | The machine the program runs on can be recorded (`host.connection: local`) | recording it needs no network login |
-| `host.connection` is mandatory and only `local` is accepted so far | nothing is accepted that does not work |
+| `host.connection` accepts `ssh` and `local` so far | nothing is accepted that does not work |
+| `host.username` is mandatory for SSH | Python logs in with an empty user name, which fails without naming the missing setting |
+| A host key is checked against `~/.ssh/known_hosts`; an unknown one is refused unless `host.accept_new_host_key` is `true`, a changed one always | Python accepts every key silently, so the password can go to another machine |
+| The password is tried first, then the key files | the configured way first; Python tries keys first, with the same result |
+| No SSH agent, no encrypted key files, no keyboard-interactive login | the configuration has a password; simplest way that works |
+| Commands run without a terminal | with Python's terminal, error messages mix with the values |
+| Connecting and logging in may take 20 s, a command 30 s | Python limits only the TCP connection (10 s) and waits for a command forever |
+| A command that ends with another exit status than 0 or without one is an error | a cut-off answer would be recorded as a value |
 | The default configuration file is `config.yaml` in the current directory | the Python default lies inside its source tree and does not exist there; an installed program has none |
 | The file given with `--config` is read | Python accepts the option and ignores it |
 | Unknown configuration keys are rejected | Python ignores a misspelt key silently |

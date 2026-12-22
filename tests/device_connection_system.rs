@@ -1,12 +1,20 @@
-//! Acceptance test of the local connection, with the built program and the real `/proc`.
+//! Acceptance tests of the device connection: this machine, with the built program and the real
+//! `/proc`, and an SSH host, against a server in the test process.
 
 use std::fs;
 use std::process::Command;
+use std::time::Duration;
 
+use russh::keys::Algorithm;
+use russh::keys::ssh_key::LineEnding;
+use sysperf_recorder::ConnectOptions;
 use tempfile::TempDir;
 
 mod support;
 
+use support::ssh_server::{
+    Credential, Login, PASSWORD, Reply, Setup, SshServer, USER, new_key, options, write_ssh_file,
+};
 use support::{directories, lines_of};
 
 fn uptime() -> f64 {
@@ -55,4 +63,162 @@ fn req_req_con_001_local_device() {
         (before..=after).contains(&recorded),
         "{before} {recorded} {after}"
     );
+}
+
+/// @verifies: REQ-CON-002 -- precondition "the connection type is ssh", asserts response "run
+/// device commands on the configured host"
+///
+/// STATEMENT: While the connection type is ssh, the device connection shall run device commands on
+/// the configured host.
+#[test]
+fn req_req_con_002_ssh_device() {
+    // Given: an SSH host whose values no real machine has
+    let dir = TempDir::new().expect("temporary directory");
+    let server = SshServer::start(Setup {
+        reply: Box::new(|_, number| Reply::Output {
+            stdout: format!("{number}.25 0.50\ncpu 11 12 13 14\ncpu0 1\n"),
+            stderr: String::new(),
+            status: 0,
+        }),
+        ..Setup::default()
+    });
+    server.trust(dir.path());
+
+    // When: two samples are recorded over SSH
+    let outcome = server.record(dir.path(), "", &["-t", "5"], &options(dir.path()));
+
+    // Then: the rows hold that host's values, and it ran the sample command twice
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    let rows = outcome.stat_lines().split_off(1);
+    assert_eq!(
+        rows,
+        [
+            "03:04:05;Test_Main;1.25;0.50;;11;12;13;14;;;;;;;",
+            "03:04:09;Test_Main;2.25;0.50;0;11;12;13;14;;;;;;;",
+        ]
+    );
+    assert_eq!(
+        server.commands(),
+        ["cat /proc/uptime && grep '^cpu' /proc/stat"; 2]
+    );
+}
+
+/// @verifies: REQ-CON-003 -- trigger "a password is configured", asserts response "log in to the
+/// SSH host with the configured user name and password"
+///
+/// STATEMENT: When a password is configured, the device connection shall log in to the SSH host
+/// with the configured user name and password.
+#[test]
+fn req_req_con_003_password_login() {
+    // Given: a host that accepts one user with one password
+    let dir = TempDir::new().expect("temporary directory");
+    let server = SshServer::start(Setup::default());
+    server.trust(dir.path());
+
+    // When: a recording is made with both configured
+    let outcome = server.record(dir.path(), "", &["-t", "1"], &options(dir.path()));
+
+    // Then: the host accepted exactly that login
+    let login = Login {
+        user: USER.to_owned(),
+        credential: Credential::Password(PASSWORD.to_owned()),
+        accepted: true,
+    };
+    assert_eq!(server.logins(), [login]);
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+}
+
+/// @verifies: REQ-CON-004 -- trigger "the SSH host has not accepted a password", asserts response
+/// "log in with the user's SSH key files"
+///
+/// STATEMENT: When the SSH host has not accepted a password, the device connection shall log in
+/// with the user's SSH key files.
+#[test]
+fn req_req_con_004_key_login() {
+    // Given: a host that refuses the password and accepts the key of one of the user's key files
+    let dir = TempDir::new().expect("temporary directory");
+    let key = new_key(Algorithm::Ed25519);
+    let text = key.to_openssh(LineEnding::LF).expect("a printable key");
+    write_ssh_file(dir.path(), "id_ed25519", &text);
+    let server = SshServer::start(Setup {
+        password: None,
+        public_key: Some(key.public_key().clone()),
+        ..Setup::default()
+    });
+    server.trust(dir.path());
+
+    // When: a recording is made
+    let outcome = server.record(dir.path(), "", &["-t", "1"], &options(dir.path()));
+
+    // Then: the host refused the password and accepted the key
+    let logins: Vec<(bool, bool)> = server
+        .logins()
+        .iter()
+        .map(|login| {
+            let by_key = matches!(&login.credential, Credential::Key(used)
+                if used.key_data() == key.public_key().key_data());
+            (by_key, login.accepted)
+        })
+        .collect();
+    assert_eq!(logins, [(false, false), (true, true)]);
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+}
+
+/// @verifies: REQ-CON-008 -- trigger "a device command does not end with exit status 0 on the SSH
+/// host", asserts response "fail with an error naming the host and the cause"
+///
+/// STATEMENT: If a device command does not end with exit status 0 on the SSH host, the device
+/// connection shall fail with an error naming the host and the cause.
+#[test]
+fn req_req_con_008_incomplete_device_command() {
+    // Given: hosts whose first or second command does not end with exit status 0
+    let failed = || Reply::Output {
+        stdout: "1000.00 500.00\n".to_owned(),
+        stderr: "grep: broken\n".to_owned(),
+        status: 3,
+    };
+    // Complete, so that only the missing exit status tells that it is not.
+    let cut_off = || {
+        let Reply::Output { stdout, .. } = Reply::sample() else {
+            unreachable!("a sample is an output");
+        };
+        Reply::CutOff(stdout)
+    };
+    let short = Duration::from_millis(200);
+    let long = ConnectOptions::default().command_limit;
+    type Failing = fn() -> Reply;
+    let cases: [(Failing, usize, Duration, &str); 4] = [
+        (|| Reply::Disconnect, 2, long, "connection lost"),
+        (failed, 2, long, "exit status: 3): grep: broken"),
+        (cut_off, 2, long, "without an exit status"),
+        (|| Reply::Silence, 1, short, "no answer within 200ms"),
+    ];
+    for (reply, failing, command_limit, cause) in cases {
+        let dir = TempDir::new().expect("temporary directory");
+        let server = SshServer::start(Setup {
+            reply: Box::new(move |_, number| {
+                if number == failing {
+                    reply()
+                } else {
+                    Reply::sample()
+                }
+            }),
+            ..Setup::default()
+        });
+        server.trust(dir.path());
+        let options = ConnectOptions {
+            command_limit,
+            ..options(dir.path())
+        };
+
+        // When: a longer recording is made
+        let outcome = server.record(dir.path(), "", &["-t", "60"], &options);
+
+        // Then: it fails with the host and the cause, and only complete samples are recorded
+        assert_eq!(outcome.code, 1, "{cause}");
+        assert!(outcome.err.contains("127.0.0.1"), "{}", outcome.err);
+        assert!(outcome.err.contains(cause), "{cause}: {}", outcome.err);
+        assert_eq!(outcome.stat_lines().len(), failing, "{cause}");
+        assert_eq!(server.commands().len(), failing, "{cause}");
+    }
 }

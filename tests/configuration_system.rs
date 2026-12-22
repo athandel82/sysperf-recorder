@@ -1,5 +1,7 @@
 //! Acceptance tests of the configuration file.
 
+use std::cell::RefCell;
+
 use sysperf_recorder::{ConnectionError, DeviceConnection, Host};
 use tempfile::TempDir;
 
@@ -11,29 +13,45 @@ fn fake(_: &Host) -> Result<Box<dyn DeviceConnection>, ConnectionError> {
     Ok(Box::new(FakeDevice::new([sample()])))
 }
 
-/// @verifies: REQ-CFG-001 -- asserts response "the parent directory of the results from the
-/// configuration file"
+/// @verifies: REQ-CFG-001 -- asserts response "take the connection type and the parent directory of
+/// the results from the configuration file"
 ///
 /// STATEMENT: The configuration shall take the connection type and the parent directory of the
 /// results from the configuration file.
 #[test]
 fn req_req_cfg_001_settings_from_the_file() {
-    // Given: a file that names a result directory
-    let dir = TempDir::new().expect("temporary directory");
-    let parent = dir.path().join("elsewhere/results");
-    let config = format!(
-        "host:\n  connection: local\nresult_dir: {}\n",
-        parent.display()
-    );
+    type Expected = fn(&Host) -> bool;
+    let cases: [(&str, Expected); 2] = [
+        ("local", |host| matches!(host, Host::Local)),
+        ("ssh\n  username: tester", |host| {
+            matches!(host, Host::Ssh(_))
+        }),
+    ];
+    for (connection, expected) in cases {
+        // Given: a file that names a connection type and a result directory
+        let dir = TempDir::new().expect("temporary directory");
+        let parent = dir.path().join("elsewhere/results");
+        let config = format!(
+            "host:\n  connection: {connection}\nresult_dir: {}\n",
+            parent.display()
+        );
 
-    // When: a recording is made with it
-    let args = ["test", "base_load", "-t", "1"];
-    let outcome = run_config(dir.path(), &config, &args, &fake, &FakeClock::new());
+        // When: a recording is made with it
+        let used = RefCell::new(None);
+        let connect = |host: &Host| {
+            used.replace(Some(host.clone()));
+            fake(host)
+        };
+        let args = ["test", "base_load", "-t", "1"];
+        let outcome = run_config(dir.path(), &config, &args, &connect, &FakeClock::new());
 
-    // Then: the result lies in that directory
-    let results = directories(&parent);
-    assert_eq!(results.len(), 1, "{}", outcome.err);
-    assert_eq!(outcome.out, format!("{}\n", results[0].display()));
+        // Then: that type of connection is used, and the result lies in that directory
+        let host = used.take().expect("a connection");
+        assert!(expected(&host), "{connection}: {host:?}");
+        let results = directories(&parent);
+        assert_eq!(results.len(), 1, "{}", outcome.err);
+        assert_eq!(outcome.out, format!("{}\n", results[0].display()));
+    }
 }
 
 /// @verifies: REQ-CFG-002 -- trigger "the configuration file is missing or invalid", asserts
@@ -53,7 +71,7 @@ fn req_req_cfg_002_invalid_configuration() {
         ),
         (Some("result_dir: x\n"), "host"),
         (Some("host:\n  connection: telnet\n"), "telnet"),
-        (Some("host: {}\n"), "connection"),
+        (Some("host: {}\n"), "username"),
     ];
     for (config, cause) in cases {
         let dir = TempDir::new().expect("temporary directory");

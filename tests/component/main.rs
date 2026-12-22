@@ -3,12 +3,14 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod ssh_connection;
+
 mod device_connection {
-    use sysperf_recorder::{ConnectionError, Host, connect};
+    use sysperf_recorder::{ConnectOptions, ConnectionError, Host, connect};
 
     #[test]
     fn execute_returns_the_output() {
-        let mut device = connect(&Host::Local).expect("this machine");
+        let mut device = connect(&Host::Local, &ConnectOptions::default()).expect("this machine");
 
         let output = device.execute("echo one; cat").expect("the command runs");
 
@@ -17,7 +19,7 @@ mod device_connection {
 
     #[test]
     fn a_failing_command_is_an_error_with_status_and_text() {
-        let mut device = connect(&Host::Local).expect("this machine");
+        let mut device = connect(&Host::Local, &ConnectOptions::default()).expect("this machine");
 
         let result = device.execute("echo broken >&2; echo more >&2; exit 3");
 
@@ -106,7 +108,7 @@ mod capture_session {
 mod configuration {
     use std::fs;
 
-    use sysperf_recorder::{Configuration, Host};
+    use sysperf_recorder::{Configuration, Host, SshHost};
     use tempfile::TempDir;
 
     #[test]
@@ -126,7 +128,9 @@ mod configuration {
         let dir = TempDir::new().expect("temporary directory");
         let file = dir.path().join("config.yaml");
         for text in [
-            "host:\n  connection: local\n  password: s3cret\n",
+            "host:\n  connection: local\n  passphrase: s3cret\n",
+            "host:\n  username: tester\n  password: [s3cret]\n",
+            "host:\n  username: tester\n  password: s3cret\n  port: 0\n",
             "host:\n  connection: local\nresult_dir: \"x\npassword: s3cret\n",
         ] {
             fs::write(&file, text).expect("writable test directory");
@@ -137,5 +141,99 @@ mod configuration {
             assert!(!message.contains("s3cret"), "{message}");
             assert_eq!(message.lines().count(), 1, "{message}");
         }
+    }
+
+    /// Loads a file whose section `host` holds `settings`; an error comes as its text.
+    fn load(settings: &str) -> Result<Configuration, String> {
+        let dir = TempDir::new().expect("temporary directory");
+        let file = dir.path().join("config.yaml");
+        fs::write(&file, format!("host:\n{settings}")).expect("writable test directory");
+        Configuration::load(&file).map_err(|error| error.to_string())
+    }
+
+    fn load_ssh(settings: &str) -> Result<SshHost, String> {
+        match load(&format!("  username: tester\n{settings}"))?.host {
+            Host::Ssh(host) => Ok(host),
+            Host::Local => panic!("ssh is the default"),
+        }
+    }
+
+    #[test]
+    fn ssh_settings_have_defaults() {
+        let host = load_ssh("").expect("a valid file");
+
+        assert_eq!(
+            host,
+            SshHost {
+                name: "localhost".to_owned(),
+                port: 22,
+                username: "tester".to_owned(),
+                password: None,
+                accept_new_host_key: false,
+            }
+        );
+    }
+
+    #[test]
+    fn a_port_is_a_number_quoted_or_not() {
+        for (port, expected) in [
+            ("2222", Some(2222)),
+            ("\"2222\"", Some(2222)),
+            ("65535", Some(65535)),
+            ("0", None),
+            ("70000", None),
+            ("ssh", None),
+        ] {
+            let host = load_ssh(&format!("  port: {port}\n"));
+
+            match expected {
+                Some(expected) => assert_eq!(host.expect("a valid file").port, expected),
+                None => {
+                    let error = host.expect_err("an invalid file");
+                    assert!(
+                        error.contains("host.port") && error.contains(port),
+                        "{error}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_password_of_digits_stays_as_written() {
+        let host = load_ssh("  password: 0123\n").expect("a valid file");
+
+        assert_eq!(host.password.expect("a password").expose(), "0123");
+    }
+
+    #[test]
+    fn ssh_needs_a_user_name_and_local_does_not() {
+        let error = load("  connection: ssh\n").expect_err("an invalid file");
+        let local = load("  connection: local\n  port: none\n").expect("a valid file");
+
+        assert!(error.contains("host.username"), "{error}");
+        assert_eq!(local.host, Host::Local);
+    }
+
+    #[test]
+    fn debug_output_hides_the_password() {
+        let configuration = load("  username: tester\n  password: s3cret\n");
+
+        let text = format!("{:?}", configuration.expect("a valid file"));
+
+        assert!(text.contains("tester") && text.contains("***"), "{text}");
+        assert!(!text.contains("s3cret"), "{text}");
+    }
+
+    #[test]
+    fn the_template_of_the_python_tool_loads() {
+        let template = "    connection: \"ssh\"\n    name: \"localhost\"\n    \
+                        username: \"test\"\n    password: \"test\"\n    port: \"22\"\n\n\
+                        result_dir: \"../result/\"\n";
+
+        let configuration = load(template).expect("a valid file");
+
+        assert!(matches!(configuration.host, Host::Ssh(host) if host.port == 22));
+        assert_eq!(configuration.result_dir.as_os_str(), "../result/");
     }
 }

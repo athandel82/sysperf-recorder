@@ -51,6 +51,9 @@ Used by: the capture session.
 
 Main features:
 - Local Connection: recording the machine the program runs on.
+- SSH Connection: recording a device on the network, and how the program logs in.
+- Host Keys: which SSH hosts are trusted.
+- Failures: device commands that do not complete.
 
 Terms: see the glossary.
 
@@ -72,5 +75,96 @@ TITLE: Local device
 STATEMENT: While the connection type is local, the device connection shall run device commands on the machine the program runs on.
 RATIONALE: A tester could not record a machine without a network login.
 COMMENT: Not in the Python tool.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: SSH Connection
+
+[REQUIREMENT]
+UID: REQ-CON-002
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-SSH
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: SSH device
+STATEMENT: While the connection type is ssh, the device connection shall run device commands on the configured host.
+RATIONALE: The tester could not record a device on the network.
+COMMENT: Keys host.name and host.port; ssh is the default connection type.
+
+[REQUIREMENT]
+UID: REQ-CON-003
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-SSH
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Password login
+STATEMENT: When a password is configured, the device connection shall log in to the SSH host with the configured user name and password.
+RATIONALE: Most devices under test have no key installed.
+
+[REQUIREMENT]
+UID: REQ-CON-004
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-SSH
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Key login
+STATEMENT: When the SSH host has not accepted a password, the device connection shall log in with the user's SSH key files.
+RATIONALE: Devices that allow only key login could not be recorded.
+COMMENT: Unencrypted id_ed25519, id_ecdsa and id_rsa in ~/.ssh. Also applies when no password is configured. The Python tool also uses an SSH agent.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Host Keys
+
+[REQUIREMENT]
+UID: REQ-CON-005
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-SSH
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Changed host key
+STATEMENT: If known_hosts records only other keys for the SSH host, the device connection shall refuse the connection with an error naming the host.
+RATIONALE: The password would be sent to a machine that poses as the device.
+COMMENT: Also while new host keys are accepted. The Python tool never reads known_hosts.
+
+[REQUIREMENT]
+UID: REQ-CON-006
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-SSH
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Unknown host key
+STATEMENT: While new host keys are not accepted, the device connection shall refuse the connection to an unknown SSH host with an error naming the key's fingerprint.
+RATIONALE: The tester would not notice that the password goes to an unknown machine.
+COMMENT: Setting host.accept_new_host_key, default false. The term unknown SSH host is defined in the glossary. The Python tool accepts every key silently.
+
+[REQUIREMENT]
+UID: REQ-CON-007
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-SSH
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: New host key accepted
+STATEMENT: While new host keys are accepted, the device connection shall record the key of an unknown SSH host in known_hosts and connect.
+RATIONALE: Automated tests with fresh devices would need a manual step, and a later change of the key would go unnoticed.
+COMMENT: Setting host.accept_new_host_key: true.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Failures
+
+[REQUIREMENT]
+UID: REQ-CON-008
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-SSH
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Incomplete device command
+STATEMENT: If a device command does not end with exit status 0 on the SSH host, the device connection shall fail with an error naming the host and the cause.
+RATIONALE: A cut-off answer would be recorded as a measured value, or the recording would hang.
+COMMENT: Also when the connection is lost, no answer comes within 30 seconds or no exit status is sent.
 
 [[/SECTION]]

@@ -1,5 +1,6 @@
 //! Reads and checks the configuration file.
 
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -16,11 +17,45 @@ pub struct Configuration {
 }
 
 /// The device to record, chosen by its connection type.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Host {
     /// The machine the program runs on.
     Local,
+    /// A device reached over SSH.
+    Ssh(SshHost),
+}
+
+/// Where an SSH device is and how to log in to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SshHost {
+    /// Host name or address.
+    pub name: String,
+    /// TCP port, never 0.
+    pub port: u16,
+    /// The user to log in as.
+    pub username: String,
+    /// The password; without one only key files are tried.
+    pub password: Option<Password>,
+    /// Whether the key of an unknown host is accepted and recorded.
+    pub accept_new_host_key: bool,
+}
+
+/// A password; its debug output is `***`.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(transparent)]
+pub struct Password(String);
+
+impl Password {
+    /// The password itself, for the login only: never print or store it.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Password {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("***")
+    }
 }
 
 /// The configuration file is missing or invalid; reads `<file>: <cause>`, on one line.
@@ -41,9 +76,9 @@ impl Configuration {
     ///
     /// # Errors
     ///
-    /// [`ConfigurationError`] when the file cannot be read, is no YAML, lacks `host.connection`,
-    /// or holds an unknown key or an unsupported value. The text names the faulty key or value and
-    /// never shows lines of the file.
+    /// [`ConfigurationError`] when the file cannot be read, is no YAML, lacks `host` or, for SSH,
+    /// `host.username`, or holds an unknown key or an unsupported value. The text names the faulty
+    /// key or value and never shows lines of the file.
     pub fn load(file: &Path) -> Result<Self, ConfigurationError> {
         let failure = |cause: String| ConfigurationError {
             file: file.to_owned(),
@@ -54,7 +89,7 @@ impl Configuration {
         let settings: Settings = serde_saphyr::from_str(&text)
             .map_err(|error| failure(error.without_snippet().to_string()))?;
         Ok(Self {
-            host: settings.host.connection,
+            host: settings.host.check().map_err(failure)?,
             result_dir: settings.result_dir,
         })
     }
@@ -72,7 +107,61 @@ struct Settings {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct HostSection {
-    connection: Host,
+    #[serde(default)]
+    connection: ConnectionType,
+    #[serde(default = "default_name")]
+    name: String,
+    username: Option<String>,
+    password: Option<Password>,
+    // Text, because the Python tool's template quotes the number.
+    #[serde(default = "default_port")]
+    port: String,
+    #[serde(default)]
+    accept_new_host_key: bool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ConnectionType {
+    Local,
+    #[default]
+    Ssh,
+}
+
+impl HostSection {
+    /// The device these settings describe, or why they are invalid. For `local` the SSH settings
+    /// are not looked at, so that one line of the file switches the device.
+    fn check(self) -> Result<Host, String> {
+        if let ConnectionType::Local = self.connection {
+            return Ok(Host::Local);
+        }
+        let port = match self.port.parse() {
+            Ok(port) if port > 0 => port,
+            _ => {
+                return Err(format!(
+                    "host.port: '{}' is no number from 1 to 65535",
+                    self.port
+                ));
+            }
+        };
+        Ok(Host::Ssh(SshHost {
+            name: self.name,
+            port,
+            username: self
+                .username
+                .ok_or("host.username is missing, it is mandatory for ssh")?,
+            password: self.password,
+            accept_new_host_key: self.accept_new_host_key,
+        }))
+    }
+}
+
+fn default_name() -> String {
+    "localhost".to_owned()
+}
+
+fn default_port() -> String {
+    "22".to_owned()
 }
 
 fn default_result_dir() -> PathBuf {

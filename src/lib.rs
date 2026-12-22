@@ -8,6 +8,6 @@ mod proc_data;
 
 pub use capture_session::{CaptureError, CaptureSession, Clock, SystemClock};
 pub use command_line::{Connect, System, run};
-pub use configuration::{Configuration, ConfigurationError, Host};
-pub use device_connection::{ConnectionError, DeviceConnection, connect};
+pub use configuration::{Configuration, ConfigurationError, Host, Password, SshHost};
+pub use device_connection::{ConnectOptions, ConnectionError, DeviceConnection, connect};
 pub use proc_data::{CpuSample, ProcDataError};
