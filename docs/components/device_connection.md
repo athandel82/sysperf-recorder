@@ -9,8 +9,9 @@
   - Error: ConnectionError — defect type none (environment failure); raised when the device cannot be reached, its host key is not trusted, known_hosts is unusable, the login is refused, the connection is lost, a time limit passes, or a command cannot be started or does not exit with 0
 - **Collaborators**
   - configuration — which device, and how to log in
-- **External packages** — `russh`, `thiserror`, `tokio`
+- **External packages** — `russh`, `rustix`, `thiserror`, `tokio`
 - **Decisions**
   - Adapter only. The interface is blocking — callers need no async runtime.
   - A host with recorded keys never gets a further one accepted — a key of another algorithm would bypass the check.
   - The async runtime stays inside the SSH adapter — callers remain blocking.
+  - A local command runs in a process group of its own — when its time limit passes, all it started is ended with it.

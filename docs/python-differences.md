@@ -12,7 +12,7 @@ connection and the CPU, memory, process and process memory recording with its `t
 | The password is tried first, then the key files | the configured way first; Python tries keys first, with the same result |
 | No SSH agent, no encrypted key files, no keyboard-interactive login | the configuration has a password; simplest way that works |
 | Commands run without a terminal | with Python's terminal, error messages mix with the values |
-| Connecting and logging in may take 20 s, a command 30 s | Python limits only the TCP connection (10 s) and waits for a command forever |
+| Connecting and logging in may take 20 s, a command 30 s, over SSH and locally | Python limits only the TCP connection (10 s) and waits for a command forever |
 | A command that ends with another exit status than 0 or without one, or whose output is cut off, is an error | a cut-off answer would be recorded as a value |
 | The default configuration file is `config.yaml` in the current directory | the Python default lies inside its source tree and does not exist there; an installed program has none |
 | The file given with `--config` is read | Python accepts the option and ignores it |

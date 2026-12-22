@@ -44,7 +44,7 @@ Samples are read one after the other. A slow one delays the next, and times that
 in `test.log`. After a failure there is no `Test_End`.
 
 Reading the memory of all processes takes as long as the device needs to print it, 20 processes per command, so a
-snapshot can take long. If it takes too long, or a command passes its time limit of 30 seconds over SSH, leave the
+snapshot can take long. If it takes too long, or a command passes its time limit of 30 seconds, leave the
 process memory out with `--no-memory`.
 
 | Option | Meaning | Default |
@@ -71,7 +71,8 @@ an SSH agent and keyboard-interactive login are not supported.
 and `!`, an upper-case host name, tabs or repeated spaces are not evaluated; while `accept_new_host_key` is set, such a
 line is an error for a host without a recorded key.
 
-**Time limits:** 20 seconds for connecting and logging in, 30 seconds for each command on the device.
+**Time limits:** 20 seconds for connecting and logging in, 30 seconds for each command on the device. The limit for a command also
+holds for a local connection, where the command and the processes it started are then ended.
 
 **Old devices:** a server that offers only SHA-1 key exchange or SHA-1 message authentication cannot be reached.
 

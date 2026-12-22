@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use russh::keys::Algorithm;
 use russh::keys::ssh_key::LineEnding;
-use sysperf_recorder::ConnectOptions;
+use sysperf_recorder::{ConnectOptions, Host, connect};
 use tempfile::TempDir;
 
 mod support;
@@ -63,6 +63,28 @@ fn req_req_con_001_local_device() {
         (before..=after).contains(&recorded),
         "{before} {recorded} {after}"
     );
+}
+
+/// @verifies: REQ-CON-009 -- trigger "a device command on the machine the program runs on does not
+/// end in time", asserts response "fail with an error naming the machine and the time limit"
+///
+/// STATEMENT: If a device command on the machine the program runs on does not end in time, the
+/// device connection shall fail with an error naming the machine and the time limit.
+#[test]
+fn req_req_con_009_hanging_local_command() {
+    // Given: a local connection with a short time limit
+    let options = ConnectOptions {
+        command_limit: Duration::from_millis(200),
+        ..ConnectOptions::default()
+    };
+    let mut device = connect(&Host::Local, &options).expect("this machine");
+
+    // When: a command takes longer
+    let result = device.execute("sleep 5");
+
+    // Then: the error names the machine and the limit
+    let error = result.expect_err("no answer in time").to_string();
+    assert_eq!(error, "this machine: no answer within 200ms");
 }
 
 /// @verifies: REQ-CON-002 -- precondition "the connection type is ssh", asserts response "run

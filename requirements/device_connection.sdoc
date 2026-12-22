@@ -167,4 +167,15 @@ STATEMENT: If a device command does not end with exit status 0 and complete outp
 RATIONALE: A cut-off answer would be recorded as a measured value, or the recording would hang.
 COMMENT: Output is complete when the host has sent its end (SSH EOF) or closed the channel. Also when the connection is lost, even after exit status 0, no answer comes within 30 seconds or no exit status is sent.
 
+[REQUIREMENT]
+UID: REQ-CON-009
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-LOCAL
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Hanging local command
+STATEMENT: If a device command on the machine the program runs on does not end in time, the device connection shall fail with an error naming the machine and the time limit.
+RATIONALE: The recording would hang without a message, and the tester would wait for a result that never comes.
+COMMENT: The limit is 30 seconds, as over SSH. A command has ended when it has exited and closed its output.
+
 [[/SECTION]]

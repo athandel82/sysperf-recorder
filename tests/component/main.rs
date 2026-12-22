@@ -6,7 +6,11 @@ mod support;
 mod ssh_connection;
 
 mod device_connection {
+    use std::fs;
+    use std::time::{Duration, Instant};
+
     use sysperf_recorder::{ConnectOptions, ConnectionError, Host, connect};
+    use tempfile::TempDir;
 
     #[test]
     fn execute_returns_the_output() {
@@ -31,6 +35,51 @@ mod device_connection {
                 message: "broken".to_owned(),
             })
         );
+    }
+
+    /// Whether the process `pid` runs; a zombie has ended.
+    fn runs(pid: &str) -> bool {
+        fs::read_to_string(format!("/proc/{}/stat", pid.trim()))
+            .is_ok_and(|stat| !stat.contains(") Z "))
+    }
+
+    #[test]
+    fn a_command_over_the_limit_is_an_error_and_its_processes_are_ended() {
+        let limit = Duration::from_millis(500);
+        let options = ConnectOptions {
+            command_limit: limit,
+            ..ConnectOptions::default()
+        };
+        let mut device = connect(&Host::Local, &options).expect("this machine");
+        let dir = TempDir::new().expect("temporary directory");
+        let file = dir.path().join("pid");
+        // The shell waits; the shell has ended and its child keeps the output open; the output is
+        // closed and the command goes on.
+        for script in [
+            "sleep 60 & echo $! > FILE; wait",
+            "sleep 60 & echo $! > FILE",
+            "exec >&- 2>&-; sleep 60 & echo $! > FILE; wait",
+        ] {
+            let command = script.replace("FILE", &file.display().to_string());
+            let start = Instant::now();
+
+            let result = device.execute(&command);
+
+            assert_eq!(
+                result,
+                Err(ConnectionError::TimeLimit {
+                    host: "this machine".to_owned(),
+                    limit,
+                }),
+                "{script}"
+            );
+            assert!(start.elapsed() < Duration::from_secs(10), "{script}");
+            let pid = fs::read_to_string(&file).expect("the child's ID");
+            while runs(&pid) {
+                assert!(start.elapsed() < Duration::from_secs(10), "{script}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
     }
 }
 

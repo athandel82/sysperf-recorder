@@ -92,7 +92,7 @@ pub enum ConnectionError {
         /// Key files that could not be loaded.
         skipped_keys: Vec<PathBuf>,
     },
-    /// The host did not answer in time.
+    /// A command, or connecting to the host, did not end in time.
     #[error("{host}: no answer within {limit:?}")]
     TimeLimit {
         /// The device.
@@ -152,7 +152,8 @@ impl Default for ConnectOptions {
     }
 }
 
-/// Connects to the device of `host`; the local connection needs none of the `options`.
+/// Connects to the device of `host`; of the `options`, the local connection needs only
+/// `command_limit`.
 ///
 /// # Errors
 ///
@@ -163,7 +164,9 @@ pub fn connect(
     options: &ConnectOptions,
 ) -> Result<Box<dyn DeviceConnection>, ConnectionError> {
     Ok(match host {
-        Host::Local => Box::new(local::LocalConnection),
+        Host::Local => Box::new(local::LocalConnection {
+            command_limit: options.command_limit,
+        }),
         Host::Ssh(host) => Box::new(ssh::SshConnection::open(host, options)?),
     })
 }
