@@ -46,11 +46,12 @@ The budgets are proposals; nothing enforces them yet.
 ## Coverage
 
 This repository holds no check of the floor. The workspace it is developed in measures line coverage with the tests
-before a commit, and fails below the floor.
+before a commit, and fails below a floor.
 
 - Measured levels: unit, component, acceptance, and multi-component once it exists.
-- Floor: 96 percent of lines, measured with `cargo llvm-cov`.
-- Ratchet: only raise it.
+- Floors: 96.5 percent of lines with the test files counted, 97.5 percent of the lines of `src/` alone (its unit tests
+  included), both measured with `cargo llvm-cov`.
+- Ratchet: only raise them.
 
 ## E2E scope
 

@@ -159,8 +159,9 @@ fn mapping_path(line: &str) -> Option<&str> {
     // The path is all that follows, with the spaces it holds.
     let mut rest = line;
     for _ in 0..5 {
-        rest = rest.trim_start();
-        rest = &rest[rest.find(char::is_whitespace).unwrap_or(rest.len())..];
+        rest = rest
+            .trim_start()
+            .trim_start_matches(|c: char| !c.is_whitespace());
     }
     Some(rest.trim_start_matches([' ', '\t']))
 }
