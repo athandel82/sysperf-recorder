@@ -56,11 +56,14 @@ type Answer = Result<String, ConnectionError>;
 #[derive(Default)]
 struct DeviceState {
     answers: VecDeque<(Answer, Duration)>,
+    /// Answers for the commands that contain the text.
+    others: Vec<(&'static str, VecDeque<Answer>)>,
     clock: Option<FakeClock>,
     commands: Vec<String>,
 }
 
-/// A device that answers from a list and repeats the last answer.
+/// A device that answers the sample command from a list and repeats the last answer; every other
+/// command gets [`device_output`].
 #[derive(Clone, Default)]
 pub struct FakeDevice {
     state: Rc<RefCell<DeviceState>>,
@@ -87,6 +90,13 @@ impl FakeDevice {
         device
     }
 
+    /// Answers the commands that contain `part` from `answers` instead.
+    pub fn answering(self, part: &'static str, answers: impl IntoIterator<Item = Answer>) -> Self {
+        let answers = answers.into_iter().collect();
+        self.state.borrow_mut().others.push((part, answers));
+        self
+    }
+
     pub fn commands(&self) -> Vec<String> {
         self.state.borrow().commands.clone()
     }
@@ -96,12 +106,14 @@ impl DeviceConnection for FakeDevice {
     fn execute(&mut self, command: &str) -> Answer {
         let mut state = self.state.borrow_mut();
         state.commands.push(command.to_owned());
-        let next = if state.answers.len() > 1 {
-            state.answers.pop_front()
-        } else {
-            state.answers.front().cloned()
-        };
-        let (answer, time) = next.expect("the fake device has an answer");
+        let others = &mut state.others;
+        if let Some((_, answers)) = others.iter_mut().find(|(part, _)| command.contains(*part)) {
+            return next_of(answers).expect("the fake device has an answer");
+        }
+        if !command.contains("/proc/meminfo") {
+            return Ok(device_output(command));
+        }
+        let (answer, time) = next_of(&mut state.answers).expect("the fake device has an answer");
         if let Some(clock) = &state.clock {
             clock.advance(time);
         }
@@ -109,9 +121,38 @@ impl DeviceConnection for FakeDevice {
     }
 }
 
+/// The next answer of a list; the last one stays.
+fn next_of<T: Clone>(answers: &mut VecDeque<T>) -> Option<T> {
+    if answers.len() > 1 {
+        answers.pop_front()
+    } else {
+        answers.front().cloned()
+    }
+}
+
+/// The part of the sample command's output that holds the memory.
+const MEMINFO: &str = "MemTotal:        2048000 kB\nMemFree:         1024000 kB\n";
+
 /// The output of the sample command for one core.
 pub fn sample() -> Answer {
-    Ok("1000.00 500.00\ncpu 1 2 3 4 5 6 7 8 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\n".to_owned())
+    Ok(format!(
+        "1000.00 500.00\ncpu 1 2 3 4 5 6 7 8 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\n{MEMINFO}"
+    ))
+}
+
+/// What a healthy device answers to `command`.
+///
+/// # Panics
+///
+/// For a command the program is not known to run.
+pub fn device_output(command: &str) -> String {
+    if command.contains("/etc/issue") {
+        "Debian GNU/Linux 12 \\n \\l\n\n".to_owned()
+    } else if command.contains("/proc/meminfo") {
+        sample().expect("an output")
+    } else {
+        panic!("unknown device command: {command}")
+    }
 }
 
 /// What one run of the program left behind.

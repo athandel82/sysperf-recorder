@@ -52,6 +52,8 @@ Used by: the command line; testers and their evaluations read the files.
 Main features:
 - Result Directory: where a recording goes.
 - CPU Samples: the content and timing of sysStat.csv.
+- Memory Samples: the content of sysMem.csv.
+- Recording Description: testinfo.yaml and test.log.
 
 Terms: see the glossary.
 
@@ -107,7 +109,7 @@ FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Idle share
-STATEMENT: The capture session shall record in the column idle_proc the idle share of the device since the previous CPU sample.
+STATEMENT: The capture session shall record in the column idle_proc of each CSV file the idle share of the device since the previous sample in that file.
 RATIONALE: The tester could not trust the CPU load on a device with several cores.
 COMMENT: The term idle share is defined in the glossary; the first row has none. The Python tool does not divide by the number of cores and gives values such as -1824 % load.
 
@@ -118,7 +120,7 @@ FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Sampling interval
-STATEMENT: The capture session shall take a CPU sample every 4 seconds until the recording time has passed.
+STATEMENT: The capture session shall take a CPU sample and a memory sample every 4 seconds until the recording time has passed.
 RATIONALE: Short load peaks would be missed, or the recording would not cover the test.
 COMMENT: The first sample is taken at once. A sample that takes longer than 4 seconds skips the times it missed.
 
@@ -129,7 +131,70 @@ FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Failed sample
-STATEMENT: If a CPU sample fails, the capture session shall end the recording with an error and keep the rows already written.
+STATEMENT: If a sample fails, the capture session shall end the recording with an error and keep the rows already written.
 RATIONALE: Hours of recording would be lost, or a gap would look like an idle device.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Memory Samples
+
+[REQUIREMENT]
+UID: REQ-CAP-007
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-MEMORY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Column names of sysMem.csv
+STATEMENT: The capture session shall give sysMem.csv the column names of the Python tool perf_capture.
+RATIONALE: Existing evaluations of sysMem.csv would stop working.
+
+[REQUIREMENT]
+UID: REQ-CAP-008
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-MEMORY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Memory sample row
+STATEMENT: The capture session shall write each memory sample as one row of sysMem.csv whose columns hold the kernel fields they are named after.
+RATIONALE: On a newer kernel the tester would read one memory value under the name of another.
+COMMENT: Values in kB. Active_anon, Inactive_anon, Active_file and Inactive_file hold the kernel fields Active(anon), Inactive(anon), Active(file) and Inactive(file). A field the kernel does not provide is empty, and so are Unknown_1 to Unknown_20. The Python tool fills the columns by position.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Recording Description
+
+[REQUIREMENT]
+UID: REQ-CAP-009
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Test info
+STATEMENT: The capture session shall write the recording name, the start time and the baseline of the device to testinfo.yaml.
+RATIONALE: The tester could not tell which software was recorded once the result directory is copied or renamed.
+COMMENT: Keys test_name, test_id (the start time as in the directory name) and baseline, as in the Python tool. The term baseline is defined in the glossary.
+
+[REQUIREMENT]
+UID: REQ-CAP-010
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Recording log
+STATEMENT: The capture session shall write the recorded device, each marker and the outcome of the recording to test.log, each with its time.
+RATIONALE: The tester could not tell later which device was recorded, or a failed recording from a complete one.
+COMMENT: The outcome is the end of the recording or the cause of its failure.
+
+[REQUIREMENT]
+UID: REQ-CAP-011
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Skipped samples
+STATEMENT: If a sample takes so long that sampling times pass, the capture session shall state the number of skipped samples in test.log.
+RATIONALE: The tester would see a gap in the rows without a cause.
 
 [[/SECTION]]

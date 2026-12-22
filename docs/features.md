@@ -8,8 +8,9 @@ Record how a device behaves during a test.
 
 | ID | Sub-feature | Status | Capabilities | Surfaces |
 |---|---|---|---|---|
-| `FEAT-SYSPERF-RECORD-SCENARIO` | Scenarios | Experimental | run a named scenario for a given time; find its results | `test` |
+| `FEAT-SYSPERF-RECORD-SCENARIO` | Scenarios | Experimental | run a named scenario for a given time; find its results; see what was recorded and how it ended | `test`, `testinfo.yaml`, `test.log` |
 | `FEAT-SYSPERF-RECORD-CPU` | CPU recording | Experimental | record the CPU counters and idle share over time | `sysStat.csv` |
+| `FEAT-SYSPERF-RECORD-MEMORY` | Memory recording | Experimental | record the memory use of the device over time | `sysMem.csv` |
 | `FEAT-SYSPERF-RECORD-CONFIG` | Configuration | Experimental | set the device and the place of the results | `config.yaml` |
 
 ## `FEAT-SYSPERF-DEVICE` Devices (Experimental)

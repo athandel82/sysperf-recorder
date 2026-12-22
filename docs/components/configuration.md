@@ -11,4 +11,5 @@
 - **External packages** — `serde`, `serde-saphyr`, `thiserror`
 - **Decisions**
   - Error texts never show lines of the file (`without_snippet()`), only the faulty key or value — the file can hold a password.
-  - `Password` prints `***` in debug output and has no other text form — it cannot leak through a derived format.
+  - `Password` prints `***` in debug output and has no other text form — it cannot leak through a derived format. The text form of `Host`
+    (`this machine` or `<user>@<address>`) does not print it, since it reaches `test.log`.

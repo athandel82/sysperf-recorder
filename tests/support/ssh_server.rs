@@ -13,7 +13,7 @@ use sysperf_recorder::{Configuration, ConnectOptions, Host, connect};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::{Builder, Runtime};
 
-use super::{FakeClock, Outcome, run_config, sample};
+use super::{FakeClock, Outcome, device_output, run_config, sample};
 
 /// The user and the password in the configuration of [`SshServer::config`].
 pub const USER: &str = "tester";
@@ -41,6 +41,15 @@ pub enum Reply {
 }
 
 impl Reply {
+    /// The answer of a healthy device to `command`, see [`device_output`].
+    pub fn healthy(command: &str) -> Self {
+        Self::Output {
+            stdout: device_output(command),
+            stderr: String::new(),
+            status: 0,
+        }
+    }
+
     /// The output of the sample command, as from [`sample`].
     pub fn sample() -> Self {
         Self::Output {
@@ -60,7 +69,8 @@ pub enum Fault {
     DropAtLogin,
 }
 
-/// Answers a command, given its text and its number, counted from 1.
+/// Answers a command, given its text and the number of the commands with that text so far,
+/// this one included.
 type Answer = Box<dyn Fn(&str, usize) -> Reply + Send + Sync>;
 
 pub struct Setup {
@@ -74,13 +84,13 @@ pub struct Setup {
 }
 
 impl Default for Setup {
-    /// Accepts [`PASSWORD`] and answers every command with [`Reply::sample`].
+    /// Accepts [`PASSWORD`] and answers as [`Reply::healthy`].
     fn default() -> Self {
         Self {
             host_keys: vec![new_key(Algorithm::Ed25519)],
             password: Some(PASSWORD),
             public_key: None,
-            reply: Box::new(|_, _| Reply::sample()),
+            reply: Box::new(|command, _| Reply::healthy(command)),
             fault: None,
         }
     }
@@ -151,6 +161,13 @@ impl SshServer {
 
     pub fn commands(&self) -> Vec<String> {
         self.log.lock().expect("log").commands.clone()
+    }
+
+    /// The sample commands among [`SshServer::commands`].
+    pub fn sample_commands(&self) -> Vec<String> {
+        let mut commands = self.commands();
+        commands.retain(|command| command.contains("/proc/meminfo"));
+        commands
     }
 
     /// The line of `known_hosts` that records `key` for this server.
@@ -309,7 +326,7 @@ impl server::Handler for Client {
         let number = {
             let mut log = self.log.lock().expect("log");
             log.commands.push(command.clone());
-            log.commands.len()
+            log.commands.iter().filter(|one| **one == command).count()
         };
         match (self.setup.reply)(&command, number) {
             Reply::Output {

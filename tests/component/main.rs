@@ -38,10 +38,10 @@ mod capture_session {
     use std::fs;
     use std::time::Duration;
 
-    use sysperf_recorder::{CaptureError, CaptureSession};
+    use sysperf_recorder::{CaptureError, CaptureSession, ConnectionError};
     use tempfile::TempDir;
 
-    use crate::support::{FakeClock, FakeDevice, lines_of, sample};
+    use crate::support::{FakeClock, FakeDevice, lines_of, record, sample};
 
     #[test]
     fn a_slow_sample_skips_the_missed_times() {
@@ -54,11 +54,12 @@ mod capture_session {
                 (sample(), Duration::ZERO),
             ],
         );
-        let mut session = CaptureSession::create(dir.path(), "SLOW", &mut device, &clock)
-            .expect("a new recording");
+        let mut session =
+            CaptureSession::create(dir.path(), "SLOW", "a device", &mut device, &clock)
+                .expect("a new recording");
 
         session
-            .record_cyclic("Test_Main", Duration::from_secs(13))
+            .record_cyclic(Duration::from_secs(13))
             .expect("the recording");
 
         let times: Vec<String> = lines_of(&session.directory().join("sysStat.csv"))
@@ -69,7 +70,42 @@ mod capture_session {
         assert_eq!(times, ["03:04:05", "03:04:17"]);
         assert_eq!(
             device.commands()[0],
-            "cat /proc/uptime && grep '^cpu' /proc/stat"
+            "cat /proc/uptime && grep '^cpu' /proc/stat && cat /proc/meminfo"
+        );
+    }
+
+    #[test]
+    fn a_device_without_etc_issue_has_an_unknown_baseline() {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+        let mut device = FakeDevice::new([sample()]).answering("/etc/issue", [Ok(String::new())]);
+        let mut session = CaptureSession::create(dir.path(), "X", "a device", &mut device, &clock)
+            .expect("a new recording");
+
+        session.record_test_info().expect("the description");
+
+        let text = fs::read_to_string(session.directory().join("testinfo.yaml"));
+        let text = text.expect("testinfo.yaml");
+        assert!(text.starts_with("baseline: unknown\n"), "{text}");
+    }
+
+    #[test]
+    fn a_failing_issue_command_ends_the_recording_and_is_logged() {
+        let dir = TempDir::new().expect("temporary directory");
+        let failure = Err(ConnectionError::Lost {
+            host: "the host".to_owned(),
+        });
+        let device = FakeDevice::new([sample()]).answering("/etc/issue", [failure]);
+
+        let outcome = record(dir.path(), &["-t", "60"], &device, &FakeClock::new());
+
+        assert_eq!(outcome.code, 1);
+        assert_eq!(outcome.stat_lines().len(), 1, "no sample is taken");
+        let log = lines_of(&outcome.result().join("test.log"));
+        let last = log.last().expect("a line");
+        assert!(
+            last.ends_with("ERROR    Recording failed: the host: connection lost"),
+            "{last}"
         );
     }
 
@@ -80,7 +116,7 @@ mod capture_session {
             let mut device = FakeDevice::new([sample()]);
             let clock = FakeClock::new();
 
-            let result = CaptureSession::create(dir.path(), name, &mut device, &clock);
+            let result = CaptureSession::create(dir.path(), name, "a device", &mut device, &clock);
 
             assert!(
                 matches!(&result, Err(CaptureError::Name(rejected)) if rejected == name),
@@ -99,7 +135,7 @@ mod capture_session {
         let mut device = FakeDevice::new([sample()]);
         let clock = FakeClock::new();
 
-        let result = CaptureSession::create(&parent, "X", &mut device, &clock);
+        let result = CaptureSession::create(&parent, "X", "a device", &mut device, &clock);
 
         assert!(matches!(&result, Err(CaptureError::File { path, .. }) if *path == parent));
     }
@@ -156,6 +192,18 @@ mod configuration {
             Host::Ssh(host) => Ok(host),
             Host::Local => panic!("ssh is the default"),
         }
+    }
+
+    #[test]
+    fn the_text_form_of_a_device_never_holds_the_password() {
+        for (port, expected) in [(22, "tester@localhost"), (2222, "tester@localhost:2222")] {
+            let host = load_ssh(&format!("  password: s3cret\n  port: {port}\n"));
+
+            let text = Host::Ssh(host.expect("a valid file")).to_string();
+
+            assert_eq!(text, expected);
+        }
+        assert_eq!(Host::Local.to_string(), "this machine");
     }
 
     #[test]

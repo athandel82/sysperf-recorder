@@ -26,7 +26,7 @@ pub struct System<'a> {
     pub err: &'a mut dyn Write,
 }
 
-/// Records CPU data of a Linux device.
+/// Records CPU and memory data of a Linux device.
 #[derive(Parser)]
 #[command(name = "sysperf-recorder", version)]
 struct Arguments {
@@ -54,7 +54,7 @@ enum Command {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Scenario {
-    /// Record the CPU counters while the device does its usual work.
+    /// Record CPU and memory while the device does its usual work.
     #[value(name = "base_load")]
     BaseLoad,
 }
@@ -140,14 +140,24 @@ fn run_scenario(
 ) -> Result<(), Failure> {
     let configuration = Configuration::load(config)?;
     let mut connection = connect(&configuration.host)?;
-    let mut session =
-        CaptureSession::create(&configuration.result_dir, name, connection.as_mut(), clock)?;
-    let recorded = match scenario {
+    let device = configuration.host.to_string();
+    let mut session = CaptureSession::create(
+        &configuration.result_dir,
+        name,
+        &device,
+        connection.as_mut(),
+        clock,
+    )?;
+    let directory = session.directory().to_owned();
+    let recorded = session.record_test_info().and_then(|()| match scenario {
         // The device does its usual work: there is nothing to start on it.
-        Scenario::BaseLoad => session.record_cyclic("Test_Main", time),
-    };
+        Scenario::BaseLoad => session
+            .mark("Test_Main")
+            .and_then(|()| session.record_cyclic(time)),
+    });
+    let recorded = session.close(recorded);
     // Printed after a failed recording too: the rows written so far are there.
-    let printed = writeln!(out, "{}", session.directory().display()); // @satisfies: REQ-CLI-002 -- response "print the path of its result directory"
+    let printed = writeln!(out, "{}", directory.display()); // @satisfies: REQ-CLI-002 -- response "print the path of its result directory"
     recorded?;
     printed.map_err(Failure::Output)
 }

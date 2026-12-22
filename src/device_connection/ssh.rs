@@ -36,7 +36,7 @@ pub(super) struct SshConnection {
 impl SshConnection {
     /// Connects, checks the host key and logs in, all within `connect_limit`.
     pub(super) fn open(host: &SshHost, options: &ConnectOptions) -> Result<Self, ConnectionError> {
-        let address = address(host);
+        let address = host.address();
         let runtime = Background::start().map_err(|error| ConnectionError::Unreachable {
             host: address.clone(),
             cause: error.to_string(),
@@ -77,14 +77,6 @@ impl DeviceConnection for SshConnection {
                     limit,
                 })
             })
-    }
-}
-
-/// The host as errors name it, with a port other than the usual one.
-fn address(host: &SshHost) -> String {
-    match host.port {
-        22 => host.name.clone(),
-        port => format!("{}:{port}", host.name),
     }
 }
 

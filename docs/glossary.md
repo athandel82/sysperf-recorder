@@ -10,6 +10,9 @@
 | scenario | what is done while the device is recorded |
 | marker | the phase of the scenario a row belongs to |
 | CPU sample | `/proc/uptime` and the cpu lines of `/proc/stat`, read by one device command |
+| memory sample | `/proc/meminfo`, read by the same device command as a CPU sample |
+| sample | a CPU sample or a memory sample |
+| baseline | the first word of the device's `/etc/issue`, `unknown` without one |
 | core | a `cpu<N>` line of `/proc/stat` |
 | idle share | difference of the idle time divided by difference of the uptime and by the number of cores, between two CPU samples, rounded to a whole percent and limited to 0 to 100; none for the first sample or when the uptime did not grow |
 | result directory | the directory of one recording |

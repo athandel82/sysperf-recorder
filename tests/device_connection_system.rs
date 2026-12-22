@@ -75,10 +75,15 @@ fn req_req_con_002_ssh_device() {
     // Given: an SSH host whose values no real machine has
     let dir = TempDir::new().expect("temporary directory");
     let server = SshServer::start(Setup {
-        reply: Box::new(|_, number| Reply::Output {
-            stdout: format!("{number}.25 0.50\ncpu 11 12 13 14\ncpu0 1\n"),
-            stderr: String::new(),
-            status: 0,
+        reply: Box::new(|command, number| {
+            if !command.contains("/proc/meminfo") {
+                return Reply::healthy(command);
+            }
+            Reply::Output {
+                stdout: format!("{number}.25 0.50\ncpu 11 12 13 14\ncpu0 1\nMemTotal: 1 kB\n"),
+                stderr: String::new(),
+                status: 0,
+            }
         }),
         ..Setup::default()
     });
@@ -97,9 +102,14 @@ fn req_req_con_002_ssh_device() {
             "03:04:09;Test_Main;2.25;0.50;0;11;12;13;14;;;;;;;",
         ]
     );
+    let sample = "cat /proc/uptime && grep '^cpu' /proc/stat && cat /proc/meminfo";
     assert_eq!(
         server.commands(),
-        ["cat /proc/uptime && grep '^cpu' /proc/stat"; 2]
+        [
+            "if [ -r /etc/issue ]; then cat /etc/issue; fi",
+            sample,
+            sample
+        ]
     );
 }
 
@@ -199,11 +209,11 @@ fn req_req_con_008_incomplete_device_command() {
     for (reply, failing, command_limit, cause) in cases {
         let dir = TempDir::new().expect("temporary directory");
         let server = SshServer::start(Setup {
-            reply: Box::new(move |_, number| {
-                if number == failing {
+            reply: Box::new(move |command, number| {
+                if command.contains("/proc/meminfo") && number == failing {
                     reply()
                 } else {
-                    Reply::sample()
+                    Reply::healthy(command)
                 }
             }),
             ..Setup::default()
@@ -222,6 +232,6 @@ fn req_req_con_008_incomplete_device_command() {
         assert!(outcome.err.contains("127.0.0.1"), "{}", outcome.err);
         assert!(outcome.err.contains(cause), "{cause}: {}", outcome.err);
         assert_eq!(outcome.stat_lines().len(), failing, "{cause}");
-        assert_eq!(server.commands().len(), failing, "{cause}");
+        assert_eq!(server.sample_commands().len(), failing, "{cause}");
     }
 }

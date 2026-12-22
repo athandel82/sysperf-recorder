@@ -2,8 +2,8 @@
 
 Records performance data of Linux devices. Successor of the Python tool `perf_capture`, in development.
 
-What works today: the scenario `base_load` records the **CPU counters only**, of **the machine the program runs on** or
-of **a device reached over SSH**. Memory, processes, ADB devices and summaries are not there yet.
+What works today: the scenario `base_load` records the **CPU counters and the memory**, of **the machine the program runs on** or
+of **a device reached over SSH**. Processes, ADB devices and summaries are not there yet.
 
 ## Use
 
@@ -57,7 +57,16 @@ line is an error for a host without a recorded key.
 ## Result
 
 Each recording gets the new directory `<result_dir>/<YYYYmmddHHMMSS>_<name>` (local time); its path is printed when
-the recording ends, after a failure too. `sysStat.csv` in it has one row every 4 seconds, fields separated by `;`:
+the recording ends, after a failure too. It holds:
+
+| File | Content |
+|---|---|
+| `sysStat.csv` | CPU counters, one row every 4 seconds |
+| `sysMem.csv` | memory, one row every 4 seconds |
+| `testinfo.yaml` | `baseline` (first word of the device's `/etc/issue`, `unknown` without one), `test_name`, `test_id` (start time) |
+| `test.log` | what was recorded, from which device, and how it ended |
+
+In both CSV files fields are separated by `;`, and both start with these columns:
 
 | Column | Meaning |
 |---|---|
@@ -65,7 +74,22 @@ the recording ends, after a failure too. `sysStat.csv` in it has one row every 4
 | `marker` | phase of the scenario (`Test_Main`) |
 | `uptime`, `idle` (third and fourth column) | seconds since start, and seconds idle summed over all cores (`/proc/uptime`) |
 | `idle_proc` | percent of the time the cores were idle since the previous row; empty in the first row |
-| `user` to `guest_nice` | counters of the `cpu` line of `/proc/stat`, in clock ticks; empty if the kernel lacks one |
+
+`sysStat.csv` goes on with `user` to `guest_nice`, the counters of the `cpu` line of `/proc/stat` in clock ticks.
+
+`sysMem.csv` goes on with the values of `/proc/meminfo` in kB, each column holding the field of that name (`MemTotal`,
+`MemFree`, `MemAvailable`, ...). `Active_anon`, `Inactive_anon`, `Active_file` and `Inactive_file` are the kernel's
+`Active(anon)`, `Inactive(anon)`, `Active(file)` and `Inactive(file)`. `Unknown_1` to `Unknown_20` are always empty.
+Kernel fields without a column are not recorded.
+
+A value the kernel does not provide is an empty field.
+
+### `test.log`
+
+Each line is `<YYYY-mm-dd HH:MM:SS> <level> <message>`, the level (`INFO`, `WARNING` or `ERROR`) padded to 8 characters:
+the program version, the recording name, the device (`this machine`, or `<user>@<address>` for SSH; the password is never
+written), each marker, a warning when a slow device made samples be skipped, and at the end `Recording ended` or
+`Recording failed: <cause>`.
 
 ## Exit status
 

@@ -130,7 +130,7 @@ fn a_host_with_two_keys_presents_the_recorded_one() {
 
     let mut device = open(&server, dir.path(), "").expect("a trusted host");
 
-    let output = device.execute("anything").expect("an output");
+    let output = device.execute("cat /proc/meminfo").expect("an output");
     assert!(output.starts_with("1000.00"), "{output}");
 }
 

@@ -40,6 +40,26 @@ pub struct SshHost {
     pub accept_new_host_key: bool,
 }
 
+/// `this machine`, or `<user>@<address>` for SSH; never the password.
+impl fmt::Display for Host {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Local => formatter.write_str("this machine"),
+            Self::Ssh(host) => write!(formatter, "{}@{}", host.username, host.address()),
+        }
+    }
+}
+
+impl SshHost {
+    /// The host name, with the port when it is not the usual one.
+    pub fn address(&self) -> String {
+        match self.port {
+            22 => self.name.clone(),
+            port => format!("{}:{port}", self.name),
+        }
+    }
+}
+
 /// A password; its debug output is `***`.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]

@@ -131,6 +131,15 @@ fn the_password_is_in_no_output_and_no_result_file() {
 
         assert_eq!(outcome.code, code, "{}", outcome.err);
         assert!(outcome.err.contains(cause), "{cause}: {}", outcome.err);
+        if code == 0 {
+            let result = outcome.result();
+            let files = support::directories(result);
+            for name in ["test.log", "testinfo.yaml"] {
+                assert!(files.contains(&result.join(name)), "{files:?}");
+            }
+            let log = fs::read_to_string(result.join("test.log")).expect("test.log");
+            assert!(log.contains("Device: tester@127.0.0.1"), "{log}");
+        }
         let mut texts = vec![outcome.out, outcome.err];
         for result in &outcome.results {
             for file in support::directories(result) {

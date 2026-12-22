@@ -1,7 +1,7 @@
 # Differences from the Python tool `perf_capture`
 
 This list covers the functions ported so far: the `test` command with `base_load`, the configuration file, the SSH
-connection and the CPU recording. SSH was tested only against a server inside the test process, not against a real device.
+connection and the CPU and memory recording with its `testinfo.yaml` and `test.log`. SSH was tested only against a server inside the test process, not against a real device.
 
 | Difference | Reason |
 |---|---|
@@ -23,5 +23,10 @@ connection and the CPU recording. SSH was tested only against a server inside th
 | A failed sample ends the recording with an error; the rows written stay | a gap would look like an idle device |
 | An existing result directory is an error | two recordings must not mix |
 | `idle_proc` is divided by the number of cores, limited to 0–100 and empty in the first row | Python gives values such as a load of -1824 %, and its first value is the average since boot |
+| `sysMem.csv` is filled by field name; a field the kernel lacks is empty | Python fills by position, so newer kernels shift values under wrong names (memory use of -131 %) |
+| `Unknown_1` to `Unknown_20` are always empty, and kernel fields without a column are not recorded | a column then means the same on every kernel |
+| `test.log` has no module name | the Python module names mean nothing here |
+| `test.log` states when samples were skipped | a gap would otherwise have no visible cause |
+| A failing command that reads `/etc/issue` ends the recording | Python records the baseline as `unknown` then, which hides a broken connection |
 | Counters are written as the kernel prints them (`42`, not `42.0`) | same value |
 | Counters an old kernel lacks are empty fields, counters beyond `guest_nice` are ignored | every row fits its header |

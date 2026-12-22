@@ -3,12 +3,10 @@
 use std::process::{Command, Stdio};
 
 use super::{ConnectionError, DeviceConnection, first_line};
+use crate::configuration::Host;
 
 /// The machine the program runs on.
 pub(super) struct LocalConnection;
-
-/// The `host` of errors of the local connection.
-const THIS_MACHINE: &str = "this machine";
 
 impl DeviceConnection for LocalConnection {
     /// @satisfies: REQ-CON-001 -- response "run device commands on the machine the program runs on"
@@ -20,12 +18,12 @@ impl DeviceConnection for LocalConnection {
             .stdin(Stdio::null())
             .output()
             .map_err(|error| ConnectionError::Start {
-                host: THIS_MACHINE.to_owned(),
+                host: Host::Local.to_string(),
                 cause: error.to_string(),
             })?;
         if !output.status.success() {
             return Err(ConnectionError::CommandFailed {
-                host: THIS_MACHINE.to_owned(),
+                host: Host::Local.to_string(),
                 status: output.status.to_string(),
                 message: first_line(&output.stderr),
             });
