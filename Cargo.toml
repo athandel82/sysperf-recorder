@@ -3,6 +3,7 @@ name = "sysperf-recorder"
 version = "0.1.0"
 edition = "2024"
 description = "Records and analyses CPU, memory and process data of Linux devices"
+license = "MIT"
 publish = false
 
 [dependencies]
