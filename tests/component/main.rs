@@ -60,16 +60,34 @@ mod device_connection {
 
     #[test]
     fn a_command_that_fails_as_a_signal_arrives_is_an_interrupt() {
+        let interrupt = Interrupt::on_signals().expect("signal handling");
         let options = ConnectOptions {
-            interrupt: Interrupt::on_signals().expect("signal handling"),
+            interrupt: interrupt.clone(),
             ..ConnectOptions::default()
         };
         let mut device = connect(&Host::Local, &options).expect("this machine");
+        let dir = TempDir::new().expect("temporary directory");
+        let noted = dir.path().join("noted");
+        let watcher = std::thread::spawn({
+            let noted = noted.clone();
+            move || {
+                let start = Instant::now();
+                while interrupt.check().is_ok() && start.elapsed() < Duration::from_secs(30) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                fs::write(noted, "").expect("writable test directory");
+            }
+        });
 
-        // The command signals the test process and fails soon after: the signal has arrived, and no
-        // wait has looked for it, as when Ctrl-C ends a command in the program's process group.
-        let result = device.execute("kill -TERM $PPID; sleep 0.01; exit 1");
+        // The command signals the test process and fails once the signal has been noted, as when
+        // Ctrl-C ends a command in the program's process group. A fixed delay would not do: on a
+        // loaded machine the signal handler runs late.
+        let result = device.execute(&format!(
+            "kill -TERM $PPID; while [ ! -e '{}' ]; do sleep 0.01; done; exit 1",
+            noted.display()
+        ));
 
+        watcher.join().expect("the watcher");
         assert!(
             matches!(result, Err(ConnectionError::Interrupted(_))),
             "{result:?}"
@@ -77,44 +95,55 @@ mod device_connection {
     }
 
     /// Whether the process `pid` runs; a zombie has ended.
-    fn runs(pid: &str) -> bool {
-        fs::read_to_string(format!("/proc/{}/stat", pid.trim()))
-            .is_ok_and(|stat| !stat.contains(") Z "))
+    fn runs(pid: u32) -> bool {
+        fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| !stat.contains(") Z "))
     }
 
     #[test]
     fn a_command_over_the_limit_is_an_error_and_its_processes_are_ended() {
-        let limit = Duration::from_millis(500);
-        let options = ConnectOptions {
-            command_limit: limit,
-            ..ConnectOptions::default()
-        };
-        let mut device = connect(&Host::Local, &options).expect("this machine");
         let dir = TempDir::new().expect("temporary directory");
-        let file = dir.path().join("pid");
         // The shell waits; the shell has ended and its child keeps the output open; the output is
         // closed and the command goes on.
-        for script in [
-            "sleep 60 & echo $! > FILE; wait",
-            "sleep 60 & echo $! > FILE",
-            "exec >&- 2>&-; sleep 60 & echo $! > FILE; wait",
-        ] {
+        for (number, script) in [
+            "sleep 60 & echo $! > FILE.new; mv FILE.new FILE; wait",
+            "sleep 60 & echo $! > FILE.new; mv FILE.new FILE",
+            "exec >&- 2>&-; sleep 60 & echo $! > FILE.new; mv FILE.new FILE; wait",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let file = dir.path().join(format!("pid{number}"));
             let command = script.replace("FILE", &file.display().to_string());
-            let start = Instant::now();
+            // On a loaded machine the limit can pass before the shell has started its child; the
+            // command then runs again with a longer one.
+            let mut limit = Duration::from_millis(500);
+            let (pid, start) = loop {
+                let options = ConnectOptions {
+                    command_limit: limit,
+                    ..ConnectOptions::default()
+                };
+                let mut device = connect(&Host::Local, &options).expect("this machine");
+                let start = Instant::now();
 
-            let result = device.execute(&command);
+                let result = device.execute(&command);
 
-            assert_eq!(
-                result,
-                Err(ConnectionError::TimeLimit {
-                    host: "this machine".to_owned(),
-                    limit,
-                }),
-                "{script}"
-            );
-            assert!(start.elapsed() < Duration::from_secs(10), "{script}");
-            let pid = fs::read_to_string(&file).expect("the child's ID");
-            while runs(&pid) {
+                assert_eq!(
+                    result,
+                    Err(ConnectionError::TimeLimit {
+                        host: "this machine".to_owned(),
+                        limit,
+                    }),
+                    "{script}"
+                );
+                assert!(start.elapsed() < Duration::from_secs(10), "{script}");
+                if let Ok(pid) = fs::read_to_string(&file) {
+                    break (pid, start);
+                }
+                limit *= 2;
+                assert!(limit <= Duration::from_secs(4), "no child: {script}");
+            };
+            let pid: u32 = pid.trim().parse().expect("the child's ID");
+            while runs(pid) {
                 assert!(start.elapsed() < Duration::from_secs(10), "{script}");
                 std::thread::sleep(Duration::from_millis(10));
             }

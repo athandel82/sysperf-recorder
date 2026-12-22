@@ -16,8 +16,9 @@ use rustix::process::{Pid, Signal, kill_process_group};
 
 use crate::support::local_config;
 
-/// The longest a test waits for the program or a file.
-const LIMIT: Duration = Duration::from_secs(10);
+/// The longest a test waits for the program or a file: long enough for a loaded machine, and
+/// shorter than the hanging commands of the tests, which would else end by themselves.
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// The running program; dropping it kills its process group.
 pub struct Program(Option<Child>);
@@ -75,7 +76,7 @@ impl Drop for Program {
 ///
 /// # Panics
 ///
-/// When that takes longer than 10 seconds.
+/// When that takes longer than 30 seconds.
 pub fn until(what: &str, mut done: impl FnMut() -> bool) {
     let start = Instant::now();
     while !done() {

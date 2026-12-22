@@ -58,17 +58,22 @@ impl DeviceConnection for LocalConnection {
                 limit: self.command_limit,
             });
         };
-        if !output.status.success() {
-            // The signal may have ended the command before it left the program's process group.
-            self.interrupt.check()?;
-            return Err(ConnectionError::CommandFailed {
-                host: Host::Local.to_string(),
-                status: output.status.to_string(),
-                message: first_line(&output.stderr),
-            });
-        }
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        answer(&output, &self.interrupt)
     }
+}
+
+/// The output of a command that has ended, or why it failed.
+fn answer(output: &Output, interrupt: &Interrupt) -> Result<String, ConnectionError> {
+    if !output.status.success() {
+        // The signal may have ended the command before it left the program's process group.
+        interrupt.check()?;
+        return Err(ConnectionError::CommandFailed {
+            host: Host::Local.to_string(),
+            status: output.status.to_string(),
+            message: first_line(&output.stderr),
+        });
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// The exit status and output of `child`, or `None` when it has not closed its output and exited
@@ -124,4 +129,31 @@ fn end(mut child: Child) {
     // Fails only when the group has ended meanwhile or may not be signalled; neither can be helped.
     let _ = kill_process_group(Pid::from_child(&child), Signal::KILL);
     thread::spawn(move || child.wait());
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
+
+    use super::*;
+
+    #[test]
+    fn a_failed_command_after_an_interrupt_is_an_interrupt() {
+        // Wait status of `exit 1`.
+        let output = Output {
+            status: ExitStatus::from_raw(1 << 8),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        };
+        let interrupt = Interrupt::default();
+        interrupt.trigger();
+
+        let result = answer(&output, &interrupt);
+
+        assert!(
+            matches!(result, Err(ConnectionError::Interrupted(_))),
+            "{result:?}"
+        );
+    }
 }
