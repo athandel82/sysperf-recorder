@@ -64,9 +64,9 @@ impl SshConnection {
 impl DeviceConnection for SshConnection {
     /// @satisfies: REQ-CON-002 -- response "run device commands on the configured host" via
     ///     `Session::run`
-    /// @satisfies: REQ-CON-008 -- trigger "a device command does not end with exit status 0 on the
-    ///     SSH host", response "fail with an error naming the host and the cause" via
-    ///     `Session::run`
+    /// @satisfies: REQ-CON-008 -- trigger "a device command does not end with exit status 0 and
+    ///     complete output on the SSH host", response "fail with an error naming the host and the
+    ///     cause" via `Session::run`
     fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
         let limit = self.command_limit;
         self.runtime
@@ -234,7 +234,8 @@ impl Session {
         }
     }
 
-    /// Runs `command` and returns its output once it has ended with exit status 0.
+    /// Runs `command` and returns its output once it has ended with exit status 0 and the host
+    /// has ended the output.
     async fn run(&self, command: &str) -> Result<String, ConnectionError> {
         let refused = |error: russh::Error| self.refused(&error.to_string());
         let mut channel = self.handle.channel_open_session().await.map_err(refused)?;
@@ -242,18 +243,23 @@ impl Session {
 
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         let mut status = None;
+        let mut ended = false;
         while let Some(message) = channel.wait().await {
             match message {
                 ChannelMsg::Data { data } => stdout.extend_from_slice(&data),
                 ChannelMsg::ExtendedData { data, ext: STDERR } => stderr.extend_from_slice(&data),
                 ChannelMsg::ExitStatus { exit_status } => status = Some(exit_status),
+                // Only the host's own messages: a lost connection just ends the loop.
+                ChannelMsg::Eof | ChannelMsg::Close => ended = true,
                 ChannelMsg::Failure => return Err(self.refused("the host does not run it")),
                 _ => {}
             }
         }
         let host = self.address.clone();
         match status {
-            Some(0) => Ok(String::from_utf8_lossy(&stdout).into_owned()),
+            Some(0) if ended => Ok(String::from_utf8_lossy(&stdout).into_owned()),
+            // Without a close the loop ends only with the session, which may not show as closed yet.
+            Some(0) => Err(self.lost()),
             Some(status) => Err(ConnectionError::CommandFailed {
                 host,
                 status: format!("exit status: {status}"),

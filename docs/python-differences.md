@@ -13,7 +13,7 @@ connection and the CPU recording. SSH was tested only against a server inside th
 | No SSH agent, no encrypted key files, no keyboard-interactive login | the configuration has a password; simplest way that works |
 | Commands run without a terminal | with Python's terminal, error messages mix with the values |
 | Connecting and logging in may take 20 s, a command 30 s | Python limits only the TCP connection (10 s) and waits for a command forever |
-| A command that ends with another exit status than 0 or without one is an error | a cut-off answer would be recorded as a value |
+| A command that ends with another exit status than 0 or without one, or whose output is cut off, is an error | a cut-off answer would be recorded as a value |
 | The default configuration file is `config.yaml` in the current directory | the Python default lies inside its source tree and does not exist there; an installed program has none |
 | The file given with `--config` is read | Python accepts the option and ignores it |
 | Unknown configuration keys are rejected | Python ignores a misspelt key silently |

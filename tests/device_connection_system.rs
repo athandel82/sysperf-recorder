@@ -164,31 +164,34 @@ fn req_req_con_004_key_login() {
     assert_eq!(outcome.code, 0, "{}", outcome.err);
 }
 
-/// @verifies: REQ-CON-008 -- trigger "a device command does not end with exit status 0 on the SSH
-/// host", asserts response "fail with an error naming the host and the cause"
+/// @verifies: REQ-CON-008 -- trigger "a device command does not end with exit status 0 and complete
+/// output on the SSH host", asserts response "fail with an error naming the host and the cause"
 ///
-/// STATEMENT: If a device command does not end with exit status 0 on the SSH host, the device
-/// connection shall fail with an error naming the host and the cause.
+/// STATEMENT: If a device command does not end with exit status 0 and complete output on the SSH
+/// host, the device connection shall fail with an error naming the host and the cause.
 #[test]
 fn req_req_con_008_incomplete_device_command() {
-    // Given: hosts whose first or second command does not end with exit status 0
+    // Given: hosts whose first or second command does not end with exit status 0 and complete output
     let failed = || Reply::Output {
         stdout: "1000.00 500.00\n".to_owned(),
         stderr: "grep: broken\n".to_owned(),
         status: 3,
     };
-    // Complete, so that only the missing exit status tells that it is not.
-    let cut_off = || {
+    // Complete, so that only the missing exit status or end of the channel tells that it is not.
+    fn complete() -> String {
         let Reply::Output { stdout, .. } = Reply::sample() else {
             unreachable!("a sample is an output");
         };
-        Reply::CutOff(stdout)
-    };
+        stdout
+    }
+    let cut_off = || Reply::CutOff(complete());
+    let lost_after_status = || Reply::LostAfterStatus(complete());
     let short = Duration::from_millis(200);
     let long = ConnectOptions::default().command_limit;
     type Failing = fn() -> Reply;
-    let cases: [(Failing, usize, Duration, &str); 4] = [
+    let cases: [(Failing, usize, Duration, &str); 5] = [
         (|| Reply::Disconnect, 2, long, "connection lost"),
+        (lost_after_status, 2, long, "connection lost"),
         (failed, 2, long, "exit status: 3): grep: broken"),
         (cut_off, 2, long, "without an exit status"),
         (|| Reply::Silence, 1, short, "no answer within 200ms"),

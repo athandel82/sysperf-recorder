@@ -163,8 +163,8 @@ FEATURE: FEAT-SYSPERF-DEVICE-SSH
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Incomplete device command
-STATEMENT: If a device command does not end with exit status 0 on the SSH host, the device connection shall fail with an error naming the host and the cause.
+STATEMENT: If a device command does not end with exit status 0 and complete output on the SSH host, the device connection shall fail with an error naming the host and the cause.
 RATIONALE: A cut-off answer would be recorded as a measured value, or the recording would hang.
-COMMENT: Also when the connection is lost, no answer comes within 30 seconds or no exit status is sent.
+COMMENT: Output is complete when the host has sent its end (SSH EOF) or closed the channel. Also when the connection is lost, even after exit status 0, no answer comes within 30 seconds or no exit status is sent.
 
 [[/SECTION]]

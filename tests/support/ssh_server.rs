@@ -28,6 +28,10 @@ pub enum Reply {
     },
     /// Sends the text and ends the command without an exit status.
     CutOff(String),
+    /// Sends the text and exit status 0, then drops the connection without ending the channel.
+    LostAfterStatus(String),
+    /// Sends exit status 0 ahead of the text, then ends and closes the channel, as OpenSSH may.
+    StatusFirst(String),
     /// Drops the connection.
     Disconnect,
     /// Accepts the command and never answers.
@@ -323,6 +327,32 @@ impl server::Handler for Client {
             Reply::CutOff(text) => {
                 session.channel_success(channel)?;
                 session.data(channel, text)?;
+                session.close(channel)
+            }
+            Reply::LostAfterStatus(text) => {
+                session.channel_success(channel)?;
+                // Through the handle and from a task: an error returned here would discard what
+                // is queued.
+                let handle = session.handle();
+                tokio::spawn(async move {
+                    // A failed send shows in the client's result.
+                    let _ = handle.data(channel, text).await;
+                    let _ = handle.exit_status_request(channel, 0).await;
+                    let _ = handle
+                        .disconnect(
+                            russh::Disconnect::ByApplication,
+                            String::new(),
+                            String::new(),
+                        )
+                        .await;
+                });
+                Ok(())
+            }
+            Reply::StatusFirst(text) => {
+                session.channel_success(channel)?;
+                session.exit_status_request(channel, 0)?;
+                session.data(channel, text)?;
+                session.eof(channel)?;
                 session.close(channel)
             }
             Reply::Disconnect => Err(russh::Error::Disconnect),

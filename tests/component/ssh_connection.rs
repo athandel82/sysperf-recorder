@@ -254,3 +254,18 @@ fn a_refused_command_is_an_error_at_once() {
     );
     assert!(!error.to_string().contains(PASSWORD));
 }
+
+#[test]
+fn output_that_follows_the_exit_status_is_returned() {
+    let dir = TempDir::new().expect("temporary directory");
+    let server = SshServer::start(Setup {
+        reply: Box::new(|_, _| Reply::StatusFirst("late".to_owned())),
+        ..Setup::default()
+    });
+    server.trust(dir.path());
+    let mut device = open(&server, dir.path(), "").expect("a trusted host");
+
+    let result = device.execute("anything");
+
+    assert_eq!(result, Ok("late".to_owned()));
+}
