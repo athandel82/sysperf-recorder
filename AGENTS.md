@@ -20,3 +20,9 @@ Records CPU, memory and process data of Linux devices and summarises it. Rust su
 
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt`
 - End-to-end tests against a real system: `cargo test -- --ignored`
+
+## Documentation
+
+- Before changing a component, read `docs/architecture.md` and the component's card in `docs/components/`.
+- Before writing tests, read `docs/test-strategy.md`.
+- A change updates the documents it affects in the same commit.

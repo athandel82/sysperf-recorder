@@ -75,7 +75,16 @@ the recording ends, after a failure too. `sysStat.csv` in it has one row every 4
 | 1 | it failed; the cause is one line on standard error, and rows already written are kept |
 | 2 | wrong arguments |
 
-[Differences from the Python tool](docs/python-differences.md).
+## Documentation
+
+- [Differences from the Python tool](docs/python-differences.md)
+- [Features](docs/features.md)
+- [Glossary](docs/glossary.md)
+
+For developers:
+
+- [Architecture](docs/architecture.md), with one card per component
+- [Test strategy](docs/test-strategy.md)
 
 ## License
 

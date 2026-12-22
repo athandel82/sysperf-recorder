@@ -1,0 +1,60 @@
+# Test Strategy — sysperf-recorder
+
+**Status:** Proposed
+
+Unit, component and acceptance tests exist. A folder or file marked "planned" is created with its first test; planned
+folders are named relative to `tests/`.
+
+## Test levels and entry points
+
+| Level | Folder | Entry point | Run by |
+|---|---|---|---|
+| Unit | `src/` (`#[cfg(test)] mod tests`) | one domain function | `cargo test` |
+| Component | `tests/component/` | the component's public interface | `cargo test` |
+| Multi-component | planned: `multi_component/` | `run(args)` of the library, or the built binary | `cargo test` |
+| Acceptance | top level of `tests/` (`<spec>_system.rs`; planned: `<spec>_component.rs`) | as for its kind | `cargo test` |
+| E2E | planned: `e2e/` (`#[ignore]`) | the binary on a real system | on demand, `cargo test -- --ignored` |
+| Fuzz (optional) | planned: `fuzz/` | the entry point under mutated seed inputs | not planned until there is an input |
+| Compat (optional) | planned: `compat/` | the reader of a format another tool owns | not planned until there is one |
+
+Each level's subfolder is one Cargo test target through its `main.rs`; `tests/support/` holds the shared fakes.
+
+## External interfaces and their fakes
+
+| External interface | Seam (where a test injects) | Fake (name and location) |
+|---|---|---|
+| Standard output and error | `System::out`, `System::err` passed to `run` | a `Vec<u8>` in the test |
+| Device | `System::connect` (`Connect`), giving a `DeviceConnection` | `FakeDevice` in `tests/support/mod.rs` |
+| SSH host | its address in the configuration, and `ConnectOptions` passed to `connect` (SSH files, time limits) | `SshServer` in `tests/support/ssh_server.rs`, in the test process on a free port of `127.0.0.1` |
+| Clock | `System::clock` (`Clock`) | `FakeClock` in `tests/support/mod.rs` |
+
+Every further external interface (process, network, file system outside the work tree, clock, hardware) gets one
+trait, passed in by the caller, with its fake in `tests/support/`.
+
+## Time budget
+
+| Levels | Time budget per test | Time budget total |
+|---|---|---|
+| unit | 0.1 s | 60 s for all levels, build excluded |
+| component | 1 s | (shared) |
+| multi-component, acceptance | 5 s | (shared) |
+
+The budgets are proposals; nothing enforces them yet.
+
+## Coverage
+
+The floor is a target; nothing in this repository measures or enforces it.
+
+- Measured levels: unit, component, acceptance, and multi-component once it exists.
+- Floor: 91 percent of lines, to be measured with `cargo llvm-cov`.
+- Ratchet: only raise it.
+
+## E2E scope
+
+- What only a real system can show (real hardware, kernel or OS data, once the program reads any). Run on demand by
+  the developer; no external service cost.
+
+## Open gaps
+
+- No per-test time report.
+- No CI; the checks run only where a developer starts them.
