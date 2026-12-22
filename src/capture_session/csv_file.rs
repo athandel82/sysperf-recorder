@@ -21,6 +21,7 @@ impl CsvFile {
     }
 
     /// Writes one row; every field, the last one too, ends with a separator, as in the header.
+    /// A `;` or control character in a field becomes `_`.
     pub(super) fn write_row(&mut self, fields: &[String]) -> Result<(), CaptureError> {
         // Unbuffered: a crash loses at most the sample being written.
         self.file
@@ -30,6 +31,11 @@ impl CsvFile {
 }
 
 fn row(fields: &[String]) -> String {
+    let fields: Vec<String> = fields
+        .iter()
+        // Either would shift the fields that follow.
+        .map(|field| field.replace(|c: char| c == ';' || c.is_control(), "_"))
+        .collect();
     format!("{};\n", fields.join(";"))
 }
 
@@ -42,5 +48,12 @@ mod tests {
         let fields = ["a".to_owned(), String::new()];
 
         assert_eq!(row(&fields), "a;;\n");
+    }
+
+    #[test]
+    fn a_separator_or_control_character_in_a_field_is_replaced() {
+        let fields = ["a;b\nc\rd\te f".to_owned()];
+
+        assert_eq!(row(&fields), "a_b_c_d_e f;\n");
     }
 }

@@ -92,7 +92,8 @@ fn req_req_con_002_ssh_device() {
     // When: two samples are recorded over SSH
     let outcome = server.record(dir.path(), "", &["-t", "5"], &options(dir.path()));
 
-    // Then: the rows hold that host's values, and it ran the sample command twice
+    // Then: the rows hold that host's values, and it ran the sample command twice between the
+    // two process samples
     assert_eq!(outcome.code, 0, "{}", outcome.err);
     let rows = outcome.stat_lines().split_off(1);
     assert_eq!(
@@ -103,12 +104,16 @@ fn req_req_con_002_ssh_device() {
         ]
     );
     let sample = "cat /proc/uptime && grep '^cpu' /proc/stat && cat /proc/meminfo";
+    let processes = "cat /proc/uptime && grep '^cpu' /proc/stat && echo '=== processes' && \
+                     { cat /proc/[0-9]*/stat 2>/dev/null || [ $? -eq 1 ]; }";
     assert_eq!(
         server.commands(),
         [
             "if [ -r /etc/issue ]; then cat /etc/issue; fi",
+            processes,
             sample,
-            sample
+            sample,
+            processes
         ]
     );
 }
@@ -233,5 +238,48 @@ fn req_req_con_008_incomplete_device_command() {
         assert!(outcome.err.contains(cause), "{cause}: {}", outcome.err);
         assert_eq!(outcome.stat_lines().len(), failing, "{cause}");
         assert_eq!(server.sample_commands().len(), failing, "{cause}");
+    }
+}
+
+#[test]
+fn a_connection_lost_in_a_process_sample_records_no_row_of_it() {
+    // Complete, so that only the missing end of the channel tells that it is not.
+    fn lost_after_status() -> Reply {
+        let processes = "=== processes";
+        let Reply::Output { stdout, .. } = Reply::healthy(processes) else {
+            unreachable!("a healthy answer is an output");
+        };
+        Reply::LostAfterStatus(stdout)
+    }
+    type Failing = fn() -> Reply;
+    let cases: [(Failing, usize); 4] = [
+        (|| Reply::Disconnect, 1),
+        (|| Reply::Disconnect, 2),
+        (lost_after_status, 1),
+        (lost_after_status, 2),
+    ];
+    for (reply, failing) in cases {
+        // Given: a host that drops the connection at the first or the second process sample
+        let dir = TempDir::new().expect("temporary directory");
+        let server = SshServer::start(Setup {
+            reply: Box::new(move |command, number| {
+                if command.contains("=== processes") && number == failing {
+                    reply()
+                } else {
+                    Reply::healthy(command)
+                }
+            }),
+            ..Setup::default()
+        });
+        server.trust(dir.path());
+
+        // When: a recording is made
+        let outcome = server.record(dir.path(), "", &["-t", "1"], &options(dir.path()));
+
+        // Then: it fails, and only the three rows of each complete process sample are there
+        assert_eq!(outcome.code, 1, "{failing}");
+        assert!(outcome.err.contains("connection lost"), "{}", outcome.err);
+        let lines = lines_of(&outcome.result().join("sysProc.csv"));
+        assert_eq!(lines.len(), 1 + 3 * (failing - 1), "{failing}: {lines:?}");
     }
 }

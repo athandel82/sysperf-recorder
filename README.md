@@ -2,8 +2,8 @@
 
 Records performance data of Linux devices. Successor of the Python tool `perf_capture`, in development.
 
-What works today: the scenario `base_load` records the **CPU counters and the memory**, of **the machine the program runs on** or
-of **a device reached over SSH**. Processes, ADB devices and summaries are not there yet.
+What works today: the scenarios `base_load` and `short` record the **CPU counters, the memory and the processes**, of **the machine the program runs on** or
+of **a device reached over SSH**. Detailed memory maps per process, ADB devices and summaries are not there yet.
 
 ## Use
 
@@ -27,10 +27,25 @@ Record:
 cargo run --release -- test base_load -n IDLE -t 60
 ```
 
+| Scenario | Recording time without `-t` |
+|---|---|
+| `base_load` | 360 seconds |
+| `short` | 40 seconds |
+
+Both do nothing on the device and record it in three phases, named in the column `marker`:
+
+1. `Test_Start`: one process sample before the recording time.
+2. `Test_Main`: the recording time, with CPU and memory samples every 4 seconds and process samples after 10 seconds
+   and then every 20.
+3. `Test_End`: one process sample after the recording time.
+
+Samples are read one after the other. A slow one delays the next, and times that pass meanwhile are skipped and counted
+in `test.log`. After a failure there is no `Test_End`.
+
 | Option | Meaning | Default |
 |---|---|---|
 | `-n`, `--name` | recording name | the scenario name in capitals |
-| `-t`, `--time` | recording time in seconds, at least 1 | 360 |
+| `-t`, `--time` | recording time in seconds, at least 1 | 360, for `short` 40 |
 | `-c`, `--config` | configuration file | `config.yaml` in the current directory |
 
 ## SSH
@@ -63,17 +78,19 @@ the recording ends, after a failure too. It holds:
 |---|---|
 | `sysStat.csv` | CPU counters, one row every 4 seconds |
 | `sysMem.csv` | memory, one row every 4 seconds |
+| `sysProc.csv` | processes, one row per process and process sample |
 | `testinfo.yaml` | `baseline` (first word of the device's `/etc/issue`, `unknown` without one), `test_name`, `test_id` (start time) |
 | `test.log` | what was recorded, from which device, and how it ended |
 
-In both CSV files fields are separated by `;`, and both start with these columns:
+In the CSV files fields are separated by `;` (a `;` or control character inside a value is written as `_`), and all start
+with these columns:
 
 | Column | Meaning |
 |---|---|
 | `host_time` | local time `HH:MM:SS` of the sample |
-| `marker` | phase of the scenario (`Test_Main`) |
+| `marker` | phase of the scenario (`Test_Start`, `Test_Main`, `Test_End`) |
 | `uptime`, `idle` (third and fourth column) | seconds since start, and seconds idle summed over all cores (`/proc/uptime`) |
-| `idle_proc` | percent of the time the cores were idle since the previous row; empty in the first row |
+| `idle_proc` | percent of the time the cores were idle since the previous sample in that file; empty in the first sample |
 
 `sysStat.csv` goes on with `user` to `guest_nice`, the counters of the `cpu` line of `/proc/stat` in clock ticks.
 
@@ -82,13 +99,19 @@ In both CSV files fields are separated by `;`, and both start with these columns
 `Active(anon)`, `Inactive(anon)`, `Active(file)` and `Inactive(file)`. `Unknown_1` to `Unknown_20` are always empty.
 Kernel fields without a column are not recorded.
 
+`sysProc.csv` goes on with the fields of `/proc/[pid]/stat`, in the order and with the names and units of
+[proc(5)](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html): CPU times such as `utime` and `stime` are in clock
+ticks, `vsize` is in bytes and `rss` in pages. `comm` is the process name without parentheses. Processes that the
+device hides from the user, for example through the mount option `hidepid`, are not listed.
+
 A value the kernel does not provide is an empty field.
 
 ### `test.log`
 
 Each line is `<YYYY-mm-dd HH:MM:SS> <level> <message>`, the level (`INFO`, `WARNING` or `ERROR`) padded to 8 characters:
 the program version, the recording name, the device (`this machine`, or `<user>@<address>` for SSH; the password is never
-written), each marker, a warning when a slow device made samples be skipped, and at the end `Recording ended` or
+written), each marker, a warning when a slow device made samples be skipped or process lines were not understood, and at
+the end `Recording ended` or
 `Recording failed: <cause>`.
 
 ## Exit status

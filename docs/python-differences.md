@@ -1,7 +1,7 @@
 # Differences from the Python tool `perf_capture`
 
-This list covers the functions ported so far: the `test` command with `base_load`, the configuration file, the SSH
-connection and the CPU and memory recording with its `testinfo.yaml` and `test.log`. SSH was tested only against a server inside the test process, not against a real device.
+This list covers the functions ported so far: the `test` command with `base_load` and `short`, the configuration file, the SSH
+connection and the CPU, memory and process recording with its `testinfo.yaml` and `test.log`. SSH was tested only against a server inside the test process, not against a real device.
 
 | Difference | Reason |
 |---|---|
@@ -19,7 +19,7 @@ connection and the CPU and memory recording with its `testinfo.yaml` and `test.l
 | Unknown configuration keys are rejected | Python ignores a misspelt key silently |
 | A failed command, a failed recording included, exits with 1 and one line on standard error | Python logs most failures and exits with 0 |
 | `-t 0` is refused as a wrong argument | such a recording would hold nothing |
-| Samples are taken at 0, 4, 8 … seconds and the recording ends after the recording time | Python rounds the time to multiples of 20 s and adds 10 s |
+| CPU and memory samples are taken at 0, 4, 8 … seconds of the recording time, which ends after the given time | Python rounds the time to multiples of 20 s and adds 10 s |
 | A failed sample ends the recording with an error; the rows written stay | a gap would look like an idle device |
 | An existing result directory is an error | two recordings must not mix |
 | `idle_proc` is divided by the number of cores, limited to 0–100 and empty in the first row | Python gives values such as a load of -1824 %, and its first value is the average since boot |
@@ -28,5 +28,14 @@ connection and the CPU and memory recording with its `testinfo.yaml` and `test.l
 | `test.log` has no module name | the Python module names mean nothing here |
 | `test.log` states when samples were skipped | a gap would otherwise have no visible cause |
 | A failing command that reads `/etc/issue` ends the recording | Python records the baseline as `unknown` then, which hides a broken connection |
+| `short` records for 40 seconds | Python's module says 40 s, but its command always passes 360 |
+| No waits of 5 seconds before and after the recording time | they only lengthen the recording |
+| Process samples of the recording time are taken at 10, 30, 50 … seconds | the middle of each 20 s; Python's comment says 10 s |
+| `comm` is the process name without the kernel's parentheses, names with spaces included | the parentheses only delimit the name; Python splits at spaces and shifts the fields |
+| A `;` or a control character in a field is written as `_` | it would shift the fields or break the row |
+| A process line that is not understood is skipped and counted in `test.log`; no understood line at all fails the sample | a program can put a line break into its name, which must not end a recording |
+| `idle_proc` of the first process sample is empty | there is no earlier sample to compare with |
+| The `-m/--memory` option is not offered | it has no effect in Python |
+| One connection reads the samples in turn, so a slow process sample can delay or skip CPU samples | Python uses a second thread |
 | Counters are written as the kernel prints them (`42`, not `42.0`) | same value |
 | Counters an old kernel lacks are empty fields, counters beyond `guest_nice` are ignored | every row fits its header |

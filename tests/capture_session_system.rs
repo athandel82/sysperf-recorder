@@ -8,7 +8,7 @@ use tempfile::TempDir;
 
 mod support;
 
-use support::{FakeClock, FakeDevice, lines_of, record, sample};
+use support::{FakeClock, FakeDevice, lines_of, process_sample, record, sample};
 
 /// The header of `resources/templates/sysStat_template.csv` of the Python tool.
 const HEADER: &str = "host_time;marker;uptime;idle;idle_proc;user;nice;system;idle;iowait;irq;\
@@ -20,6 +20,9 @@ const MEMORY_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;MemTotal;Mem
                              NFS_Unstable;Bounce;WritebackTmp;CommitLimit;Committed_AS;VmallocTotal;VmallocUsed;VmallocChunk;\
                              Unknown_1;Unknown_2;Unknown_3;Unknown_4;Unknown_5;Unknown_6;Unknown_7;Unknown_8;Unknown_9;Unknown_10;\
                              Unknown_11;Unknown_12;Unknown_13;Unknown_14;Unknown_15;Unknown_16;Unknown_17;Unknown_18;Unknown_19;Unknown_20;";
+
+/// The header of `resources/templates/sysProc_template.csv` of the Python tool.
+const PROCESS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;pid;comm;state;ppid;pgrp;session;tty_nr;tpgid;flags;minflt;cminflt;majflt;cmajflt;utime;stime;cutime;cstime;priority;nice;num_threads;itrealvalue;starttime;vsize;rss;rsslim;startcode;endcode;startstack;kstkesp;kstkeip;signal;blocked;sigignore;sigcatch;wchan;nswap;cnswap;exit_signal;processor;rt_priority;policy;delayacct_blkio_ticks;guest_time;cguest_time;start_data;end_data;start_brk;arg_start;arg_end;env_start;env_end;exit_code;";
 
 /// The column `column` of every row of `file` in the only result directory.
 fn column(outcome: &support::Outcome, file: &str, column: usize) -> Vec<String> {
@@ -123,19 +126,34 @@ fn req_req_cap_004_idle_share() {
     // Given: four cores that were idle for 12 of their 16 seconds
     let dir = TempDir::new().expect("temporary directory");
     let cores = "cpu 1 2 3 4\ncpu0 1\ncpu1 1\ncpu2 1\ncpu3 1\nMemTotal: 1 kB\n";
+    let process = |uptime: &str, idle: &str| {
+        answer(&format!(
+            "{uptime} {idle}\n{}=== processes\n{}",
+            cores.replace("MemTotal: 1 kB\n", ""),
+            "1 (init) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1000 100\n"
+        ))
+    };
+    // The process samples at 0 and 5 seconds: idle for 16 of 32 core seconds. Since the CPU sample
+    // at 4 seconds it would be 4 of 16.
     let device = FakeDevice::new([
         answer(&format!("1000.00 3000.00\n{cores}")),
         answer(&format!("1004.00 3012.00\n{cores}")),
-    ]);
+    ])
+    .answering(
+        "=== processes",
+        [process("1000.00", "3000.00"), process("1008.00", "3016.00")],
+    );
 
     // When: two samples are recorded
     let outcome = record(dir.path(), &["-t", "5"], &device, &FakeClock::new());
 
-    // Then: in both files the first row has no idle share, the second 75 percent
+    // Then: in each file the first row has no idle share, the second the one since the first
     let cpu = column(&outcome, "sysStat.csv", 4);
     let memory = column(&outcome, "sysMem.csv", 4);
     assert_eq!(cpu, ["", "75"]);
     assert_eq!(memory, ["", "75"]);
+    let processes = column(&outcome, "sysProc.csv", 4);
+    assert_eq!(processes, ["", "50"]);
 }
 
 /// @verifies: REQ-CAP-005 -- asserts response "take a CPU sample and a memory sample every 4
@@ -312,7 +330,8 @@ fn req_req_cap_010_recording_log() {
         (
             vec![sample()],
             "5",
-            "2026-01-02 03:04:10 INFO     Recording ended",
+            "2026-01-02 03:04:10 INFO     Marker: Test_End\n\
+             2026-01-02 03:04:10 INFO     Recording ended",
         ),
         (
             vec![sample(), failure],
@@ -338,6 +357,7 @@ fn req_req_cap_010_recording_log() {
                 "2026-01-02 03:04:05 INFO     sysperf-recorder {version}\n\
                  2026-01-02 03:04:05 INFO     Recording: IDLE\n\
                  2026-01-02 03:04:05 INFO     Device: this machine\n\
+                 2026-01-02 03:04:05 INFO     Marker: Test_Start\n\
                  2026-01-02 03:04:05 INFO     Marker: Test_Main\n\
                  {last}\n"
             )
@@ -384,4 +404,99 @@ fn req_req_cap_011_skipped_samples() {
         );
         assert_eq!(column(&outcome, "sysStat.csv", 0), rows, "{time}");
     }
+}
+
+/// @verifies: REQ-CAP-012 -- asserts response "give sysProc.csv the column names of the Python tool
+/// perf_capture"
+///
+/// STATEMENT: The capture session shall give sysProc.csv the column names of the Python tool
+/// perf_capture.
+#[test]
+fn req_req_cap_012_process_column_names() {
+    // Given: a device that answers
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()]);
+
+    // When: a recording is made
+    let outcome = record(dir.path(), &["-t", "1"], &device, &FakeClock::new());
+
+    // Then: the first line holds the Python tool's column names
+    let header = lines_of(&outcome.result().join("sysProc.csv")).remove(0);
+    assert_eq!(header, PROCESS_HEADER);
+}
+
+/// @verifies: REQ-CAP-013 -- asserts response "one row of sysProc.csv whose columns hold the kernel
+/// fields they are named after"
+///
+/// STATEMENT: The capture session shall write each process of a process sample as one row of
+/// sysProc.csv whose columns hold the kernel fields they are named after.
+#[test]
+fn req_req_cap_013_process_rows() {
+    // Given: three processes: every value distinct, a name with spaces, parentheses and ';', and the
+    // line of an old kernel, which ends after its 44th field
+    let numbers = |from: u32, to: u32| {
+        let words: Vec<String> = (from..=to).map(|n| n.to_string()).collect();
+        words.join(" ")
+    };
+    let processes = format!(
+        "7 (worker) S {}\n8 (Web Content) (x;y) R {}\n9 (old) Z {}\n",
+        numbers(104, 152),
+        numbers(204, 252),
+        numbers(304, 344),
+    );
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()]).answering(
+        "=== processes",
+        [process_sample("1000.00 500.00", &processes)],
+    );
+
+    // When: a recording is made
+    let outcome = record(dir.path(), &["-t", "1"], &device, &FakeClock::new());
+
+    // Then: each process of the first sample is a row that holds every value under its column
+    let lines = lines_of(&outcome.result().join("sysProc.csv"));
+    let fields = |from: u32, to: u32| numbers(from, to).replace(' ', ";");
+    let leading = "03:04:05;Test_Start;1000.00;500.00;";
+    assert_eq!(lines[0], PROCESS_HEADER);
+    assert_eq!(
+        lines[1..4],
+        [
+            format!("{leading};7;worker;S;{};", fields(104, 152)),
+            format!("{leading};8;Web Content) (x_y;R;{};", fields(204, 252)),
+            format!("{leading};9;old;Z;{};;;;;;;;;", fields(304, 344)),
+        ]
+    );
+    let separators = PROCESS_HEADER.matches(';').count();
+    assert!(
+        lines
+            .iter()
+            .all(|line| line.matches(';').count() == separators),
+        "{lines:?}"
+    );
+}
+
+/// @verifies: REQ-CAP-014 -- asserts response "take a process sample every 20 seconds during the
+/// recording time"
+///
+/// STATEMENT: The capture session shall take a process sample every 20 seconds during the recording
+/// time.
+#[test]
+fn req_req_cap_014_process_sampling_interval() {
+    // Given: a device that answers at once
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()]);
+
+    // When: 60 seconds are recorded
+    let outcome = record(dir.path(), &["-t", "60"], &device, &FakeClock::new());
+
+    // Then: the process samples of the recording time are 20 seconds apart
+    let lines = lines_of(&outcome.result().join("sysProc.csv"));
+    let mut times: Vec<&str> = lines
+        .iter()
+        .filter(|line| line.split(';').nth(1) == Some("Test_Main"))
+        .map(|line| &line[..8])
+        .collect();
+    assert_eq!(times.len(), 9, "three processes in three samples");
+    times.dedup();
+    assert_eq!(times, ["03:04:15", "03:04:35", "03:04:55"]);
 }

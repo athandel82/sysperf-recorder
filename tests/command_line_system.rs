@@ -7,7 +7,24 @@ use tempfile::TempDir;
 
 mod support;
 
-use support::{FakeClock, FakeDevice, local_config, record, run_args, run_config, sample};
+use support::{
+    FakeClock, FakeDevice, Outcome, lines_of, local_config, record, run_args, run_config, sample,
+};
+
+/// The time and the marker of the rows of `file`, each once.
+fn phases(outcome: &Outcome, file: &str) -> Vec<String> {
+    let mut phases: Vec<String> = lines_of(&outcome.result().join(file))
+        .iter()
+        .skip(1)
+        .map(|row| {
+            let mut fields = row.split(';');
+            let time = fields.next().expect("the time");
+            format!("{time} {}", fields.next().expect("the marker"))
+        })
+        .collect();
+    phases.dedup();
+    phases
+}
 
 /// @verifies: REQ-CLI-001 -- trigger "the test command is given", asserts response "under the given
 /// recording name and for the given recording time"
@@ -89,6 +106,92 @@ fn req_req_cli_003_failure_report() {
         "error: this machine: cannot run a command: no shell at all\n"
     );
     assert!(outcome.results.is_empty());
+}
+
+/// @verifies: REQ-CLI-004 -- asserts response "record base_load as a snapshot marked Test_Start, the
+/// recording time marked Test_Main and a snapshot marked Test_End"
+///
+/// STATEMENT: The command line shall record base_load as a snapshot marked Test_Start, the recording
+/// time marked Test_Main and a snapshot marked Test_End.
+#[test]
+fn req_req_cli_004_phases_of_base_load() {
+    // Given: a device that answers at once
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()]);
+
+    // When: base_load is recorded for 20 seconds
+    let outcome = record(dir.path(), &["-t", "20"], &device, &FakeClock::new());
+
+    // Then: a snapshot, the recording time and a snapshot, each with its marker
+    let processes = phases(&outcome, "sysProc.csv");
+    assert_eq!(
+        processes,
+        [
+            "03:04:05 Test_Start",
+            "03:04:15 Test_Main",
+            "03:04:25 Test_End",
+        ]
+    );
+    let cpu = phases(&outcome, "sysStat.csv");
+    assert_eq!(cpu.len(), 5, "{cpu:?}");
+    assert!(cpu.iter().all(|row| row.ends_with("Test_Main")), "{cpu:?}");
+}
+
+/// @verifies: REQ-CLI-005 -- trigger "the scenario short is given without a recording time", asserts
+/// response "record base_load for 40 seconds"
+///
+/// STATEMENT: When the scenario short is given without a recording time, the command line shall
+/// record base_load for 40 seconds.
+#[test]
+fn req_req_cli_005_scenario_short() {
+    // Given: a device that answers at once
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let device = FakeDevice::new([sample()]);
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        Ok(Box::new(device.clone()))
+    };
+
+    // When: the scenario short is given without a time and a name
+    let config = local_config(dir.path());
+    let outcome = run_config(dir.path(), &config, &["test", "short"], &connect, &clock);
+
+    // Then: what base_load records in 40 seconds is recorded, under the name SHORT
+    let other = TempDir::new().expect("temporary directory");
+    let base_load = record(other.path(), &["-t", "40"], &device, &FakeClock::new());
+    for file in ["sysStat.csv", "sysMem.csv", "sysProc.csv"] {
+        let recorded = lines_of(&outcome.result().join(file));
+        assert_eq!(recorded, lines_of(&base_load.result().join(file)), "{file}");
+    }
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    assert_eq!(sysperf_recorder::Clock::elapsed(&clock).as_secs(), 40);
+    let name = outcome.result().display().to_string();
+    assert!(name.ends_with("_SHORT"), "{name}");
+    assert_eq!(
+        phases(&outcome, "sysProc.csv"),
+        [
+            "03:04:05 Test_Start",
+            "03:04:15 Test_Main",
+            "03:04:35 Test_Main",
+            "03:04:45 Test_End",
+        ]
+    );
+}
+
+#[test]
+fn a_given_time_replaces_the_default_of_short() {
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        Ok(Box::new(FakeDevice::new([sample()])))
+    };
+
+    let config = local_config(dir.path());
+    let args = ["test", "short", "-t", "7"];
+    let outcome = run_config(dir.path(), &config, &args, &connect, &clock);
+
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    assert_eq!(sysperf_recorder::Clock::elapsed(&clock).as_secs(), 7);
 }
 
 #[test]

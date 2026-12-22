@@ -2,6 +2,7 @@
 
 mod csv_file;
 mod recording_log;
+mod schedule;
 
 use std::fs;
 use std::io;
@@ -11,15 +12,27 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::device_connection::{ConnectionError, DeviceConnection};
-use crate::proc_data::{CpuSample, MemorySample, ProcDataError};
+use crate::proc_data::{CpuSample, MemorySample, ProcDataError, ProcessSample, ProcessStat};
 use csv_file::CsvFile;
 use recording_log::{Level, RecordingLog};
+use schedule::Schedule;
 
-/// Time from one sample to the next.
+/// Time from one CPU and memory sample to the next.
 const INTERVAL: Duration = Duration::from_secs(4);
+
+/// Time from one process sample of the recording time to the next.
+const PROCESS_INTERVAL: Duration = Duration::from_secs(20);
+
+/// Time of the first process sample of the recording time: the middle of an interval.
+const PROCESS_OFFSET: Duration = Duration::from_secs(10);
 
 /// Reads the uptime, the cpu lines and the memory in one go, so that they belong together.
 const SAMPLE_COMMAND: &str = "cat /proc/uptime && grep '^cpu' /proc/stat && cat /proc/meminfo";
+
+/// Reads the uptime, the cpu lines and every process. `cat` exits with 1 when a process ended
+/// meanwhile; any other failure fails the command.
+const PROCESS_COMMAND: &str = "cat /proc/uptime && grep '^cpu' /proc/stat && echo '=== processes' \
+                               && { cat /proc/[0-9]*/stat 2>/dev/null || [ $? -eq 1 ]; }";
 
 /// Reads the device's description of its software, if it has one.
 const ISSUE_COMMAND: &str = "if [ -r /etc/issue ]; then cat /etc/issue; fi";
@@ -35,7 +48,15 @@ const MEMORY_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;MemTotal;Mem
                              Unknown_1;Unknown_2;Unknown_3;Unknown_4;Unknown_5;Unknown_6;Unknown_7;Unknown_8;Unknown_9;Unknown_10;\
                              Unknown_11;Unknown_12;Unknown_13;Unknown_14;Unknown_15;Unknown_16;Unknown_17;Unknown_18;Unknown_19;Unknown_20;";
 
-/// The columns both files start with: `host_time` to `idle_proc`.
+/// The column names of the Python tool's `sysProc.csv`.
+const PROCESS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;pid;comm;state;ppid;pgrp;session;tty_nr;tpgid;flags;\
+                              minflt;cminflt;majflt;cmajflt;utime;stime;cutime;cstime;priority;nice;num_threads;itrealvalue;\
+                              starttime;vsize;rss;rsslim;startcode;endcode;startstack;kstkesp;kstkeip;signal;blocked;\
+                              sigignore;sigcatch;wchan;nswap;cnswap;exit_signal;processor;rt_priority;policy;\
+                              delayacct_blkio_ticks;guest_time;cguest_time;start_data;end_data;start_brk;arg_start;arg_end;\
+                              env_start;env_end;exit_code;";
+
+/// The columns all CSV files start with: `host_time` to `idle_proc`.
 const LEADING_COLUMNS: usize = 5;
 
 /// The time source of a recording.
@@ -99,7 +120,8 @@ pub enum CaptureError {
     /// A device command failed.
     #[error(transparent)]
     Connection(#[from] ConnectionError),
-    /// The device answered with something that is no CPU or memory sample.
+    /// The device answered with something that is no CPU, memory or process
+    /// sample.
     #[error("unexpected /proc data: {0}")]
     Sample(#[from] ProcDataError),
 }
@@ -114,9 +136,12 @@ pub struct CaptureSession<'a> {
     clock: &'a dyn Clock,
     stat: CsvFile,
     memory: CsvFile,
+    processes: CsvFile,
     log: RecordingLog,
     marker: String,
     previous: Option<CpuSample>,
+    /// The CPU sample of the previous process sample.
+    previous_process: Option<CpuSample>,
 }
 
 /// The content of `testinfo.yaml`, in the order of the Python tool.
@@ -128,8 +153,9 @@ struct TestInfo<'a> {
 }
 
 impl<'a> CaptureSession<'a> {
-    /// Creates the result directory `<result_dir>/<YYYYmmddHHMMSS>_<name>` with `sysStat.csv`
-    /// and `sysMem.csv`, which hold their column names, and `test.log`, which names `device`.
+    /// Creates the result directory `<result_dir>/<YYYYmmddHHMMSS>_<name>` with `sysStat.csv`,
+    /// `sysMem.csv` and `sysProc.csv`, which hold their column names, and `test.log`, which names
+    /// `device`.
     ///
     /// @satisfies: REQ-CAP-001 -- response "a new directory named after its start time and its
     ///     recording name"
@@ -156,6 +182,8 @@ impl<'a> CaptureSession<'a> {
 
         let stat = CsvFile::create(directory.join("sysStat.csv"), STAT_HEADER)?; // @satisfies: REQ-CAP-002 -- response "give sysStat.csv the column names of the Python tool perf_capture" via STAT_HEADER
         let memory = CsvFile::create(directory.join("sysMem.csv"), MEMORY_HEADER)?; // @satisfies: REQ-CAP-007 -- response "give sysMem.csv the column names of the Python tool perf_capture" via MEMORY_HEADER
+        let processes = CsvFile::create(directory.join("sysProc.csv"), PROCESS_HEADER)?; // @satisfies: REQ-CAP-012 -- response "give sysProc.csv the column names of the Python tool perf_capture" via PROCESS_HEADER
+
         let log = RecordingLog::create(directory.join("test.log"))?;
         let mut session = Self {
             directory,
@@ -165,9 +193,11 @@ impl<'a> CaptureSession<'a> {
             clock,
             stat,
             memory,
+            processes,
             log,
             marker: String::new(),
             previous: None,
+            previous_process: None,
         };
         let version = env!("CARGO_PKG_VERSION");
         session.note(Level::Info, &format!("sysperf-recorder {version}"))?;
@@ -215,42 +245,83 @@ impl<'a> CaptureSession<'a> {
         fs::write(&path, text).map_err(file_error(&path))
     }
 
-    /// Takes a CPU sample and a memory sample every 4 seconds until `time` has passed. A sample
-    /// that takes longer skips the times it missed, and the log says how many.
+    /// Takes a CPU sample and a memory sample every 4 seconds, and a process sample every 20
+    /// seconds from the tenth on, until `time` has passed. Samples are taken one after the other;
+    /// one that is late skips the times that passed meanwhile, and the log says how many.
     ///
     /// @satisfies: REQ-CAP-005 -- response "take a CPU sample and a memory sample every 4 seconds
     ///     until the recording time has passed"
+    /// @satisfies: REQ-CAP-014 -- response "take a process sample every 20 seconds during the
+    ///     recording time"
     /// @satisfies: REQ-CAP-006 -- trigger "a sample fails", response "end the recording with an
     ///     error and keep the rows already written"
     /// @satisfies: REQ-CAP-011 -- trigger "a sample takes so long that sampling times pass",
-    ///     response "state the number of skipped samples in test.log" via `note`
+    ///     response "state the number of skipped samples in test.log" via `note_skipped`
     ///
     /// # Errors
     ///
     /// [`CaptureError`] when a sample fails; the recording ends there and keeps its rows.
     pub fn record_cyclic(&mut self, time: Duration) -> Result<(), CaptureError> {
+        const FILES: &str = "sysStat.csv, sysMem.csv";
+        const PROCESS_FILES: &str = "sysProc.csv";
         let start = self.clock.elapsed();
         let passed = |clock: &dyn Clock| clock.elapsed().saturating_sub(start);
-        let mut next = Duration::ZERO;
-        while next < time {
-            self.clock.sleep(next.saturating_sub(passed(self.clock)));
-            self.record_sample()?;
-            let due = passed(self.clock).as_nanos().div_ceil(INTERVAL.as_nanos());
-            let due = INTERVAL.saturating_mul(u32::try_from(due).unwrap_or(u32::MAX));
-            let following = next.saturating_add(INTERVAL);
-            next = following.max(due);
-            // Only the times before the end of the recording time were missed.
-            let missed = next.min(time).saturating_sub(following);
-            let skipped = missed.as_nanos().div_ceil(INTERVAL.as_nanos());
-            if skipped > 0 {
-                let text = format!(
-                    "Samples skipped, the device answered too late: {skipped} \
-                     (sysStat.csv, sysMem.csv)"
-                );
-                self.note(Level::Warning, &text)?;
+        let mut samples = Schedule::new(Duration::ZERO, INTERVAL);
+        let mut processes = Schedule::new(PROCESS_OFFSET, PROCESS_INTERVAL);
+        while passed(self.clock) < time {
+            // Both due at the same time: the CPU sample first.
+            let of_processes = processes.next() < samples.next();
+            let (schedule, files) = if of_processes {
+                (&mut processes, PROCESS_FILES)
+            } else {
+                (&mut samples, FILES)
+            };
+            if schedule.next() >= time {
+                break;
             }
+            self.clock
+                .sleep(schedule.next().saturating_sub(passed(self.clock)));
+            if of_processes {
+                self.record_snapshot()?;
+            } else {
+                self.record_sample()?;
+            }
+            let skipped = schedule.advance(passed(self.clock), time);
+            self.note_skipped(skipped, files)?;
         }
+        // Times that another sample ran over, up to the end of the recording time.
+        self.note_skipped(samples.finish(time), FILES)?;
+        self.note_skipped(processes.finish(time), PROCESS_FILES)?;
         self.clock.sleep(time.saturating_sub(passed(self.clock)));
+        Ok(())
+    }
+
+    /// Takes one process sample and writes a row for each process, marked with the current marker.
+    ///
+    /// @satisfies: REQ-CAP-004 -- response "record in the column idle_proc of each CSV file the
+    ///     idle share of the device since the previous sample in that file" via
+    ///     `CpuSample::idle_share_since`
+    ///
+    /// # Errors
+    ///
+    /// [`CaptureError`] when the sample fails or cannot be written.
+    pub fn record_snapshot(&mut self) -> Result<(), CaptureError> {
+        let time = self.clock.now();
+        let output = self.connection.execute(PROCESS_COMMAND)?;
+        let sample = ProcessSample::parse(&output)?;
+        let idle_share = self
+            .previous_process
+            .as_ref()
+            .and_then(|previous| sample.cpu.idle_share_since(previous));
+        let leading = leading_fields(time, &self.marker, &sample.cpu, idle_share);
+        for process in &sample.processes {
+            self.write_process_row(leading.clone(), process)?;
+        }
+        if sample.not_understood > 0 {
+            let text = format!("Process lines not understood: {}", sample.not_understood);
+            self.note(Level::Warning, &text)?;
+        }
+        self.previous_process = Some(sample.cpu);
         Ok(())
     }
 
@@ -269,6 +340,15 @@ impl<'a> CaptureSession<'a> {
         };
         // A failure of the recording itself says more than one of the log.
         outcome.and(logged)
+    }
+
+    /// Logs that `skipped` samples of `files` were not taken, if any.
+    fn note_skipped(&mut self, skipped: u128, files: &str) -> Result<(), CaptureError> {
+        if skipped == 0 {
+            return Ok(());
+        }
+        let text = format!("Samples skipped, the device answered too late: {skipped} ({files})");
+        self.note(Level::Warning, &text)
     }
 
     fn note(&mut self, level: Level, message: &str) -> Result<(), CaptureError> {
@@ -307,6 +387,21 @@ impl<'a> CaptureSession<'a> {
     ) -> Result<(), CaptureError> {
         fields.extend(sample.counters.map(field));
         self.stat.write_row(&fields)
+    }
+
+    /// Writes a process as one row of `sysProc.csv`; a field the kernel lacks is empty.
+    ///
+    /// @satisfies: REQ-CAP-013 -- response "one row of sysProc.csv whose columns hold the kernel
+    ///     fields they are named after"
+    fn write_process_row(
+        &mut self,
+        mut fields: Vec<String>,
+        process: &ProcessStat,
+    ) -> Result<(), CaptureError> {
+        fields.push(process.pid.to_string());
+        fields.push(process.name.clone());
+        fields.extend_from_slice(process.fields());
+        self.processes.write_row(&fields)
     }
 
     /// Writes a memory sample as one row; a column whose field the kernel lacks is empty.
@@ -358,4 +453,29 @@ fn kernel_field(column: &str) -> &str {
 fn file_error(path: &Path) -> impl FnOnce(io::Error) -> CaptureError {
     let path = path.to_owned();
     |source| CaptureError::File { path, source }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use super::*;
+
+    #[test]
+    fn the_process_command_fails_unless_cat_ends_with_0_or_1() {
+        for (status, success) in [(0, true), (1, true), (2, false), (137, false)] {
+            // A shell function in place of `cat` for the processes only.
+            let script = format!(
+                "cat() {{ case $1 in /proc/uptime) command cat \"$@\";; *) return {status};; esac; }}
+                 {PROCESS_COMMAND}"
+            );
+
+            let output = Command::new("sh")
+                .args(["-c", &script])
+                .output()
+                .expect("a shell");
+
+            assert_eq!(output.status.success(), success, "{status}");
+        }
+    }
 }

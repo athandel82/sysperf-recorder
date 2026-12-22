@@ -59,6 +59,8 @@ struct DeviceState {
     /// Answers for the commands that contain the text.
     others: Vec<(&'static str, VecDeque<Answer>)>,
     clock: Option<FakeClock>,
+    /// Time the commands that contain the text take.
+    delays: Vec<(&'static str, Duration)>,
     commands: Vec<String>,
 }
 
@@ -97,6 +99,16 @@ impl FakeDevice {
         self
     }
 
+    /// Lets every command that contains `part` take `time` on `clock`.
+    pub fn delaying(self, clock: &FakeClock, part: &'static str, time: Duration) -> Self {
+        {
+            let mut state = self.state.borrow_mut();
+            state.clock = Some(clock.clone());
+            state.delays.push((part, time));
+        }
+        self
+    }
+
     pub fn commands(&self) -> Vec<String> {
         self.state.borrow().commands.clone()
     }
@@ -106,6 +118,13 @@ impl DeviceConnection for FakeDevice {
     fn execute(&mut self, command: &str) -> Answer {
         let mut state = self.state.borrow_mut();
         state.commands.push(command.to_owned());
+        if let Some(clock) = &state.clock {
+            for (part, time) in &state.delays {
+                if command.contains(part) {
+                    clock.advance(*time);
+                }
+            }
+        }
         let others = &mut state.others;
         if let Some((_, answers)) = others.iter_mut().find(|(part, _)| command.contains(*part)) {
             return next_of(answers).expect("the fake device has an answer");
@@ -140,6 +159,20 @@ pub fn sample() -> Answer {
     ))
 }
 
+/// The processes a healthy device lists, each with a different state.
+pub const PROCESSES: &str = "\
+1 (init) S 0 1 1 0 -1 4194560 10 20 0 0 5 6 0 0 20 0 1 0 2 1000 100 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0
+42 (bash) R 1 42 42 0 -1 4194304 11 21 0 0 7 8 0 0 20 0 1 0 3 2000 200 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0
+77 (sshd) D 1 77 77 0 -1 4194304 12 22 0 0 9 4 0 0 20 0 1 0 4 3000 300 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0 0 0 0 0 0 0 0
+";
+
+/// The output of the process command for one core, listing `processes`.
+pub fn process_sample(uptime: &str, processes: &str) -> Answer {
+    Ok(format!(
+        "{uptime}\ncpu 1 2 3 4 5 6 7 8 9 10\ncpu0 1 2 3 4 5 6 7 8 9 10\n=== processes\n{processes}"
+    ))
+}
+
 /// What a healthy device answers to `command`.
 ///
 /// # Panics
@@ -148,6 +181,8 @@ pub fn sample() -> Answer {
 pub fn device_output(command: &str) -> String {
     if command.contains("/etc/issue") {
         "Debian GNU/Linux 12 \\n \\l\n\n".to_owned()
+    } else if command.contains("=== processes") {
+        process_sample("1000.00 500.00", PROCESSES).expect("an output")
     } else if command.contains("/proc/meminfo") {
         sample().expect("an output")
     } else {

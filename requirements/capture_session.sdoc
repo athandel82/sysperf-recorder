@@ -53,6 +53,7 @@ Main features:
 - Result Directory: where a recording goes.
 - CPU Samples: the content and timing of sysStat.csv.
 - Memory Samples: the content of sysMem.csv.
+- Process Samples: the content and timing of sysProc.csv.
 - Recording Description: testinfo.yaml and test.log.
 
 Terms: see the glossary.
@@ -122,7 +123,7 @@ TEST_LEVELS: integration
 TITLE: Sampling interval
 STATEMENT: The capture session shall take a CPU sample and a memory sample every 4 seconds until the recording time has passed.
 RATIONALE: Short load peaks would be missed, or the recording would not cover the test.
-COMMENT: The first sample is taken at once. A sample that takes longer than 4 seconds skips the times it missed.
+COMMENT: The first sample is taken at once. A CPU or process sample that takes too long delays the next CPU sample or skips the times that passed.
 
 [REQUIREMENT]
 UID: REQ-CAP-006
@@ -159,6 +160,43 @@ TITLE: Memory sample row
 STATEMENT: The capture session shall write each memory sample as one row of sysMem.csv whose columns hold the kernel fields they are named after.
 RATIONALE: On a newer kernel the tester would read one memory value under the name of another.
 COMMENT: Values in kB. Active_anon, Inactive_anon, Active_file and Inactive_file hold the kernel fields Active(anon), Inactive(anon), Active(file) and Inactive(file). A field the kernel does not provide is empty, and so are Unknown_1 to Unknown_20. The Python tool fills the columns by position.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Process Samples
+
+[REQUIREMENT]
+UID: REQ-CAP-012
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Column names of sysProc.csv
+STATEMENT: The capture session shall give sysProc.csv the column names of the Python tool perf_capture.
+RATIONALE: Existing evaluations of sysProc.csv would stop working.
+
+[REQUIREMENT]
+UID: REQ-CAP-013
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Process rows
+STATEMENT: The capture session shall write each process of a process sample as one row of sysProc.csv whose columns hold the kernel fields they are named after.
+RATIONALE: A process with a space in its name would show wrong CPU times.
+COMMENT: Fields and units of /proc/[pid]/stat, see proc(5). comm is the process name without the kernel's parentheses. A field the kernel does not provide is empty. The Python tool splits the line at spaces.
+
+[REQUIREMENT]
+UID: REQ-CAP-014
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Process sampling interval
+STATEMENT: The capture session shall take a process sample every 20 seconds during the recording time.
+RATIONALE: The tester could not see which process caused a load in the middle of a recording.
+COMMENT: The first one is taken after 10 seconds. A sample that takes too long skips the times it missed.
 
 [[/SECTION]]
 

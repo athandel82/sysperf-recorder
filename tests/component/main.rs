@@ -38,10 +38,163 @@ mod capture_session {
     use std::fs;
     use std::time::Duration;
 
-    use sysperf_recorder::{CaptureError, CaptureSession, ConnectionError};
+    use sysperf_recorder::{
+        CaptureError, CaptureSession, ConnectOptions, ConnectionError, Host, connect,
+    };
     use tempfile::TempDir;
 
-    use crate::support::{FakeClock, FakeDevice, lines_of, record, sample};
+    use crate::support::{FakeClock, FakeDevice, lines_of, process_sample, record, sample};
+
+    #[test]
+    fn a_slow_process_sample_delays_and_skips_cpu_samples() {
+        // Recording time, seconds of the CPU rows
+        for (time, rows) in [
+            (30, &["05", "09", "13", "24", "25", "29", "33"][..]),
+            (15, &["05", "09", "13"][..]),
+        ] {
+            let dir = TempDir::new().expect("temporary directory");
+            let clock = FakeClock::new();
+            // The process sample due at 10 seconds ends at 19.
+            let mut device = FakeDevice::new([sample()]).delaying(
+                &clock,
+                "=== processes",
+                Duration::from_secs(9),
+            );
+            let mut session =
+                CaptureSession::create(dir.path(), "SLOW", "a device", &mut device, &clock)
+                    .expect("a new recording");
+
+            session
+                .record_cyclic(Duration::from_secs(time))
+                .expect("the recording");
+
+            let times: Vec<String> = lines_of(&session.directory().join("sysStat.csv"))
+                .iter()
+                .skip(1)
+                .map(|row| row[6..8].to_owned())
+                .collect();
+            assert_eq!(times, rows, "{time}");
+            let log = lines_of(&session.directory().join("test.log"));
+            let warnings: Vec<&str> = log
+                .iter()
+                .filter_map(|line| line.split_once("WARNING  "))
+                .map(|(_, message)| message)
+                .collect();
+            assert_eq!(
+                warnings,
+                ["Samples skipped, the device answered too late: 1 (sysStat.csv, sysMem.csv)"],
+                "{time}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_slow_cpu_sample_delays_and_skips_process_samples() {
+        // Recording time, skipped process samples, rows of the process samples
+        for (time, skipped, rows) in [(30, 1, 0), (31, 2, 0), (60, 1, 6)] {
+            let dir = TempDir::new().expect("temporary directory");
+            let clock = FakeClock::new();
+            // The first CPU sample ends at 35 seconds, past the process times 10 and 30.
+            let mut device = FakeDevice::slow(
+                &clock,
+                [
+                    (sample(), Duration::from_secs(35)),
+                    (sample(), Duration::ZERO),
+                ],
+            );
+            let mut session =
+                CaptureSession::create(dir.path(), "SLOW", "a device", &mut device, &clock)
+                    .expect("a new recording");
+
+            session
+                .record_cyclic(Duration::from_secs(time))
+                .expect("the recording");
+
+            let log = fs::read_to_string(session.directory().join("test.log")).expect("test.log");
+            let warning = format!("too late: {skipped} (sysProc.csv)\n");
+            assert_eq!(log.matches(&warning).count(), 1, "{time}: {log}");
+            assert_eq!(log.matches("(sysProc.csv)").count(), 1, "{time}: {log}");
+            let processes = lines_of(&session.directory().join("sysProc.csv"));
+            assert_eq!(processes.len(), rows + 1, "{time}: {processes:?}");
+        }
+    }
+
+    #[test]
+    fn a_failing_process_sample_ends_the_recording_and_keeps_the_rows() {
+        let one = "1 (a) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1 1\n";
+        let ok = || process_sample("1000.00 500.00", one);
+        let failure = || {
+            Err(ConnectionError::Lost {
+                host: "the host".to_owned(),
+            })
+        };
+        // Process samples, recording time, CPU rows, process rows, last marker
+        for (samples, time, cpu, processes, marker) in [
+            (vec![failure(), ok()], "60", 0, 0, "Test_Start"),
+            (vec![ok(), failure(), ok()], "60", 3, 1, "Test_Main"),
+            (vec![ok(), failure()], "8", 2, 1, "Test_End"),
+        ] {
+            let dir = TempDir::new().expect("temporary directory");
+            let device = FakeDevice::new([sample()]).answering("=== processes", samples);
+
+            let outcome = record(dir.path(), &["-t", time], &device, &FakeClock::new());
+
+            assert_eq!(outcome.code, 1, "{marker}");
+            assert_eq!(outcome.stat_lines().len(), cpu + 1, "{marker}");
+            let rows = lines_of(&outcome.result().join("sysProc.csv"));
+            assert_eq!(rows.len(), processes + 1, "{marker}: {rows:?}");
+            let log = lines_of(&outcome.result().join("test.log"));
+            let markers: Vec<&String> = log.iter().filter(|l| l.contains("Marker: ")).collect();
+            let last_marker = markers.last().expect("a marker");
+            assert!(last_marker.ends_with(marker), "{marker}: {log:?}");
+            let last = log.last().expect("a line");
+            assert!(
+                last.ends_with("Recording failed: the host: connection lost"),
+                "{last}"
+            );
+        }
+    }
+
+    #[test]
+    fn process_lines_that_are_not_understood_are_logged() {
+        let dir = TempDir::new().expect("temporary directory");
+        let processes =
+            "1 (a) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1 1\n2 (broken\nname) S 1\n";
+        let device = FakeDevice::new([sample()]).answering(
+            "=== processes",
+            [process_sample("1000.00 500.00", processes)],
+        );
+
+        let outcome = record(dir.path(), &["-t", "1"], &device, &FakeClock::new());
+
+        assert_eq!(outcome.code, 0, "{}", outcome.err);
+        let log = fs::read_to_string(outcome.result().join("test.log")).expect("test.log");
+        let warnings = log
+            .matches("WARNING  Process lines not understood: 2\n")
+            .count();
+        assert_eq!(warnings, 2, "{log}");
+    }
+
+    #[test]
+    fn a_snapshot_of_this_machine_holds_the_test_process() {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+        let mut device = connect(&Host::Local, &ConnectOptions::default()).expect("this machine");
+        let mut session =
+            CaptureSession::create(dir.path(), "HERE", "this machine", device.as_mut(), &clock)
+                .expect("a new recording");
+
+        session.record_snapshot().expect("a process sample");
+
+        let own = std::process::id().to_string();
+        let lines = lines_of(&session.directory().join("sysProc.csv"));
+        assert!(
+            lines
+                .iter()
+                .skip(1)
+                .any(|row| row.split(';').nth(5) == Some(own.as_str()))
+        );
+    }
 
     #[test]
     fn a_slow_sample_skips_the_missed_times() {

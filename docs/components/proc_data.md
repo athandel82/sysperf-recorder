@@ -5,6 +5,7 @@
 - **Interface**
   - Type: CpuSample — parse a CPU sample and take the idle share
   - Type: MemorySample — parse a memory sample and give a value by the kernel's field name
+  - Type: ProcessSample, ProcessStat — parse a process sample and give the fields of each process
   - Error: ProcDataError — defect type none; raised when the text is no sample
 - **Collaborators** — none
 - **External packages** — `thiserror`

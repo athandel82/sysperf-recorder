@@ -26,7 +26,7 @@ pub struct System<'a> {
     pub err: &'a mut dyn Write,
 }
 
-/// Records CPU and memory data of a Linux device.
+/// Records CPU, memory and process data of a Linux device.
 #[derive(Parser)]
 #[command(name = "sysperf-recorder", version)]
 struct Arguments {
@@ -43,9 +43,9 @@ enum Command {
         /// Recording name [default: the scenario name in capitals].
         #[arg(short, long)]
         name: Option<String>,
-        /// Recording time in seconds.
-        #[arg(short, long, default_value_t = 360, value_parser = value_parser!(u64).range(1..))]
-        time: u64,
+        /// Recording time in seconds [default: 360, or 40 for short].
+        #[arg(short, long, value_parser = value_parser!(u64).range(1..))]
+        time: Option<u64>,
         /// Configuration file.
         #[arg(short, long, default_value = "config.yaml")]
         config: PathBuf,
@@ -54,16 +54,31 @@ enum Command {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Scenario {
-    /// Record CPU and memory while the device does its usual work.
+    /// Record CPU, memory and processes while the device does its usual work.
     #[value(name = "base_load")]
     BaseLoad,
+    /// As base_load, for a quick check.
+    #[value(name = "short")]
+    Short,
 }
 
 impl Scenario {
     fn default_recording_name(self) -> &'static str {
         match self {
             Self::BaseLoad => "BASE_LOAD",
+            Self::Short => "SHORT",
         }
+    }
+
+    /// The recording time without `-t`.
+    ///
+    /// @satisfies: REQ-CLI-005 -- trigger "the scenario short is given without a recording time",
+    ///     response "record base_load for 40 seconds"
+    fn default_time(self) -> Duration {
+        Duration::from_secs(match self {
+            Self::BaseLoad => 360,
+            Self::Short => 40,
+        })
     }
 }
 
@@ -90,7 +105,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>, system: System) -> u8 {
                 },
         }) => {
             let name = name.unwrap_or_else(|| scenario.default_recording_name().to_owned());
-            let time = Duration::from_secs(time);
+            let time = time.map_or_else(|| scenario.default_time(), Duration::from_secs);
             run_scenario(scenario, &config, &name, time, connect, clock, out)
         }
         Err(usage) if usage.use_stderr() => {
@@ -125,6 +140,20 @@ enum Failure {
     Output(std::io::Error),
 }
 
+/// Records the phases of base_load: a snapshot, the recording time and a snapshot. The device does
+/// its usual work, so there is nothing to start on it.
+///
+/// @satisfies: REQ-CLI-004 -- response "record base_load as a snapshot marked Test_Start, the
+///     recording time marked Test_Main and a snapshot marked Test_End"
+fn record_base_load(session: &mut CaptureSession, time: Duration) -> Result<(), CaptureError> {
+    session.mark("Test_Start")?;
+    session.record_snapshot()?;
+    session.mark("Test_Main")?;
+    session.record_cyclic(time)?;
+    session.mark("Test_End")?;
+    session.record_snapshot()
+}
+
 /// Records a scenario and prints where the result is.
 ///
 /// @satisfies: REQ-CLI-001 -- response "record the named scenario under the given recording name
@@ -150,10 +179,7 @@ fn run_scenario(
     )?;
     let directory = session.directory().to_owned();
     let recorded = session.record_test_info().and_then(|()| match scenario {
-        // The device does its usual work: there is nothing to start on it.
-        Scenario::BaseLoad => session
-            .mark("Test_Main")
-            .and_then(|()| session.record_cyclic(time)),
+        Scenario::BaseLoad | Scenario::Short => record_base_load(&mut session, time),
     });
     let recorded = session.close(recorded);
     // Printed after a failed recording too: the rows written so far are there.
