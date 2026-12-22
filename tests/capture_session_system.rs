@@ -1,14 +1,22 @@
 //! Acceptance tests of a recording: result directory, columns, rows and timing.
 
 use std::fs;
-use std::time::Duration;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-use sysperf_recorder::{Clock, ConnectionError};
+use rustix::process::Signal;
+use sysperf_recorder::{Clock, ConnectionError, DeviceConnection, Host};
 use tempfile::TempDir;
 
+#[path = "support/program.rs"]
+mod program;
 mod support;
 
-use support::{FakeClock, FakeDevice, lines_of, process_sample, record, sample};
+use program::{Program, fake_cat, until};
+use support::{
+    FakeClock, FakeDevice, directories, lines_of, local_config, process_sample, record, run_config,
+    sample,
+};
 
 /// The header of `resources/templates/sysStat_template.csv` of the Python tool.
 const PYTHON_STAT_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;user;nice;system;idle;iowait;irq;\
@@ -704,4 +712,161 @@ fn req_req_cap_018_unreadable_process_memory() {
             "{commands:?}"
         );
     }
+}
+
+/// @verifies: REQ-CAP-019 -- trigger "an interrupt signal arrives during a recording", asserts
+/// response "end the recording with an error naming the signal and keep the rows already written"
+///
+/// STATEMENT: If an interrupt signal arrives during a recording, the capture session shall end the
+/// recording with an error naming the signal and keep the rows already written.
+#[test]
+fn req_req_cap_019_interrupted_recording() {
+    for (signal, name) in [
+        (Signal::INT, "SIGINT"),
+        (Signal::TERM, "SIGTERM"),
+        (Signal::HUP, "SIGHUP"),
+    ] {
+        // Given: a recording of this machine that has written rows
+        let dir = TempDir::new().expect("temporary directory");
+        let program = Program::start(dir.path(), "", &["-t", "60", "--no-memory"]);
+        let parent = dir.path().join("result");
+        until("a memory row", || {
+            directories(&parent).first().is_some_and(|result| {
+                fs::read_to_string(result.join("sysMem.csv"))
+                    .is_ok_and(|text| text.matches('\n').count() > 1)
+            })
+        });
+        let result = directories(&parent).remove(0);
+        let files = ["sysStat.csv", "sysMem.csv"].map(|file| result.join(file));
+        let seen = files.each_ref().map(|file| lines_of(file));
+
+        // When: the signal arrives
+        let start = Instant::now();
+        program.signal(signal);
+        let output = program.end();
+        let taken = start.elapsed();
+
+        // Then: the error names it, and the rows are still there, each complete
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(err, format!("error: interrupted by {name}\n"));
+        for (file, seen) in files.iter().zip(seen) {
+            let lines = lines_of(file);
+            assert!(lines.starts_with(&seen), "{name}: {lines:?}");
+            let fields = |line: &String| line.matches(';').count();
+            assert!(lines.iter().all(|line| fields(line) == fields(&lines[0])));
+        }
+        assert_eq!(output.status.code(), Some(1), "{name}");
+        // Well before the next sample, 4 seconds after the first: the wait itself ends.
+        assert!(taken < Duration::from_secs(2), "{name}: {taken:?}");
+        let out = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(out, format!("{}\n", result.display()));
+        let last = lines_of(&result.join("test.log")).pop().expect("a line");
+        let outcome = format!("ERROR    Recording failed: interrupted by {name}");
+        assert!(last.ends_with(&outcome), "{last}");
+    }
+}
+
+/// @verifies: REQ-CAP-020 -- trigger "a row cannot be written completely", asserts response
+/// "remove the incomplete row from its CSV file"
+///
+/// STATEMENT: If a row cannot be written completely, the capture session shall remove the
+/// incomplete row from its CSV file.
+#[test]
+fn req_req_cap_020_incomplete_row() {
+    // Given: files that cannot grow beyond a few kilobytes, and more processes than fit
+    let dir = TempDir::new().expect("temporary directory");
+    let path = fake_cat(
+        dir.path(),
+        "case $1 in\n\
+         /proc/[0-9]*) i=0; while [ $i -lt 100 ]; do i=$((i+1))\n\
+         echo \"$i (p) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 0 1\"; done;;\n\
+         *) exec /bin/cat \"$@\";;\n\
+         esac",
+    );
+    // A cut-off coverage profile would fail the coverage run.
+    let before = format!("{path} trap '' XFSZ; ulimit -f 4; export LLVM_PROFILE_FILE=/dev/null;");
+
+    // When: a recording is made
+    let output = Program::start(dir.path(), &before, &["-t", "1"]).end();
+
+    // Then: the file of the failed row ends with a complete row
+    let result = directories(&dir.path().join("result")).remove(0);
+    let text = fs::read_to_string(result.join("sysProc.csv")).expect("the process file");
+    let fields: Vec<usize> = text.lines().map(|line| line.matches(';').count()).collect();
+    assert!(text.ends_with('\n'), "{text}");
+    assert!(fields.len() > 1, "{text}");
+    assert!(fields.iter().all(|count| *count == fields[0]), "{fields:?}");
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert!(err.contains("sysProc.csv"), "{err}");
+}
+
+/// A healthy device that removes a path when it is asked for a CPU sample.
+struct Removing(FakeDevice, PathBuf);
+
+impl DeviceConnection for Removing {
+    fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
+        if command.contains("/proc/meminfo") && self.1.exists() {
+            if self.1.is_dir() {
+                fs::remove_dir_all(&self.1).expect("a removable directory");
+            } else {
+                fs::remove_file(&self.1).expect("a removable file");
+            }
+        }
+        self.0.execute(command)
+    }
+}
+
+/// @verifies: REQ-CAP-021 -- trigger "a result file is missing at the end of a recording", asserts
+/// response "fail with an error naming the file"
+///
+/// STATEMENT: If a result file is missing at the end of a recording, the capture session shall fail
+/// with an error naming the file.
+#[test]
+fn req_req_cap_021_missing_result_file() {
+    for (removed, named) in [("", "sysStat.csv"), ("testinfo.yaml", "testinfo.yaml")] {
+        // Given: a result directory, or one file of it, that disappears during the recording
+        let dir = TempDir::new().expect("temporary directory");
+        let path = dir
+            .path()
+            .join("result/20260102030405_BASE_LOAD")
+            .join(removed);
+        let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+            let device = FakeDevice::new([sample()]);
+            Ok(Box::new(Removing(device, path.clone())))
+        };
+
+        // When: the recording is made
+        let config = local_config(dir.path());
+        let args = ["test", "base_load", "-t", "1"];
+        let outcome = run_config(dir.path(), &config, &args, &connect, &FakeClock::new());
+
+        // Then: it fails and names the missing file
+        assert_eq!(outcome.code, 1, "{named}");
+        assert!(outcome.err.contains(named), "{}", outcome.err);
+    }
+}
+
+/// @verifies: REQ-CAP-022 -- trigger "a CSV file or test.log cannot be created", asserts response
+/// "remove the new result directory"
+///
+/// STATEMENT: If a CSV file or test.log cannot be created, the capture session shall remove the new
+/// result directory.
+#[test]
+fn req_req_cap_022_result_directory_without_files() {
+    // Given: no file can hold a byte
+    let dir = TempDir::new().expect("temporary directory");
+    let before = "trap '' XFSZ; ulimit -f 0; export LLVM_PROFILE_FILE=/dev/null;";
+
+    // When: a recording is started
+    let output = Program::start(dir.path(), before, &["-t", "1"]).end();
+
+    // Then: no result directory stays
+    let parent = dir.path().join("result");
+    assert!(parent.is_dir());
+    assert_eq!(directories(&parent), Vec::<PathBuf>::new());
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert!(err.contains("sysStat.csv"), "{err}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
 }

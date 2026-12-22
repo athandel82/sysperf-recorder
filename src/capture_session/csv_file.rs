@@ -10,23 +10,41 @@ use super::{CaptureError, file_error};
 pub(super) struct CsvFile {
     path: PathBuf,
     file: File,
+    /// The size of the file up to its last complete row.
+    complete: u64,
 }
 
 impl CsvFile {
-    /// Creates the file and writes `header` as its first line.
-    pub(super) fn create(path: PathBuf, header: &str) -> Result<Self, CaptureError> {
-        let mut file = File::create_new(&path).map_err(file_error(&path))?;
-        writeln!(file, "{header}").map_err(file_error(&path))?;
-        Ok(Self { path, file })
+    /// Writes `header` as the first line of the new, empty file.
+    pub(super) fn create(
+        (path, mut file): (PathBuf, File),
+        header: &str,
+    ) -> Result<Self, CaptureError> {
+        let line = format!("{header}\n");
+        file.write_all(line.as_bytes()).map_err(file_error(&path))?;
+        let complete = line.len() as u64;
+        Ok(Self {
+            path,
+            file,
+            complete,
+        })
     }
 
     /// Writes one row; every field, the last one too, ends with a separator, as in the header.
     /// A `;` or control character in a field becomes `_`.
+    ///
+    /// @satisfies: REQ-CAP-020 -- trigger "a row cannot be written completely", response "remove
+    ///     the incomplete row from its CSV file" via `File::set_len`
     pub(super) fn write_row(&mut self, fields: &[String]) -> Result<(), CaptureError> {
         // Unbuffered: a crash loses at most the sample being written.
-        self.file
-            .write_all(row(fields).as_bytes())
-            .map_err(file_error(&self.path))
+        let row = row(fields);
+        if let Err(error) = self.file.write_all(row.as_bytes()) {
+            // The first error says more than one of the clean-up.
+            let _ = self.file.set_len(self.complete);
+            return Err(file_error(&self.path)(error));
+        }
+        self.complete += row.len() as u64;
+        Ok(())
     }
 }
 

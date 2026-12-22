@@ -47,6 +47,13 @@ Reading the memory of all processes takes as long as the device needs to print i
 snapshot can take long. If it takes too long, or a command passes its time limit of 30 seconds, leave the
 process memory out with `--no-memory`.
 
+To stop a recording early, press Ctrl-C, send SIGTERM or close the terminal (SIGHUP). The recording then ends as failed:
+the error names the signal, `test.log` says so, the path of the result directory is printed, the exit status is 1 and
+the rows written stay. A signal that the program was started to ignore stays ignored, so a recording started with
+`nohup` goes on when the terminal is closed. Over SSH the program stops waiting and closes the connection; a command
+that is running on the device may go on. Ctrl-\ ends the program at once: nothing is logged and a local command may
+keep running. In a shell loop add `|| break` after the command, so that Ctrl-C ends the loop too.
+
 | Option | Meaning | Default |
 |---|---|---|
 | `-n`, `--name` | recording name | the scenario name in capitals |
@@ -79,7 +86,8 @@ holds for a local connection, where the command and the processes it started are
 ## Result
 
 Each recording gets the new directory `<result_dir>/<YYYYmmddHHMMSS>_<name>` (local time); its path is printed when
-the recording ends, after a failure too. It holds:
+the recording ends, after a failure too. When its CSV files or `test.log` cannot be created, no directory stays. It
+holds:
 
 | File | Content |
 |---|---|
@@ -134,14 +142,15 @@ the program version, the recording name, the device (`this machine`, or `<user>@
 written), each marker, a warning when a slow device made samples be skipped, process lines were not understood or the
 memory of processes could not be read (`Process memory not readable: <n> of <m> processes`), and at the end
 `Recording ended` or
-`Recording failed: <cause>`.
+`Recording failed: <cause>`; the cause can be an interrupt signal. A log without either line belongs to an incomplete
+recording (the program was ended by force, or the power was lost).
 
 ## Exit status
 
 | Code | Meaning |
 |---|---|
 | 0 | the recording succeeded |
-| 1 | it failed; the cause is one line on standard error, and rows already written are kept |
+| 1 | it failed, was interrupted or a result file is missing at its end; the cause is one line on standard error, and rows already written are kept |
 | 2 | wrong arguments |
 
 ## Documentation

@@ -21,6 +21,7 @@ russh = { version = "0.66", default-features = false, features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 serde-saphyr = "3.1"
+signal-hook = { version = "0.4.6", default-features = false }
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
 

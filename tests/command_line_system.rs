@@ -1,14 +1,20 @@
 //! Acceptance tests of the command line: the test command, its messages and exit codes.
 
+use std::fs;
 use std::process::Command;
 
+use rustix::process::Signal;
 use sysperf_recorder::{ConnectionError, DeviceConnection, Host};
 use tempfile::TempDir;
 
+#[path = "support/program.rs"]
+mod program;
 mod support;
 
+use program::{Program, until};
 use support::{
-    FakeClock, FakeDevice, Outcome, lines_of, local_config, record, run_args, run_config, sample,
+    FakeClock, FakeDevice, Outcome, directories, lines_of, local_config, record, run_args,
+    run_config, sample,
 };
 
 /// The time and the marker of the rows of `file`, each once.
@@ -271,4 +277,24 @@ fn req_req_cli_006_without_process_memory() {
         assert_eq!(asked, markers.len(), "{commands:?}");
         assert_eq!(outcome.code, 0, "{}", outcome.err);
     }
+}
+
+#[test]
+fn an_ignored_signal_stays_ignored() {
+    // As under `nohup`.
+    let dir = TempDir::new().expect("temporary directory");
+    let program = Program::start(dir.path(), "trap '' HUP;", &["-t", "2", "--no-memory"]);
+    let parent = dir.path().join("result");
+    until("a memory row", || {
+        directories(&parent).first().is_some_and(|result| {
+            fs::read_to_string(result.join("sysMem.csv"))
+                .is_ok_and(|text| text.matches('\n').count() > 1)
+        })
+    });
+
+    program.signal(Signal::HUP);
+    let output = program.end();
+
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{err}");
 }

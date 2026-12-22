@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::configuration::Host;
+use crate::interrupt::{Interrupt, Interrupted};
 
 /// The one seam to the device.
 pub trait DeviceConnection {
@@ -114,6 +115,9 @@ pub enum ConnectionError {
         /// What was refused.
         cause: String,
     },
+    /// An interrupt signal arrived.
+    #[error(transparent)]
+    Interrupted(#[from] Interrupted),
     /// The command ended, but not by itself; its output may be cut off.
     #[error("{host}: command ended without an exit status")]
     NoExitStatus {
@@ -139,6 +143,8 @@ pub struct ConnectOptions {
     pub connect_limit: Duration,
     /// Time allowed for one device command.
     pub command_limit: Duration,
+    /// Ends connecting and a running command early.
+    pub interrupt: Interrupt,
 }
 
 impl Default for ConnectOptions {
@@ -148,12 +154,13 @@ impl Default for ConnectOptions {
             ssh_dir: std::env::home_dir().map(|home| home.join(".ssh")),
             connect_limit: Duration::from_secs(20),
             command_limit: Duration::from_secs(30),
+            interrupt: Interrupt::default(),
         }
     }
 }
 
 /// Connects to the device of `host`; of the `options`, the local connection needs only
-/// `command_limit`.
+/// `command_limit` and `interrupt`.
 ///
 /// # Errors
 ///
@@ -166,6 +173,7 @@ pub fn connect(
     Ok(match host {
         Host::Local => Box::new(local::LocalConnection {
             command_limit: options.command_limit,
+            interrupt: options.interrupt.clone(),
         }),
         Host::Ssh(host) => Box::new(ssh::SshConnection::open(host, options)?),
     })

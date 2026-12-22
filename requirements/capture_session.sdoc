@@ -56,6 +56,7 @@ Main features:
 - Process Samples: the content and timing of sysProc.csv.
 - Process Memory: the content of sysSmaps.csv.
 - Recording Description: testinfo.yaml and test.log.
+- Failed Recordings: what remains of a recording that fails.
 
 Terms: see the glossary.
 
@@ -283,5 +284,54 @@ TEST_LEVELS: integration
 TITLE: Skipped samples
 STATEMENT: If a sample takes so long that sampling times pass, the capture session shall state the number of skipped samples in test.log.
 RATIONALE: The tester would see a gap in the rows without a cause.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Failed Recordings
+
+[REQUIREMENT]
+UID: REQ-CAP-019
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Interrupted recording
+STATEMENT: If an interrupt signal arrives during a recording, the capture session shall end the recording with an error naming the signal and keep the rows already written.
+RATIONALE: The tester would take the files of a stopped recording for a complete one, or lose the rows recorded so far.
+COMMENT: The term interrupt signal is defined in the glossary. A signal after the last sample changes nothing: the recording is complete. The Python tool records no outcome.
+
+[REQUIREMENT]
+UID: REQ-CAP-020
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Incomplete row
+STATEMENT: If a row cannot be written completely, the capture session shall remove the incomplete row from its CSV file.
+RATIONALE: An evaluation would read a cut-off number as a measured value.
+COMMENT: For example on a full disk. The recording ends with an error, as after a failed sample.
+
+[REQUIREMENT]
+UID: REQ-CAP-021
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Missing result file
+STATEMENT: If a result file is missing at the end of a recording, the capture session shall fail with an error naming the file.
+RATIONALE: Test automation would report a good recording whose files do not exist.
+COMMENT: The term result file is defined in the glossary. For example when the result directory was deleted or renamed during the recording. If the recording failed before, that failure is reported instead.
+
+[REQUIREMENT]
+UID: REQ-CAP-022
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Result directory without files
+STATEMENT: If a CSV file or test.log cannot be created, the capture session shall remove the new result directory.
+RATIONALE: The tester would find a directory that looks like a recording and holds nothing.
+COMMENT: Creating a file includes its column names or first lines. A directory in which another program has put a file stays.
 
 [[/SECTION]]

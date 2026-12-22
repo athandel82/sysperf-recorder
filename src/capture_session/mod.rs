@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::device_connection::{ConnectionError, DeviceConnection};
+use crate::interrupt::{Interrupt, Interrupted};
 use crate::proc_data::{
     CpuSample, MemorySample, ProcDataError, ProcessMemory, ProcessSample, ProcessStat,
 };
@@ -72,6 +73,16 @@ const SMAPS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;ProcId;ProcNa
 /// `Library`.
 const MAPPING_COLUMNS: usize = 3;
 
+/// The files of a complete recording.
+const RESULT_FILES: [&str; 6] = [
+    "sysStat.csv",
+    "sysMem.csv",
+    "sysProc.csv",
+    "sysSmaps.csv",
+    "testinfo.yaml",
+    "test.log",
+];
+
 /// The columns all CSV files start with: `host_time` to `idle_proc`.
 const LEADING_COLUMNS: usize = 5;
 
@@ -82,26 +93,26 @@ pub trait Clock {
     /// Monotonic time since any fixed point.
     fn elapsed(&self) -> Duration;
     /// Waits for `time`.
-    fn sleep(&self, time: Duration);
+    ///
+    /// # Errors
+    ///
+    /// [`Interrupted`] as soon as an interrupt signal has arrived.
+    fn sleep(&self, time: Duration) -> Result<(), Interrupted>;
 }
 
 /// The clock of the machine the program runs on.
 pub struct SystemClock {
     start: Instant,
+    interrupt: Interrupt,
 }
 
 impl SystemClock {
-    /// A clock whose [`Clock::elapsed`] counts from now.
-    pub fn new() -> Self {
+    /// A clock whose [`Clock::elapsed`] counts from now; `interrupt` ends its waits.
+    pub fn new(interrupt: Interrupt) -> Self {
         Self {
             start: Instant::now(),
+            interrupt,
         }
-    }
-}
-
-impl Default for SystemClock {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -114,8 +125,8 @@ impl Clock for SystemClock {
         self.start.elapsed()
     }
 
-    fn sleep(&self, time: Duration) {
-        std::thread::sleep(time);
+    fn sleep(&self, time: Duration) -> Result<(), Interrupted> {
+        self.interrupt.sleep(time)
     }
 }
 
@@ -133,6 +144,9 @@ pub enum CaptureError {
         /// The system's cause.
         source: io::Error,
     },
+    /// An interrupt signal arrived.
+    #[error(transparent)]
+    Interrupted(#[from] Interrupted),
     /// A device command failed.
     #[error(transparent)]
     Connection(#[from] ConnectionError),
@@ -178,11 +192,14 @@ impl<'a> CaptureSession<'a> {
     ///
     /// @satisfies: REQ-CAP-001 -- response "a new directory named after its start time and its
     ///     recording name"
+    /// @satisfies: REQ-CAP-022 -- trigger "a CSV file or test.log cannot be created", response
+    ///     "remove the new result directory" via `remove_new`
     ///
     /// # Errors
     ///
     /// [`CaptureError::Name`] for an empty name or one with `/`; [`CaptureError::File`] when the
-    /// directory exists already or cannot be created, or a file cannot be written.
+    /// directory exists already or cannot be created, or a file cannot be written; no new
+    /// directory stays then.
     pub fn create(
         result_dir: &Path,
         name: &str,
@@ -198,16 +215,44 @@ impl<'a> CaptureSession<'a> {
         fs::create_dir_all(result_dir).map_err(file_error(result_dir))?;
         // Fails on an existing directory, so that two recordings never mix.
         fs::create_dir(&directory).map_err(file_error(&directory))?;
+        let mut created = Vec::new();
+        Self::start(
+            directory.clone(),
+            &mut created,
+            start,
+            name,
+            device,
+            connection,
+            clock,
+        )
+        .inspect_err(|_| remove_new(&directory, &created))
+    }
 
-        let stat = CsvFile::create(directory.join("sysStat.csv"), STAT_HEADER)?; // @satisfies: REQ-CAP-002 -- response "give sysStat.csv the column names of the Python tool perf_capture" via STAT_HEADER
+    /// Creates the files in the new `directory`.
+    fn start(
+        directory: PathBuf,
+        created: &mut Vec<PathBuf>,
+        start: String,
+        name: &str,
+        device: &str,
+        connection: &'a mut dyn DeviceConnection,
+        clock: &'a dyn Clock,
+    ) -> Result<Self, CaptureError> {
+        let mut new_file = |name: &str| {
+            let path = directory.join(name);
+            let file = fs::File::create_new(&path).map_err(file_error(&path))?;
+            created.push(path.clone());
+            Ok::<_, CaptureError>((path, file))
+        };
+        let stat = CsvFile::create(new_file("sysStat.csv")?, STAT_HEADER)?; // @satisfies: REQ-CAP-002 -- response "give sysStat.csv the column names of the Python tool perf_capture" via STAT_HEADER
 
-        let memory = CsvFile::create(directory.join("sysMem.csv"), MEMORY_HEADER)?; // @satisfies: REQ-CAP-007 -- response "give sysMem.csv the column names of the Python tool perf_capture" via MEMORY_HEADER
+        let memory = CsvFile::create(new_file("sysMem.csv")?, MEMORY_HEADER)?; // @satisfies: REQ-CAP-007 -- response "give sysMem.csv the column names of the Python tool perf_capture" via MEMORY_HEADER
 
-        let processes = CsvFile::create(directory.join("sysProc.csv"), PROCESS_HEADER)?; // @satisfies: REQ-CAP-012 -- response "give sysProc.csv the column names of the Python tool perf_capture" via PROCESS_HEADER
+        let processes = CsvFile::create(new_file("sysProc.csv")?, PROCESS_HEADER)?; // @satisfies: REQ-CAP-012 -- response "give sysProc.csv the column names of the Python tool perf_capture" via PROCESS_HEADER
 
-        let smaps = CsvFile::create(directory.join("sysSmaps.csv"), SMAPS_HEADER)?; // @satisfies: REQ-CAP-015 -- response "give sysSmaps.csv the column names of the Python tool perf_capture" via SMAPS_HEADER
+        let smaps = CsvFile::create(new_file("sysSmaps.csv")?, SMAPS_HEADER)?; // @satisfies: REQ-CAP-015 -- response "give sysSmaps.csv the column names of the Python tool perf_capture" via SMAPS_HEADER
 
-        let log = RecordingLog::create(directory.join("test.log"))?;
+        let log = RecordingLog::new(new_file("test.log")?);
         let mut session = Self {
             directory,
             name: name.to_owned(),
@@ -282,6 +327,9 @@ impl<'a> CaptureSession<'a> {
     ///     error and keep the rows already written"
     /// @satisfies: REQ-CAP-011 -- trigger "a sample takes so long that sampling times pass",
     ///     response "state the number of skipped samples in test.log" via `note_skipped`
+    /// @satisfies: REQ-CAP-019 -- trigger "an interrupt signal arrives during a recording",
+    ///     response "end the recording with an error naming the signal and keep the rows already
+    ///     written" via `Clock::sleep` and `DeviceConnection::execute`
     ///
     /// # Errors
     ///
@@ -305,7 +353,7 @@ impl<'a> CaptureSession<'a> {
                 break;
             }
             self.clock
-                .sleep(schedule.next().saturating_sub(passed(self.clock)));
+                .sleep(schedule.next().saturating_sub(passed(self.clock)))?;
             if of_processes {
                 self.record_process_sample(self.clock.now())?;
             } else {
@@ -317,7 +365,7 @@ impl<'a> CaptureSession<'a> {
         // Times that another sample ran over, up to the end of the recording time.
         self.note_skipped(samples.finish(time), FILES)?;
         self.note_skipped(processes.finish(time), PROCESS_FILES)?;
-        self.clock.sleep(time.saturating_sub(passed(self.clock)));
+        self.clock.sleep(time.saturating_sub(passed(self.clock)))?;
         Ok(())
     }
 
@@ -419,12 +467,25 @@ impl<'a> CaptureSession<'a> {
     ///
     /// The error of `outcome`; else [`CaptureError::File`] when the log cannot be written.
     pub fn close(mut self, outcome: Result<(), CaptureError>) -> Result<(), CaptureError> {
+        let outcome = outcome.and_then(|()| self.check_files());
         let logged = match &outcome {
             Ok(()) => self.note(Level::Info, "Recording ended"),
             Err(error) => self.note(Level::Error, &format!("Recording failed: {error}")),
         };
         // A failure of the recording itself says more than one of the log.
         outcome.and(logged)
+    }
+
+    /// Whether every file is still in the result directory.
+    ///
+    /// @satisfies: REQ-CAP-021 -- trigger "a result file is missing at the end of a recording",
+    ///     response "fail with an error naming the file"
+    fn check_files(&self) -> Result<(), CaptureError> {
+        for name in RESULT_FILES {
+            let path = self.directory.join(name);
+            fs::metadata(&path).map_err(file_error(&path))?;
+        }
+        Ok(())
     }
 
     /// Logs that `skipped` samples of `files` were not taken, if any.
@@ -593,6 +654,14 @@ fn kernel_field(column: &str) -> &str {
     }
 }
 
+/// Removes the new files and, unless something else is in it, the directory.
+fn remove_new(directory: &Path, created: &[PathBuf]) {
+    for file in created {
+        let _ = fs::remove_file(file);
+    }
+    let _ = fs::remove_dir(directory);
+}
+
 fn file_error(path: &Path) -> impl FnOnce(io::Error) -> CaptureError {
     let path = path.to_owned();
     |source| CaptureError::File { path, source }
@@ -603,6 +672,19 @@ mod tests {
     use std::process::Command;
 
     use super::*;
+
+    #[test]
+    fn a_new_directory_with_a_foreign_file_stays() {
+        let directory = tempfile::TempDir::new().expect("temporary directory");
+        let own = directory.path().join("sysStat.csv");
+        let foreign = directory.path().join("notes");
+        fs::write(&own, "").expect("writable test directory");
+        fs::write(&foreign, "").expect("writable test directory");
+
+        remove_new(directory.path(), std::slice::from_ref(&own));
+
+        assert_eq!((own.exists(), foreign.exists()), (false, true));
+    }
 
     #[test]
     fn the_memory_command_tells_readable_unreadable_and_ended_processes_apart() {

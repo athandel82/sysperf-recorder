@@ -31,10 +31,9 @@ pub(super) struct RecordingLog {
 }
 
 impl RecordingLog {
-    /// Creates the empty log.
-    pub(super) fn create(path: PathBuf) -> Result<Self, CaptureError> {
-        let file = File::create_new(&path).map_err(file_error(&path))?;
-        Ok(Self { path, file })
+    /// The log in the new, empty file.
+    pub(super) fn new((path, file): (PathBuf, File)) -> Self {
+        Self { path, file }
     }
 
     /// Appends one line; line breaks in `message` become spaces.

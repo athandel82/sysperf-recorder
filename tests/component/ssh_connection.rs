@@ -4,10 +4,13 @@ use std::fs;
 use std::net::TcpListener;
 use std::os::unix::fs::symlink;
 use std::path::Path;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use russh::keys::{Algorithm, EcdsaCurve};
-use sysperf_recorder::{ConnectOptions, ConnectionError, DeviceConnection, Host, connect};
+use sysperf_recorder::{
+    ConnectOptions, ConnectionError, DeviceConnection, Host, Interrupt, connect,
+};
 use tempfile::TempDir;
 
 use crate::support::ssh_server::{
@@ -79,6 +82,63 @@ fn a_silent_host_ends_at_the_time_limit() {
         matches!(&error, ConnectionError::TimeLimit { limit, .. } if *limit == connect_limit),
         "{error}"
     );
+}
+
+/// Triggers `interrupt` from another thread after a moment, while `work` waits.
+fn interrupted<T>(interrupt: &Interrupt, work: impl FnOnce() -> T) -> (T, Duration) {
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(Duration::from_millis(200));
+            interrupt.trigger();
+        });
+        let start = Instant::now();
+        (work(), start.elapsed())
+    })
+}
+
+#[test]
+fn an_interrupt_ends_connecting_to_a_silent_host() {
+    let dir = TempDir::new().expect("temporary directory");
+    let server = SshServer::start(Setup {
+        fault: Some(Fault::SilentHandshake),
+        ..Setup::default()
+    });
+    let interrupt = Interrupt::default();
+    let options = ConnectOptions {
+        interrupt: interrupt.clone(),
+        ..options(dir.path())
+    };
+    let host = server.host(dir.path(), "");
+
+    let (result, time) = interrupted(&interrupt, || connect(&host, &options));
+
+    let error = error_of(result);
+    assert!(matches!(error, ConnectionError::Interrupted(_)), "{error}");
+    assert!(time < Duration::from_secs(5), "{time:?}");
+}
+
+#[test]
+fn an_interrupt_ends_a_command_without_an_answer() {
+    let dir = TempDir::new().expect("temporary directory");
+    let server = SshServer::start(Setup {
+        reply: Box::new(|_, _| Reply::Silence),
+        ..Setup::default()
+    });
+    server.trust(dir.path());
+    let interrupt = Interrupt::default();
+    let options = ConnectOptions {
+        interrupt: interrupt.clone(),
+        ..options(dir.path())
+    };
+    let mut device = connect(&server.host(dir.path(), ""), &options).expect("a connection");
+
+    let (result, time) = interrupted(&interrupt, || device.execute("true"));
+
+    assert!(
+        matches!(result, Err(ConnectionError::Interrupted(_))),
+        "{result:?}"
+    );
+    assert!(time < Duration::from_secs(5), "{time:?}");
 }
 
 #[test]

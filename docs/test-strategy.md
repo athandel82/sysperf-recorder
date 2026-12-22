@@ -28,6 +28,7 @@ Each level's subfolder is one Cargo test target through its `main.rs`; `tests/su
 | Device | `System::connect` (`Connect`), giving a `DeviceConnection` | `FakeDevice` in `tests/support/mod.rs`; `device_output` there answers as a healthy device and panics on a command the program is not known to run |
 | SSH host | its address in the configuration, and `ConnectOptions` passed to `connect` (SSH files, time limits) | `SshServer` in `tests/support/ssh_server.rs`, in the test process on a free port of `127.0.0.1` |
 | Clock | `System::clock` (`Clock`) | `FakeClock` in `tests/support/mod.rs` |
+| Signals | `ConnectOptions::interrupt` and `SystemClock::new` | `Interrupt::trigger`; a real signal to the built program, which `tests/support/program.rs` runs, or to the test process after `Interrupt::on_signals` |
 
 Every further external interface (process, network, file system outside the work tree, clock, hardware) gets one
 trait, passed in by the caller, with its fake in `tests/support/`.
@@ -44,10 +45,11 @@ The budgets are proposals; nothing enforces them yet.
 
 ## Coverage
 
-The floor is a target; nothing in this repository measures or enforces it.
+This repository holds no check of the floor. The workspace it is developed in measures line coverage with the tests
+before a commit, and fails below the floor.
 
 - Measured levels: unit, component, acceptance, and multi-component once it exists.
-- Floor: 96 percent of lines, to be measured with `cargo llvm-cov`.
+- Floor: 96 percent of lines, measured with `cargo llvm-cov`.
 - Ratchet: only raise it.
 
 ## E2E scope

@@ -7,7 +7,8 @@ Component cards are in [components/](components/). A component imports only laye
 | Entry | [command_line](components/command_line.md) | Arguments, messages, exit code |
 | Recording | [capture_session](components/capture_session.md) | One recording: files and timing |
 | Device | [device_connection](components/device_connection.md) | The one seam to the device |
-| Foundation | [configuration](components/configuration.md), [proc_data](components/proc_data.md) | Settings; parsing and calculation of `/proc` text |
+| Foundation | [configuration](components/configuration.md), [proc_data](components/proc_data.md), [interrupt](components/interrupt.md) | Settings; parsing and calculation of `/proc` text; signals |
 
 The library (`src/lib.rs`) re-exports each interface. The binary (`src/main.rs`) only builds a `System`
-from the real connection, clock, standard output and standard error, calls `run` and exits.
+from the real connection, clock, standard output and standard error, registers the interrupt signals, calls `run` and
+exits.

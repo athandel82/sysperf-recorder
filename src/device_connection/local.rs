@@ -11,6 +11,7 @@ use rustix::process::{Pid, Signal, kill_process_group};
 
 use super::{ConnectionError, DeviceConnection, first_line};
 use crate::configuration::Host;
+use crate::interrupt::{Interrupt, POLL};
 
 /// How often to look whether a command that has closed its output has exited.
 const EXIT_POLL: Duration = Duration::from_millis(1);
@@ -19,6 +20,7 @@ const EXIT_POLL: Duration = Duration::from_millis(1);
 pub(super) struct LocalConnection {
     /// Time allowed for one command.
     pub(super) command_limit: Duration,
+    pub(super) interrupt: Interrupt,
 }
 
 impl DeviceConnection for LocalConnection {
@@ -27,7 +29,10 @@ impl DeviceConnection for LocalConnection {
     /// @satisfies: REQ-CON-009 -- trigger "a device command on the machine the program runs on does
     ///     not end in time", response "fail with an error naming the machine and the time limit" via
     ///     `finish`
+    /// @satisfies: REQ-CON-010 -- trigger "an interrupt signal arrives", response "end the device
+    ///     command that is running on the machine the program runs on" via `end`
     fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
+        self.interrupt.check()?;
         let cannot_run = |error: io::Error| ConnectionError::Start {
             host: Host::Local.to_string(),
             cause: error.to_string(),
@@ -43,14 +48,19 @@ impl DeviceConnection for LocalConnection {
             .process_group(0)
             .spawn()
             .map_err(cannot_run)?;
-        let Some(output) = finish(&mut child, self.command_limit).map_err(cannot_run)? else {
+        let Some(output) =
+            finish(&mut child, self.command_limit, &self.interrupt).map_err(cannot_run)?
+        else {
             end(child);
+            self.interrupt.check()?;
             return Err(ConnectionError::TimeLimit {
                 host: Host::Local.to_string(),
                 limit: self.command_limit,
             });
         };
         if !output.status.success() {
+            // The signal may have ended the command before it left the program's process group.
+            self.interrupt.check()?;
             return Err(ConnectionError::CommandFailed {
                 host: Host::Local.to_string(),
                 status: output.status.to_string(),
@@ -62,14 +72,23 @@ impl DeviceConnection for LocalConnection {
 }
 
 /// The exit status and output of `child`, or `None` when it has not closed its output and exited
-/// within `limit`. It is only reaped when it has, so until then its ID stays its own.
-fn finish(child: &mut Child, limit: Duration) -> io::Result<Option<Output>> {
+/// within `limit` or before an interrupt signal arrived. It is only reaped when it has, so until
+/// then its ID stays its own.
+fn finish(child: &mut Child, limit: Duration, interrupt: &Interrupt) -> io::Result<Option<Output>> {
     let start = Instant::now();
     let left = || limit.saturating_sub(start.elapsed());
     let stdout = read_aside(child.stdout.take());
     let stderr = read_aside(child.stderr.take());
-    let (Ok(stdout), Ok(stderr)) = (stdout.recv_timeout(left()), stderr.recv_timeout(left()))
-    else {
+    let receive = |pipe: Receiver<io::Result<Vec<u8>>>| {
+        loop {
+            match pipe.recv_timeout(left().min(POLL)) {
+                Ok(read) => return Some(read),
+                Err(_) if left().is_zero() || interrupt.check().is_err() => return None,
+                Err(_) => {}
+            }
+        }
+    };
+    let (Some(stdout), Some(stderr)) = (receive(stdout), receive(stderr)) else {
         return Ok(None);
     };
     loop {
@@ -80,7 +99,7 @@ fn finish(child: &mut Child, limit: Duration) -> io::Result<Option<Output>> {
                 stderr: stderr?,
             }));
         }
-        if left().is_zero() {
+        if left().is_zero() || interrupt.check().is_err() {
             return Ok(None);
         }
         thread::sleep(EXIT_POLL);

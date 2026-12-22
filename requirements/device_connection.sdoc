@@ -178,4 +178,15 @@ STATEMENT: If a device command on the machine the program runs on does not end i
 RATIONALE: The recording would hang without a message, and the tester would wait for a result that never comes.
 COMMENT: The limit is 30 seconds, as over SSH. A command has ended when it has exited and closed its output.
 
+[REQUIREMENT]
+UID: REQ-CON-010
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-LOCAL
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Interrupted local command
+STATEMENT: When an interrupt signal arrives, the device connection shall end the device command that is running on the machine the program runs on.
+RATIONALE: A hanging command would stay behind after the program has ended.
+COMMENT: With all processes the command started, unless one has left its process group.
+
 [[/SECTION]]

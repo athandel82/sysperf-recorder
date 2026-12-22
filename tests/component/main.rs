@@ -9,7 +9,7 @@ mod device_connection {
     use std::fs;
     use std::time::{Duration, Instant};
 
-    use sysperf_recorder::{ConnectOptions, ConnectionError, Host, connect};
+    use sysperf_recorder::{ConnectOptions, ConnectionError, Host, Interrupt, connect};
     use tempfile::TempDir;
 
     #[test]
@@ -34,6 +34,45 @@ mod device_connection {
                 status: "exit status: 3".to_owned(),
                 message: "broken".to_owned(),
             })
+        );
+    }
+
+    #[test]
+    fn after_an_interrupt_no_command_is_started() {
+        let interrupt = Interrupt::default();
+        let options = ConnectOptions {
+            interrupt: interrupt.clone(),
+            ..ConnectOptions::default()
+        };
+        let mut device = connect(&Host::Local, &options).expect("this machine");
+        let dir = TempDir::new().expect("temporary directory");
+        let file = dir.path().join("made");
+        interrupt.trigger();
+
+        let result = device.execute(&format!("touch '{}'", file.display()));
+
+        assert!(
+            matches!(result, Err(ConnectionError::Interrupted(_))),
+            "{result:?}"
+        );
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn a_command_that_fails_as_a_signal_arrives_is_an_interrupt() {
+        let options = ConnectOptions {
+            interrupt: Interrupt::on_signals().expect("signal handling"),
+            ..ConnectOptions::default()
+        };
+        let mut device = connect(&Host::Local, &options).expect("this machine");
+
+        // The command signals the test process and fails soon after: the signal has arrived, and no
+        // wait has looked for it, as when Ctrl-C ends a command in the program's process group.
+        let result = device.execute("kill -TERM $PPID; sleep 0.01; exit 1");
+
+        assert!(
+            matches!(result, Err(ConnectionError::Interrupted(_))),
+            "{result:?}"
         );
     }
 
@@ -295,8 +334,8 @@ mod capture_session {
             self.0.elapsed()
         }
 
-        fn sleep(&self, time: Duration) {
-            self.0.sleep(time);
+        fn sleep(&self, time: Duration) -> Result<(), sysperf_recorder::Interrupted> {
+            self.0.sleep(time)
         }
     }
 

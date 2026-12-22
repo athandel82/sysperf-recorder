@@ -7,11 +7,15 @@ use std::time::Duration;
 
 use russh::keys::Algorithm;
 use russh::keys::ssh_key::LineEnding;
+use rustix::process::{Pid, Signal, kill_process};
 use sysperf_recorder::{ConnectOptions, Host, connect};
 use tempfile::TempDir;
 
+#[path = "support/program.rs"]
+mod program;
 mod support;
 
+use program::{Program, fake_cat, until};
 use support::ssh_server::{
     Credential, Login, PASSWORD, Reply, Setup, SshServer, USER, new_key, options, write_ssh_file,
 };
@@ -85,6 +89,48 @@ fn req_req_con_009_hanging_local_command() {
     // Then: the error names the machine and the limit
     let error = result.expect_err("no answer in time").to_string();
     assert_eq!(error, "this machine: no answer within 200ms");
+}
+
+/// Kills a process that the program should have ended, so that a failed test leaves none.
+struct Leftover(Pid);
+
+impl Drop for Leftover {
+    fn drop(&mut self) {
+        // Fails when the process has ended, as it should.
+        let _ = kill_process(self.0, Signal::KILL);
+    }
+}
+
+/// @verifies: REQ-CON-010 -- trigger "an interrupt signal arrives", asserts response "end the
+/// device command that is running on the machine the program runs on"
+///
+/// STATEMENT: When an interrupt signal arrives, the device connection shall end the device
+/// command that is running on the machine the program runs on.
+#[test]
+fn req_req_con_010_interrupted_local_command() {
+    // Given: the program with a device command that hangs
+    let dir = TempDir::new().expect("temporary directory");
+    let file = dir.path().join("pid");
+    let script = format!(
+        "echo $$ > '{0}.new'; mv '{0}.new' '{0}'; exec sleep 60",
+        file.display()
+    );
+    let path = fake_cat(dir.path(), &script);
+    let program = Program::start(dir.path(), &path, &[]);
+    until("the command runs", || file.exists());
+    let text = fs::read_to_string(&file).expect("the process ID");
+    let id = text.trim().parse().expect("a process ID");
+    let _leftover = Leftover(Pid::from_raw(id).expect("a process ID"));
+
+    // When: the program is interrupted
+    program.signal(Signal::INT);
+    program.end();
+
+    // Then: the command's process is gone or a zombie
+    let stat = format!("/proc/{id}/stat");
+    until("the command ends", || {
+        fs::read_to_string(&stat).map_or(true, |text| text.contains(") Z "))
+    });
 }
 
 /// @verifies: REQ-CON-002 -- precondition "the connection type is ssh", asserts response "run

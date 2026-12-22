@@ -4,8 +4,9 @@
 use std::borrow::Cow;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::pin::pin;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use russh::client::{self, AuthResult, Handle};
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate};
@@ -16,6 +17,7 @@ use tokio::time::timeout;
 use super::host_key::{self, Decision, KnownHosts};
 use super::{ConnectOptions, ConnectionError, DeviceConnection, first_line};
 use crate::configuration::SshHost;
+use crate::interrupt::{Interrupt, Interrupted, POLL};
 
 /// Keeps a connection open between two samples and notices a dead one.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
@@ -37,9 +39,11 @@ impl SshConnection {
     /// Connects, checks the host key and logs in, all within `connect_limit`.
     pub(super) fn open(host: &SshHost, options: &ConnectOptions) -> Result<Self, ConnectionError> {
         let address = host.address();
-        let runtime = Background::start().map_err(|error| ConnectionError::Unreachable {
-            host: address.clone(),
-            cause: error.to_string(),
+        let runtime = Background::start(options.interrupt.clone()).map_err(|error| {
+            ConnectionError::Unreachable {
+                host: address.clone(),
+                cause: error.to_string(),
+            }
         })?;
         let ssh_dir = options.ssh_dir.as_deref();
         let limit = options.connect_limit;
@@ -48,7 +52,7 @@ impl SshConnection {
                 let mut session = Session::start(host, address.clone(), ssh_dir).await?;
                 session.log_in(host, ssh_dir).await?;
                 Ok(session)
-            })
+            })?
             .unwrap_or(Err(ConnectionError::TimeLimit {
                 host: address,
                 limit,
@@ -70,7 +74,7 @@ impl DeviceConnection for SshConnection {
     fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
         let limit = self.command_limit;
         self.runtime
-            .run(limit, self.session.run(command))
+            .run(limit, self.session.run(command))?
             .unwrap_or_else(|| {
                 Err(ConnectionError::TimeLimit {
                     host: self.session.address.clone(),
@@ -82,28 +86,57 @@ impl DeviceConnection for SshConnection {
 
 /// The async runtime of one connection. It has its own thread, so that keepalives are answered
 /// between two commands too.
-struct Background(Option<Runtime>);
+struct Background {
+    runtime: Option<Runtime>,
+    interrupt: Interrupt,
+}
 
 impl Background {
-    fn start() -> std::io::Result<Self> {
+    fn start(interrupt: Interrupt) -> std::io::Result<Self> {
         let runtime = Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
             .build()?;
-        Ok(Self(Some(runtime)))
+        Ok(Self {
+            runtime: Some(runtime),
+            interrupt,
+        })
     }
 
     /// The result of `work`, or `None` when it takes longer than `limit`.
-    fn run<T>(&self, limit: Duration, work: impl Future<Output = T>) -> Option<T> {
-        let runtime = self.0.as_ref()?;
-        runtime.block_on(async { timeout(limit, work).await.ok() })
+    ///
+    /// # Errors
+    ///
+    /// [`Interrupted`] as soon as an interrupt signal has arrived.
+    fn run<T>(
+        &self,
+        limit: Duration,
+        work: impl Future<Output = T>,
+    ) -> Result<Option<T>, Interrupted> {
+        let Some(runtime) = &self.runtime else {
+            return Ok(None);
+        };
+        let start = Instant::now();
+        runtime.block_on(async {
+            let mut work = pin!(work);
+            loop {
+                self.interrupt.check()?;
+                let left = limit.saturating_sub(start.elapsed());
+                if let Ok(result) = timeout(left.min(POLL), &mut work).await {
+                    return Ok(Some(result));
+                }
+                if left.is_zero() {
+                    return Ok(None);
+                }
+            }
+        })
     }
 }
 
 impl Drop for Background {
     /// Does not wait: dropping a runtime waits for a name lookup that hangs.
     fn drop(&mut self) {
-        if let Some(runtime) = self.0.take() {
+        if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_background();
         }
     }

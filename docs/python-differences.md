@@ -21,6 +21,9 @@ connection and the CPU, memory, process and process memory recording with its `t
 | `-t 0` is refused as a wrong argument | such a recording would hold nothing |
 | CPU and memory samples are taken at 0, 4, 8 … seconds of the recording time, which ends after the given time | Python rounds the time to multiples of 20 s and adds 10 s |
 | A failed sample ends the recording with an error; the rows written stay | a gap would look like an idle device |
+| An interrupted recording (Ctrl-C, SIGTERM, closed terminal) ends with an error and says so in `test.log`, with the signal | it must not be taken for a complete one |
+| A row that cannot be written completely is removed | half a number would be read as a value |
+| A result file that is missing at the end of a recording is an error | automation would report a recording that does not exist |
 | An existing result directory is an error | two recordings must not mix |
 | `idle_proc` is divided by the number of cores, limited to 0–100 and empty in the first row | Python gives values such as a load of -1824 %, and its first value is the average since boot |
 | `sysMem.csv` is filled by field name; a field the kernel lacks is empty | Python fills by position, so newer kernels shift values under wrong names (memory use of -131 %) |

@@ -1,4 +1,4 @@
-//! Fakes of the seams `Connect` and `Clock`, an SSH server, and a runner for the program.
+//! Fakes of the seams `Connect` and `Clock`, an SSH server, and runners for the program.
 
 // No test target uses every helper.
 #![allow(dead_code)]
@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use sysperf_recorder::{Clock, Connect, ConnectionError, DeviceConnection, Host, System, run};
+use sysperf_recorder::{
+    Clock, Connect, ConnectionError, DeviceConnection, Host, Interrupted, System, run,
+};
 
 /// A clock that only moves when it is told to.
 #[derive(Clone)]
@@ -46,8 +48,9 @@ impl Clock for FakeClock {
         self.passed.get()
     }
 
-    fn sleep(&self, time: Duration) {
+    fn sleep(&self, time: Duration) -> Result<(), Interrupted> {
         self.advance(time);
+        Ok(())
     }
 }
 

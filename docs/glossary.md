@@ -20,6 +20,8 @@
 | core | a `cpu<N>` line of `/proc/stat` |
 | idle share | difference of the idle time divided by difference of the uptime and by the number of cores, between the CPU counters of two samples of one CSV file, rounded to a whole percent and limited to 0 to 100; none for the first sample or when the uptime did not grow |
 | result directory | the directory of one recording |
+| result file | a file the program writes into the result directory |
+| interrupt signal | SIGINT (Ctrl-C), SIGTERM or SIGHUP (closed terminal), unless it was ignored when the program started, as with `nohup` |
 | host key | the key with which an SSH host proves who it is |
 | known_hosts | the file `~/.ssh/known_hosts`, which records the host keys the user trusts |
 | unknown SSH host | an SSH host for which known_hosts records no key |
