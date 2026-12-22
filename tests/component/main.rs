@@ -483,8 +483,8 @@ mod capture_session {
             (stat(2, "=== 9"), &["1;init", "2;=== 9"][..]),
             (stat(2, "x\n=== 9"), &["1;init"][..]),
             (stat(2, "x\n=== unreadable"), &["1;init"][..]),
-            // Read as a second line of process 1, whose name is then in doubt.
-            (stat(2, "a)\n1 (b"), &["1;"][..]),
+            // Looks like a second line of process 1.
+            (stat(2, "a)\n1 (b"), &["1;init"][..]),
         ] {
             let dir = TempDir::new().expect("temporary directory");
             let processes = stat(1, "init") + &second;

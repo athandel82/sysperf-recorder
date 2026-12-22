@@ -118,13 +118,14 @@ Kernel fields without a column are not recorded.
 `sysProc.csv` goes on with the fields of `/proc/[pid]/stat`, in the order and with the names and units of
 [proc(5)](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html): CPU times such as `utime` and `stime` are in clock
 ticks, `vsize` is in bytes and `rss` in pages. `comm` is the process name without parentheses. Processes that the
-device hides from the user, for example through the mount option `hidepid`, are not listed.
+device hides from the user, for example through the mount option `hidepid`, are not listed. A process whose name holds
+a line break is left out too; its lines count as not understood in `test.log`.
 
 `sysSmaps.csv` goes on with:
 
 | Column | Meaning |
 |---|---|
-| `ProcId`, `ProcName` | process ID and name, as in `sysProc.csv`. The name is empty when the process sample listed the ID under two names, which only a program that puts a line break into its name can cause |
+| `ProcId`, `ProcName` | process ID and name, as in `sysProc.csv`. The name is empty when the process sample listed the ID under two names |
 | `Library` | the file name, without directory and without ` (deleted)`, of the mapped file; names of the kernel such as `[heap]`, `[stack]` or `[anon:…]` as they are; `[anonymous]` for memory without a name. Files of one name in different directories share a row |
 | `Size` to `Locked` | the fields of that name of [`/proc/[pid]/smaps`](https://man7.org/linux/man-pages/man5/proc_pid_smaps.5.html) in kB, added up over the mappings of the library; `KernelPageSize` and `MMUPageSize` hold the largest value |
 | `Total` | `Rss` + `Swap`: the memory of the library in use, in RAM or swapped out |

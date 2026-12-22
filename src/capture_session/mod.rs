@@ -595,8 +595,7 @@ impl<'a> CaptureSession<'a> {
 }
 
 /// The ID and the name of each process of a process sample that has memory of its own, each ID
-/// once. A program can choose a name that looks like the line of another process; an ID that is
-/// listed under two names gets none.
+/// once. An ID that is listed under two names gets none.
 fn processes_with_memory(processes: &[ProcessStat]) -> Vec<(u32, &str)> {
     let mut found: Vec<(u32, &str)> = Vec::new();
     let mut places = HashMap::new();

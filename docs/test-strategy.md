@@ -2,7 +2,7 @@
 
 **Status:** Proposed
 
-Unit, component and acceptance tests exist. `tests/parity_system.rs` carries no requirement link: it checks a whole recording against
+Unit, component, property and acceptance tests exist. `tests/parity_system.rs` carries no requirement link: it checks a whole recording against
 the Python tool's file names and column names, with a new and an old kernel. A folder or file marked "planned" is created with its first test; planned
 folders are named relative to `tests/`.
 
@@ -15,10 +15,14 @@ folders are named relative to `tests/`.
 | Multi-component | planned: `multi_component/` | `run(args)` of the library, or the built binary | `cargo test` |
 | Acceptance | top level of `tests/` (`<spec>_system.rs`; planned: `<spec>_component.rs`) | as for its kind | `cargo test` |
 | E2E | planned: `e2e/` (`#[ignore]`) | the binary on a real system | on demand, `cargo test -- --ignored` |
+| Property | `tests/property/` | the public parsers on generated texts | `cargo test` |
 | Fuzz (optional) | planned: `fuzz/` | the entry point under mutated seed inputs | not planned until there is an input |
 | Compat (optional) | planned: `compat/` | the reader of a format another tool owns | not planned until there is one |
 
 Each level's subfolder is one Cargo test target through its `main.rs`; `tests/support/` holds the shared fakes.
+
+A property test states a rule that holds for every text and tries it on generated ones. Its seed is fixed, so every run
+tries the same texts, and it writes no regression file: a text that once failed becomes a row of a unit test.
 
 ## External interfaces and their fakes
 
@@ -38,7 +42,7 @@ trait, passed in by the caller, with its fake in `tests/support/`.
 | Levels | Time budget per test | Time budget total |
 |---|---|---|
 | unit | 0.1 s | 60 s for all levels, build excluded |
-| component | 1 s | (shared) |
+| component, property | 1 s | (shared) |
 | multi-component, acceptance | 5 s | (shared) |
 
 The budgets are proposals; nothing enforces them yet.
@@ -58,7 +62,7 @@ The budgets are proposals; nothing enforces them yet.
 This repository holds no check of the floor. The workspace it is developed in measures line coverage with the tests
 before a commit, and fails below a floor.
 
-- Measured levels: unit, component, acceptance, and multi-component once it exists.
+- Measured levels: unit, component, property, acceptance, and multi-component once it exists.
 - Floors: 96.5 percent of lines with the test files counted, 98 percent of the lines of `src/` alone (its unit tests
   included), both measured with `cargo llvm-cov`.
 - Ratchet: only raise them.

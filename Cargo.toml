@@ -35,5 +35,6 @@ missing_panics_doc = "warn"
 unwrap_used = "warn"
 
 [dev-dependencies]
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 rand = "0.10"
 tempfile = "3"

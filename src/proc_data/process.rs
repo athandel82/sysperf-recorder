@@ -11,6 +11,9 @@ const FIELDS: usize = 50;
 /// The fields a line must reach, from `state` to `rss`.
 const REQUIRED_FIELDS: usize = 22;
 
+/// The most bytes of a name a program can choose; the kernel cuts off the rest.
+const NAME_LENGTH: usize = 15;
+
 /// One reading of the CPU sample and of every process.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProcessSample {
@@ -41,7 +44,8 @@ impl ProcessSample {
         for line in lines.lines() {
             // The rest of a broken name can look like a process line of its own.
             if in_broken_name || opens_a_broken_name(line) {
-                in_broken_name = !line.contains(')');
+                // The opening line always leaves the name open; it also holds the process ID.
+                in_broken_name = !in_broken_name || is_within_a_name(line);
                 not_understood += 1;
                 continue;
             }
@@ -61,10 +65,16 @@ impl ProcessSample {
     }
 }
 
-/// Whether `line` starts a process name that a line break cuts off before its `)`.
+/// Whether `line` starts a process name that holds a line break.
 fn opens_a_broken_name(line: &str) -> bool {
     line.split_once(" (")
-        .is_some_and(|(pid, name)| pid.parse::<u32>().is_ok() && !name.contains(')'))
+        .is_some_and(|(pid, name)| pid.parse::<u32>().is_ok() && is_within_a_name(name))
+}
+
+/// Whether `text`, which a line break ends, is part of a process name: the fields that follow a
+/// name are longer than any name. What the name holds says nothing, as a program chooses it.
+fn is_within_a_name(text: &str) -> bool {
+    text.chars().count() < NAME_LENGTH
 }
 
 /// One line of `/proc/[pid]/stat`.
@@ -168,11 +178,17 @@ mod tests {
         for (bad, count) in [
             (line(2, "broken\nname", 50), 2),
             (line(2, "x\n1 (init", 50), 2),
+            (line(2, "a)\n7 (b", 50), 2),
+            (line(723_718, "abcdefg\n7 (b", 50), 2),
+            (line(723_718, "abcdefg)\n7 (b", 50), 2),
+            (line(2, "a) S\n7 (b", 50), 2),
+            (line(2, "a)\n)\n7 (b", 50), 3),
+            (line(2, "\n7 (b", 50), 2),
+            (line(2, ") S 1 2 3 4 5 \n", 50), 2),
             (line(2, "a", 50).replace(" 7 ", " seven "), 1),
             (line(2, "a", 50).replace(" S ", " SS "), 1),
             (line(2, "a", 50).replace("2 (", "two ("), 1),
             (line(2, "a", 21), 1),
-            ("2 (a)\n".to_owned(), 1),
             ("\n".to_owned(), 1),
         ] {
             let sample = parse(&format!("{bad}{good}")).expect("one good line");
