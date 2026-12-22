@@ -96,6 +96,17 @@ STATEMENT: When the scenario short is given without a recording time, the comman
 RATIONALE: A quick check of a device would take six minutes.
 COMMENT: -t/--time sets another time. The Python tool intends 40 seconds and records 360.
 
+[REQUIREMENT]
+UID: REQ-CLI-006
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Recording without process memory
+STATEMENT: When process memory is excluded, the command line shall skip the process memory samples of the scenario.
+RATIONALE: Reading the memory of all processes takes long and adds load on a small device.
+COMMENT: Option --no-memory. sysSmaps.csv then holds only its column names.
+
 [[/SECTION]]
 
 [[SECTION]]

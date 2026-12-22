@@ -2,7 +2,8 @@
 
 **Status:** Proposed
 
-Unit, component and acceptance tests exist. A folder or file marked "planned" is created with its first test; planned
+Unit, component and acceptance tests exist. `tests/parity_system.rs` carries no requirement link: it checks a whole recording against
+the Python tool's file names and column names, with a new and an old kernel. A folder or file marked "planned" is created with its first test; planned
 folders are named relative to `tests/`.
 
 ## Test levels and entry points
@@ -46,7 +47,7 @@ The budgets are proposals; nothing enforces them yet.
 The floor is a target; nothing in this repository measures or enforces it.
 
 - Measured levels: unit, component, acceptance, and multi-component once it exists.
-- Floor: 94 percent of lines, to be measured with `cargo llvm-cov`.
+- Floor: 96 percent of lines, to be measured with `cargo llvm-cov`.
 - Ratchet: only raise it.
 
 ## E2E scope

@@ -2,8 +2,9 @@
 
 Records performance data of Linux devices. Successor of the Python tool `perf_capture`, in development.
 
-What works today: the scenarios `base_load` and `short` record the **CPU counters, the memory and the processes**, of **the machine the program runs on** or
-of **a device reached over SSH**. Detailed memory maps per process, ADB devices and summaries are not there yet.
+What works today: the scenarios `base_load` and `short` record the **CPU counters, the memory, the processes and the
+memory of each process per library**, of **the machine the program runs on** or of **a device reached over SSH**. ADB
+devices and summaries are not there yet.
 
 ## Use
 
@@ -34,19 +35,24 @@ cargo run --release -- test base_load -n IDLE -t 60
 
 Both do nothing on the device and record it in three phases, named in the column `marker`:
 
-1. `Test_Start`: one process sample before the recording time.
+1. `Test_Start`: a snapshot before the recording time: one process sample, then the memory of every process.
 2. `Test_Main`: the recording time, with CPU and memory samples every 4 seconds and process samples after 10 seconds
    and then every 20.
-3. `Test_End`: one process sample after the recording time.
+3. `Test_End`: a snapshot after the recording time.
 
 Samples are read one after the other. A slow one delays the next, and times that pass meanwhile are skipped and counted
 in `test.log`. After a failure there is no `Test_End`.
+
+Reading the memory of all processes takes as long as the device needs to print it, 20 processes per command, so a
+snapshot can take long. If it takes too long, or a command passes its time limit of 30 seconds over SSH, leave the
+process memory out with `--no-memory`.
 
 | Option | Meaning | Default |
 |---|---|---|
 | `-n`, `--name` | recording name | the scenario name in capitals |
 | `-t`, `--time` | recording time in seconds, at least 1 | 360, for `short` 40 |
 | `-c`, `--config` | configuration file | `config.yaml` in the current directory |
+| `--no-memory` | do not record the memory of the single processes | it is recorded |
 
 ## SSH
 
@@ -79,6 +85,7 @@ the recording ends, after a failure too. It holds:
 | `sysStat.csv` | CPU counters, one row every 4 seconds |
 | `sysMem.csv` | memory, one row every 4 seconds |
 | `sysProc.csv` | processes, one row per process and process sample |
+| `sysSmaps.csv` | memory of the processes, one row per process and library in each snapshot; only the column names with `--no-memory` |
 | `testinfo.yaml` | `baseline` (first word of the device's `/etc/issue`, `unknown` without one), `test_name`, `test_id` (start time) |
 | `test.log` | what was recorded, from which device, and how it ended |
 
@@ -104,14 +111,28 @@ Kernel fields without a column are not recorded.
 ticks, `vsize` is in bytes and `rss` in pages. `comm` is the process name without parentheses. Processes that the
 device hides from the user, for example through the mount option `hidepid`, are not listed.
 
+`sysSmaps.csv` goes on with:
+
+| Column | Meaning |
+|---|---|
+| `ProcId`, `ProcName` | process ID and name, as in `sysProc.csv`. The name is empty when the process sample listed the ID under two names, which only a program that puts a line break into its name can cause |
+| `Library` | the file name, without directory and without ` (deleted)`, of the mapped file; names of the kernel such as `[heap]`, `[stack]` or `[anon:…]` as they are; `[anonymous]` for memory without a name. Files of one name in different directories share a row |
+| `Size` to `Locked` | the fields of that name of [`/proc/[pid]/smaps`](https://man7.org/linux/man-pages/man5/proc_pid_smaps.5.html) in kB, added up over the mappings of the library; `KernelPageSize` and `MMUPageSize` hold the largest value |
+| `Total` | `Rss` + `Swap`: the memory of the library in use, in RAM or swapped out |
+
+Do not add up `Total` over processes: memory that processes share counts in each of them. `Pss` divides shared memory
+among them and can be added up. Kernel threads and zombies have no memory of their own and no row. Reading the memory of
+processes of other users needs root; `test.log` says for each snapshot how many processes are missing for that reason.
+
 A value the kernel does not provide is an empty field.
 
 ### `test.log`
 
 Each line is `<YYYY-mm-dd HH:MM:SS> <level> <message>`, the level (`INFO`, `WARNING` or `ERROR`) padded to 8 characters:
 the program version, the recording name, the device (`this machine`, or `<user>@<address>` for SSH; the password is never
-written), each marker, a warning when a slow device made samples be skipped or process lines were not understood, and at
-the end `Recording ended` or
+written), each marker, a warning when a slow device made samples be skipped, process lines were not understood or the
+memory of processes could not be read (`Process memory not readable: <n> of <m> processes`), and at the end
+`Recording ended` or
 `Recording failed: <cause>`.
 
 ## Exit status

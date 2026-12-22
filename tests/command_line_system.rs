@@ -159,7 +159,7 @@ fn req_req_cli_005_scenario_short() {
     // Then: what base_load records in 40 seconds is recorded, under the name SHORT
     let other = TempDir::new().expect("temporary directory");
     let base_load = record(other.path(), &["-t", "40"], &device, &FakeClock::new());
-    for file in ["sysStat.csv", "sysMem.csv", "sysProc.csv"] {
+    for file in ["sysStat.csv", "sysMem.csv", "sysProc.csv", "sysSmaps.csv"] {
         let recorded = lines_of(&outcome.result().join(file));
         assert_eq!(recorded, lines_of(&base_load.result().join(file)), "{file}");
     }
@@ -239,4 +239,36 @@ fn the_program_reports_a_missing_configuration_file() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(err.lines().count(), 1, "{err}");
     assert!(err.starts_with("error: config.yaml: "), "{err}");
+}
+
+/// @verifies: REQ-CLI-006 -- trigger "process memory is excluded", asserts response "skip the
+/// process memory samples of the scenario"
+///
+/// STATEMENT: When process memory is excluded, the command line shall skip the process memory
+/// samples of the scenario.
+#[test]
+fn req_req_cli_006_without_process_memory() {
+    for (args, markers) in [
+        (&["-t", "1", "--no-memory"][..], &[][..]),
+        (&["-t", "1"][..], &["Test_Start", "Test_End"][..]),
+    ] {
+        // Given: a device that answers
+        let dir = TempDir::new().expect("temporary directory");
+        let device = FakeDevice::new([sample()]);
+
+        // When: base_load is recorded
+        let outcome = record(dir.path(), args, &device, &FakeClock::new());
+
+        // Then: with the option no process memory is read and only the column names are written
+        let rows = phases(&outcome, "sysSmaps.csv");
+        let found: Vec<&str> = rows
+            .iter()
+            .map(|row| row.split(' ').nth(1).expect("a marker"))
+            .collect();
+        assert_eq!(found, markers, "{args:?}");
+        let commands = device.commands();
+        let asked = commands.iter().filter(|one| one.contains("smaps")).count();
+        assert_eq!(asked, markers.len(), "{commands:?}");
+        assert_eq!(outcome.code, 0, "{}", outcome.err);
+    }
 }

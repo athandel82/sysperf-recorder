@@ -1,10 +1,12 @@
 //! Turns `/proc` text into values and calculates from them; no input or output.
 
 mod cpu;
+mod maps;
 mod memory;
 mod process;
 
 pub use cpu::CpuSample;
+pub use maps::{LibraryMemory, ProcessMemory};
 pub use memory::MemorySample;
 pub use process::{ProcessSample, ProcessStat};
 
@@ -17,7 +19,7 @@ pub struct ProcDataError {
 }
 
 impl ProcDataError {
-    fn new(expected: &'static str, found: &str) -> Self {
+    pub(crate) fn new(expected: &'static str, found: &str) -> Self {
         Self {
             expected,
             // One line is enough to find the fault, and keeps the message on one line.

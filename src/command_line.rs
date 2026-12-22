@@ -49,6 +49,9 @@ enum Command {
         /// Configuration file.
         #[arg(short, long, default_value = "config.yaml")]
         config: PathBuf,
+        /// Do not record the memory of the single processes.
+        #[arg(long)]
+        no_memory: bool,
     },
 }
 
@@ -102,11 +105,16 @@ pub fn run(args: impl IntoIterator<Item = OsString>, system: System) -> u8 {
                     name,
                     time,
                     config,
+                    no_memory,
                 },
         }) => {
-            let name = name.unwrap_or_else(|| scenario.default_recording_name().to_owned());
-            let time = time.map_or_else(|| scenario.default_time(), Duration::from_secs);
-            run_scenario(scenario, &config, &name, time, connect, clock, out)
+            let test = Test {
+                scenario,
+                name: name.unwrap_or_else(|| scenario.default_recording_name().to_owned()),
+                time: time.map_or_else(|| scenario.default_time(), Duration::from_secs),
+                process_memory: !no_memory,
+            };
+            run_scenario(&test, &config, connect, clock, out)
         }
         Err(usage) if usage.use_stderr() => {
             // A failed write to `err` is ignored: nothing is left to report it to.
@@ -140,18 +148,31 @@ enum Failure {
     Output(std::io::Error),
 }
 
+/// What the `test` command records.
+struct Test {
+    scenario: Scenario,
+    /// The recording name.
+    name: String,
+    /// The recording time.
+    time: Duration,
+    /// Whether the snapshots hold the memory of the single processes.
+    process_memory: bool,
+}
+
 /// Records the phases of base_load: a snapshot, the recording time and a snapshot. The device does
 /// its usual work, so there is nothing to start on it.
 ///
 /// @satisfies: REQ-CLI-004 -- response "record base_load as a snapshot marked Test_Start, the
 ///     recording time marked Test_Main and a snapshot marked Test_End"
-fn record_base_load(session: &mut CaptureSession, time: Duration) -> Result<(), CaptureError> {
+/// @satisfies: REQ-CLI-006 -- trigger "process memory is excluded", response "skip the process
+///     memory samples of the scenario" via `record_snapshot(false)`
+fn record_base_load(session: &mut CaptureSession, test: &Test) -> Result<(), CaptureError> {
     session.mark("Test_Start")?;
-    session.record_snapshot()?;
+    session.record_snapshot(test.process_memory)?;
     session.mark("Test_Main")?;
-    session.record_cyclic(time)?;
+    session.record_cyclic(test.time)?;
     session.mark("Test_End")?;
-    session.record_snapshot()
+    session.record_snapshot(test.process_memory)
 }
 
 /// Records a scenario and prints where the result is.
@@ -159,10 +180,8 @@ fn record_base_load(session: &mut CaptureSession, time: Duration) -> Result<(), 
 /// @satisfies: REQ-CLI-001 -- response "record the named scenario under the given recording name
 ///     and for the given recording time" via `CaptureSession::create` and `record_cyclic`
 fn run_scenario(
-    scenario: Scenario,
+    test: &Test,
     config: &Path,
-    name: &str,
-    time: Duration,
     connect: Connect,
     clock: &dyn Clock,
     out: &mut dyn Write,
@@ -172,18 +191,21 @@ fn run_scenario(
     let device = configuration.host.to_string();
     let mut session = CaptureSession::create(
         &configuration.result_dir,
-        name,
+        &test.name,
         &device,
         connection.as_mut(),
         clock,
     )?;
     let directory = session.directory().to_owned();
-    let recorded = session.record_test_info().and_then(|()| match scenario {
-        Scenario::BaseLoad | Scenario::Short => record_base_load(&mut session, time),
-    });
+    let recorded = session
+        .record_test_info()
+        .and_then(|()| match test.scenario {
+            Scenario::BaseLoad | Scenario::Short => record_base_load(&mut session, test),
+        });
     let recorded = session.close(recorded);
     // Printed after a failed recording too: the rows written so far are there.
     let printed = writeln!(out, "{}", directory.display()); // @satisfies: REQ-CLI-002 -- response "print the path of its result directory"
+
     recorded?;
     printed.map_err(Failure::Output)
 }

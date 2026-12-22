@@ -84,6 +84,12 @@ impl ProcessStat {
         &self.fields
     }
 
+    /// Whether the process has memory of its own: kernel threads and zombies have none.
+    pub fn has_memory(&self) -> bool {
+        // `vsize`, field 23 of the line; the fields start with field 3.
+        self.fields[20] != "0"
+    }
+
     /// `None` for a line that is not understood.
     fn parse(line: &str) -> Option<Self> {
         let (pid, rest) = line.split_once(" (")?;
@@ -197,6 +203,17 @@ mod tests {
         assert_eq!(sample.cpu.cores, 1);
         assert_eq!(sample.cpu.counters[..4], [1, 2, 3, 4].map(Some));
         assert_eq!(sample.not_understood, 2);
+    }
+
+    #[test]
+    fn a_process_with_a_vsize_of_0_has_no_memory_of_its_own() {
+        for (vsize, has_memory) in [("0", false), ("1", true), ("18446744073709551615", true)] {
+            let numbers = format!("{}{vsize} 1", "7 ".repeat(19));
+
+            let sample = parse(&format!("5 (a) S {numbers}\n")).expect("a valid line");
+
+            assert_eq!(sample.processes[0].has_memory(), has_memory, "{vsize}");
+        }
     }
 
     #[test]

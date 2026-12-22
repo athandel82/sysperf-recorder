@@ -10,4 +10,7 @@ pub use capture_session::{CaptureError, CaptureSession, Clock, SystemClock};
 pub use command_line::{Connect, System, run};
 pub use configuration::{Configuration, ConfigurationError, Host, Password, SshHost};
 pub use device_connection::{ConnectOptions, ConnectionError, DeviceConnection, connect};
-pub use proc_data::{CpuSample, MemorySample, ProcDataError, ProcessSample, ProcessStat};
+pub use proc_data::{
+    CpuSample, LibraryMemory, MemorySample, ProcDataError, ProcessMemory, ProcessSample,
+    ProcessStat,
+};

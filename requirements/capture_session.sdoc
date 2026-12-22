@@ -54,6 +54,7 @@ Main features:
 - CPU Samples: the content and timing of sysStat.csv.
 - Memory Samples: the content of sysMem.csv.
 - Process Samples: the content and timing of sysProc.csv.
+- Process Memory: the content of sysSmaps.csv.
 - Recording Description: testinfo.yaml and test.log.
 
 Terms: see the glossary.
@@ -197,6 +198,54 @@ TITLE: Process sampling interval
 STATEMENT: The capture session shall take a process sample every 20 seconds during the recording time.
 RATIONALE: The tester could not see which process caused a load in the middle of a recording.
 COMMENT: The first one is taken after 10 seconds. A sample that takes too long skips the times it missed.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Process Memory
+
+[REQUIREMENT]
+UID: REQ-CAP-015
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Column names of sysSmaps.csv
+STATEMENT: The capture session shall give sysSmaps.csv the column names of the Python tool perf_capture.
+RATIONALE: Existing evaluations of sysSmaps.csv would stop working.
+
+[REQUIREMENT]
+UID: REQ-CAP-016
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Process memory rows
+STATEMENT: The capture session shall write, for each process and library of a process memory sample, one row of sysSmaps.csv that holds the memory of all mappings of that library.
+RATIONALE: The tester could not find the library that makes a process grow.
+COMMENT: Fields of /proc/[pid]/smaps in kB, added up; KernelPageSize and MMUPageSize hold the largest value. A field the kernel does not provide is empty. The term library is defined in the glossary. The Python tool shows proc_<pid> instead of the process name and one field more than the header.
+
+[REQUIREMENT]
+UID: REQ-CAP-017
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Total memory of a library
+STATEMENT: The capture session shall record in the column Total of sysSmaps.csv the sum of the columns Rss and Swap.
+RATIONALE: The tester would take a number that counts the same memory several times for the memory in use.
+COMMENT: The Python tool adds up all columns, page sizes included.
+
+[REQUIREMENT]
+UID: REQ-CAP-018
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Unreadable process memory
+STATEMENT: If the memory of running processes cannot be read, the capture session shall state the number of these processes in test.log.
+RATIONALE: Without root rights most processes are missing from the file, and the tester would not notice.
+COMMENT: Kernel threads have no memory of their own and are not counted. The Python tool leaves the processes out silently.
 
 [[/SECTION]]
 

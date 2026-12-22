@@ -173,13 +173,30 @@ pub fn process_sample(uptime: &str, processes: &str) -> Answer {
     ))
 }
 
+/// The memory of a process with one mapping.
+pub const MAPPING: &str = "\
+55d0c0000000-55d0c0001000 r-xp 00000000 08:02 1234                       /usr/bin/true
+Size:                  4 kB
+Rss:                   4 kB
+Swap:                  0 kB
+VmFlags: rd ex mr mw me
+";
+
 /// What a healthy device answers to `command`.
 ///
 /// # Panics
 ///
 /// For a command the program is not known to run.
 pub fn device_output(command: &str) -> String {
-    if command.contains("/etc/issue") {
+    if let Some(pids) = command
+        .strip_prefix("for pid in ")
+        .filter(|_| command.contains("/smaps"))
+    {
+        let pids = pids.split(';').next().expect("the process IDs");
+        pids.split_whitespace()
+            .map(|pid| format!("=== {pid}\n{MAPPING}"))
+            .collect()
+    } else if command.contains("/etc/issue") {
         "Debian GNU/Linux 12 \\n \\l\n\n".to_owned()
     } else if command.contains("=== processes") {
         process_sample("1000.00 500.00", PROCESSES).expect("an output")

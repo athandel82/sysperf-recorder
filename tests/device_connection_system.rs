@@ -15,7 +15,7 @@ mod support;
 use support::ssh_server::{
     Credential, Login, PASSWORD, Reply, Setup, SshServer, USER, new_key, options, write_ssh_file,
 };
-use support::{directories, lines_of};
+use support::{directories, lines_of, process_sample};
 
 fn uptime() -> f64 {
     let text = fs::read_to_string("/proc/uptime").expect("a Linux machine");
@@ -106,14 +106,18 @@ fn req_req_con_002_ssh_device() {
     let sample = "cat /proc/uptime && grep '^cpu' /proc/stat && cat /proc/meminfo";
     let processes = "cat /proc/uptime && grep '^cpu' /proc/stat && echo '=== processes' && \
                      { cat /proc/[0-9]*/stat 2>/dev/null || [ $? -eq 1 ]; }";
+    let memory = "for pid in 1 42 77; do echo \"=== $pid\"; cat \"/proc/$pid/smaps\" 2>/dev/null || \
+                  { [ $? -eq 1 ] || exit 1; [ ! -e \"/proc/$pid\" ] || echo '=== unreadable'; }; done";
     assert_eq!(
         server.commands(),
         [
             "if [ -r /etc/issue ]; then cat /etc/issue; fi",
             processes,
+            memory,
             sample,
             sample,
-            processes
+            processes,
+            memory
         ]
     );
 }
@@ -282,4 +286,48 @@ fn a_connection_lost_in_a_process_sample_records_no_row_of_it() {
         let lines = lines_of(&outcome.result().join("sysProc.csv"));
         assert_eq!(lines.len(), 1 + 3 * (failing - 1), "{failing}: {lines:?}");
     }
+}
+
+#[test]
+fn a_connection_lost_in_a_later_group_of_process_memory_keeps_the_rows_before() {
+    // Given: a host with 25 processes that drops the connection, after exit status 0, when their
+    // second group of memory is read
+    let dir = TempDir::new().expect("temporary directory");
+    let processes: String = (1..=25)
+        .map(|pid| format!("{pid} (p) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1 1\n"))
+        .collect();
+    let server = SshServer::start(Setup {
+        reply: Box::new(move |command, _| {
+            if command.contains("=== processes") {
+                return Reply::Output {
+                    stdout: process_sample("1000.00 500.00", &processes).expect("an output"),
+                    stderr: String::new(),
+                    status: 0,
+                };
+            }
+            match Reply::healthy(command) {
+                Reply::Output { stdout, .. } if command.starts_with("for pid in 21 ") => {
+                    Reply::LostAfterStatus(stdout)
+                }
+                reply => reply,
+            }
+        }),
+        ..Setup::default()
+    });
+    server.trust(dir.path());
+
+    // When: a recording is made
+    let outcome = server.record(dir.path(), "", &["-t", "1"], &options(dir.path()));
+
+    // Then: it fails, the log says why, and the rows of the first group stay
+    assert_eq!(outcome.code, 1);
+    assert!(outcome.err.contains("connection lost"), "{}", outcome.err);
+    let rows = lines_of(&outcome.result().join("sysSmaps.csv"));
+    assert_eq!(rows.len(), 21, "{rows:?}");
+    let log = lines_of(&outcome.result().join("test.log"));
+    let last = log.last().expect("a line");
+    assert!(
+        last.contains("Recording failed: ") && last.ends_with("connection lost"),
+        "{last}"
+    );
 }

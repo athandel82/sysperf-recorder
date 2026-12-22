@@ -11,18 +11,40 @@ mod support;
 use support::{FakeClock, FakeDevice, lines_of, process_sample, record, sample};
 
 /// The header of `resources/templates/sysStat_template.csv` of the Python tool.
-const HEADER: &str = "host_time;marker;uptime;idle;idle_proc;user;nice;system;idle;iowait;irq;\
+const PYTHON_STAT_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;user;nice;system;idle;iowait;irq;\
                       softirq;steal;guest;guest_nice;";
 
 /// The header of `resources/templates/sysMem_template.csv` of the Python tool.
-const MEMORY_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;MemTotal;MemFree;MemAvailable;Buffers;Cached;SwapCached;Active;Inactive;\
+const PYTHON_MEMORY_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;MemTotal;MemFree;MemAvailable;Buffers;Cached;SwapCached;Active;Inactive;\
                              Active_anon;Inactive_anon;Active_file;Inactive_file;Unevictable;Mlocked;SwapTotal;SwapFree;Dirty;Writeback;AnonPages;Mapped;Shmem;Slab;SReclaimable;SUnreclaim;KernelStack;PageTables;\
                              NFS_Unstable;Bounce;WritebackTmp;CommitLimit;Committed_AS;VmallocTotal;VmallocUsed;VmallocChunk;\
                              Unknown_1;Unknown_2;Unknown_3;Unknown_4;Unknown_5;Unknown_6;Unknown_7;Unknown_8;Unknown_9;Unknown_10;\
                              Unknown_11;Unknown_12;Unknown_13;Unknown_14;Unknown_15;Unknown_16;Unknown_17;Unknown_18;Unknown_19;Unknown_20;";
 
 /// The header of `resources/templates/sysProc_template.csv` of the Python tool.
-const PROCESS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;pid;comm;state;ppid;pgrp;session;tty_nr;tpgid;flags;minflt;cminflt;majflt;cmajflt;utime;stime;cutime;cstime;priority;nice;num_threads;itrealvalue;starttime;vsize;rss;rsslim;startcode;endcode;startstack;kstkesp;kstkeip;signal;blocked;sigignore;sigcatch;wchan;nswap;cnswap;exit_signal;processor;rt_priority;policy;delayacct_blkio_ticks;guest_time;cguest_time;start_data;end_data;start_brk;arg_start;arg_end;env_start;env_end;exit_code;";
+const PYTHON_PROCESS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;pid;comm;state;ppid;pgrp;session;tty_nr;tpgid;flags;minflt;cminflt;majflt;cmajflt;utime;stime;cutime;cstime;priority;nice;num_threads;itrealvalue;starttime;vsize;rss;rsslim;startcode;endcode;startstack;kstkesp;kstkeip;signal;blocked;sigignore;sigcatch;wchan;nswap;cnswap;exit_signal;processor;rt_priority;policy;delayacct_blkio_ticks;guest_time;cguest_time;start_data;end_data;start_brk;arg_start;arg_end;env_start;env_end;exit_code;";
+
+/// The header of `resources/templates/sysSmaps_template.csv` of the Python tool.
+const PYTHON_SMAPS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;ProcId;ProcName;Library;Size;KernelPageSize;MMUPageSize;Rss;Pss;Shared_Clean;Shared_Dirty;Private_Clean;Private_Dirty;Referenced;Anonymous;LazyFree;AnonHugePages;ShmemHugePages;ShmemPmdMapped;Shared_Hugetlb;Private_Hugetlb;Swap;SwapPss;Locked;Total;";
+
+/// The line of `/proc/[pid]/stat` of a process with memory of its own, or without for a `vsize`
+/// of 0.
+fn stat(pid: u32, name: &str, vsize: u32) -> String {
+    format!("{pid} ({name}) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 {vsize} 100\n")
+}
+
+/// A mapping of `smaps`: its sizes are `from`, `from + 1`, ... in the order of the columns `Size`
+/// to `Locked`. An old kernel has no `LazyFree` and no `SwapPss`.
+fn mapping(rights: &str, path: &str, from: u32, old_kernel: bool) -> String {
+    let columns: Vec<&str> = PYTHON_SMAPS_HEADER.split_terminator(';').skip(8).collect();
+    let mut text = format!("7f0000000000-7f0000001000 {rights} 00000000 08:02 1234      {path}\n");
+    for (value, field) in (from..).zip(&columns[..columns.len() - 1]) {
+        if !(old_kernel && (*field == "LazyFree" || *field == "SwapPss")) {
+            text += &format!("{field}:{value:>12} kB\n");
+        }
+    }
+    text + "THPeligible:    0\nVmFlags: rd mr mw me\n"
+}
 
 /// The column `column` of every row of `file` in the only result directory.
 fn column(outcome: &support::Outcome, file: &str, column: usize) -> Vec<String> {
@@ -79,7 +101,7 @@ fn req_req_cap_002_column_names() {
 
     // Then: the first line holds the Python tool's column names
     let header = outcome.stat_lines().remove(0);
-    assert_eq!(header, HEADER);
+    assert_eq!(header, PYTHON_STAT_HEADER);
 }
 
 /// @verifies: REQ-CAP-003 -- asserts response "one row of sysStat.csv that holds one field per
@@ -108,7 +130,7 @@ fn req_req_cap_003_cpu_sample_row() {
             "03:04:09;Test_Main;1004.50;502.25;50;11;12;13;14;15;16;17;;;;",
         ]
     );
-    let separators = HEADER.matches(';').count();
+    let separators = PYTHON_STAT_HEADER.matches(';').count();
     assert!(
         lines
             .iter()
@@ -133,27 +155,34 @@ fn req_req_cap_004_idle_share() {
             "1 (init) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1000 100\n"
         ))
     };
-    // The process samples at 0 and 5 seconds: idle for 16 of 32 core seconds. Since the CPU sample
-    // at 4 seconds it would be 4 of 16.
+    // Snapshots at 0 and 15 seconds, a process sample at 10. sysProc.csv: idle for 16 of 32 core
+    // seconds, then for 32 of 32. sysSmaps.csv, since the first snapshot: 48 of 64.
     let device = FakeDevice::new([
         answer(&format!("1000.00 3000.00\n{cores}")),
         answer(&format!("1004.00 3012.00\n{cores}")),
     ])
     .answering(
         "=== processes",
-        [process("1000.00", "3000.00"), process("1008.00", "3016.00")],
+        [
+            process("1000.00", "3000.00"),
+            process("1008.00", "3016.00"),
+            process("1016.00", "3048.00"),
+        ],
     );
 
-    // When: two samples are recorded
-    let outcome = record(dir.path(), &["-t", "5"], &device, &FakeClock::new());
+    // When: 15 seconds are recorded
+    let outcome = record(dir.path(), &["-t", "15"], &device, &FakeClock::new());
 
-    // Then: in each file the first row has no idle share, the second the one since the first
+    // Then: in each file the first row has no idle share, a later one the share since the previous
+    // sample of that file
     let cpu = column(&outcome, "sysStat.csv", 4);
     let memory = column(&outcome, "sysMem.csv", 4);
-    assert_eq!(cpu, ["", "75"]);
-    assert_eq!(memory, ["", "75"]);
+    assert_eq!(cpu, ["", "75", "", ""]);
+    assert_eq!(memory, cpu);
     let processes = column(&outcome, "sysProc.csv", 4);
-    assert_eq!(processes, ["", "50"]);
+    assert_eq!(processes, ["", "50", "100"]);
+    let maps = column(&outcome, "sysSmaps.csv", 4);
+    assert_eq!(maps, ["", "75"]);
 }
 
 /// @verifies: REQ-CAP-005 -- asserts response "take a CPU sample and a memory sample every 4
@@ -232,7 +261,7 @@ fn req_req_cap_007_memory_column_names() {
 
     // Then: the first line holds the Python tool's column names
     let header = lines_of(&outcome.result().join("sysMem.csv")).remove(0);
-    assert_eq!(header, MEMORY_HEADER);
+    assert_eq!(header, PYTHON_MEMORY_HEADER);
 }
 
 /// @verifies: REQ-CAP-008 -- asserts response "one row of sysMem.csv whose columns hold the kernel
@@ -281,7 +310,7 @@ fn req_req_cap_008_memory_sample_row() {
             ),
         ]
     );
-    let separators = MEMORY_HEADER.matches(';').count();
+    let separators = PYTHON_MEMORY_HEADER.matches(';').count();
     assert!(
         lines
             .iter()
@@ -422,7 +451,7 @@ fn req_req_cap_012_process_column_names() {
 
     // Then: the first line holds the Python tool's column names
     let header = lines_of(&outcome.result().join("sysProc.csv")).remove(0);
-    assert_eq!(header, PROCESS_HEADER);
+    assert_eq!(header, PYTHON_PROCESS_HEADER);
 }
 
 /// @verifies: REQ-CAP-013 -- asserts response "one row of sysProc.csv whose columns hold the kernel
@@ -457,7 +486,7 @@ fn req_req_cap_013_process_rows() {
     let lines = lines_of(&outcome.result().join("sysProc.csv"));
     let fields = |from: u32, to: u32| numbers(from, to).replace(' ', ";");
     let leading = "03:04:05;Test_Start;1000.00;500.00;";
-    assert_eq!(lines[0], PROCESS_HEADER);
+    assert_eq!(lines[0], PYTHON_PROCESS_HEADER);
     assert_eq!(
         lines[1..4],
         [
@@ -466,7 +495,7 @@ fn req_req_cap_013_process_rows() {
             format!("{leading};9;old;Z;{};;;;;;;;;", fields(304, 344)),
         ]
     );
-    let separators = PROCESS_HEADER.matches(';').count();
+    let separators = PYTHON_PROCESS_HEADER.matches(';').count();
     assert!(
         lines
             .iter()
@@ -499,4 +528,180 @@ fn req_req_cap_014_process_sampling_interval() {
     assert_eq!(times.len(), 9, "three processes in three samples");
     times.dedup();
     assert_eq!(times, ["03:04:15", "03:04:35", "03:04:55"]);
+}
+
+/// @verifies: REQ-CAP-015 -- asserts response "give sysSmaps.csv the column names of the Python tool
+/// perf_capture"
+///
+/// STATEMENT: The capture session shall give sysSmaps.csv the column names of the Python tool
+/// perf_capture.
+#[test]
+fn req_req_cap_015_memory_map_column_names() {
+    // Given: a device that answers
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()]);
+
+    // When: a recording is made
+    let outcome = record(dir.path(), &["-t", "1"], &device, &FakeClock::new());
+
+    // Then: the first line holds the Python tool's column names
+    let header = lines_of(&outcome.result().join("sysSmaps.csv")).remove(0);
+    assert_eq!(header, PYTHON_SMAPS_HEADER);
+}
+
+/// @verifies: REQ-CAP-016 -- asserts response "for each process and library of a process memory
+/// sample, one row of sysSmaps.csv that holds the memory of all mappings of that library"
+///
+/// STATEMENT: The capture session shall write, for each process and library of a process memory
+/// sample, one row of sysSmaps.csv that holds the memory of all mappings of that library.
+#[test]
+fn req_req_cap_016_memory_map_rows() {
+    // Given: a process with a library mapped three times, a heap, a mapping without a path and a
+    // deleted file with a space and ';' in its path; and one process on an old kernel
+    let memory = [
+        "=== 7\n".to_owned(),
+        mapping("r-xp", "/usr/lib/libc.so.6", 100, false),
+        mapping("rw-p", "[heap]", 200, false),
+        mapping("---p", "/usr/lib/libc.so.6", 300, false),
+        mapping("rw-p", "", 400, false),
+        mapping("r--p", "/usr/lib/libc.so.6", 500, false),
+        mapping("r--s", "/a b/lib;x.so (deleted)", 600, false),
+        "=== 8\n".to_owned(),
+        mapping("r-xp", "/usr/lib/libc.so.6", 700, true),
+    ]
+    .concat();
+    let processes = stat(7, "Web Content", 1000) + &stat(8, "old", 1000);
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()])
+        .answering(
+            "=== processes",
+            [process_sample("1000.00 500.00", &processes)],
+        )
+        .answering("/smaps", [Ok(memory)]);
+
+    // When: a recording is made
+    let outcome = record(dir.path(), &["-t", "1"], &device, &FakeClock::new());
+
+    // Then: each process has one row per library with the sums of its mappings
+    let lines = lines_of(&outcome.result().join("sysSmaps.csv"));
+    let start = "03:04:05;Test_Start;1000.00;500.00;;7;Web Content";
+    assert_eq!(
+        lines[1..6],
+        [
+            // Mapped once: the values as they are; Total is Rss + Swap.
+            format!(
+                "{start};[anonymous];400;401;402;403;404;405;406;407;408;409;410;411;412;413;414;\
+                 415;416;417;418;419;820;"
+            ),
+            format!(
+                "{start};[heap];200;201;202;203;204;205;206;207;208;209;210;211;212;213;214;215;\
+                 216;217;218;219;420;"
+            ),
+            format!(
+                "{start};lib_x.so;600;601;602;603;604;605;606;607;608;609;610;611;612;613;614;615;\
+                 616;617;618;619;1220;"
+            ),
+            // 100 + 300 + 500 and so on; the page sizes are the largest ones.
+            format!(
+                "{start};libc.so.6;900;501;502;909;912;915;918;921;924;927;930;933;936;939;942;\
+                 945;948;951;954;957;1860;"
+            ),
+            "03:04:05;Test_Start;1000.00;500.00;;8;old;libc.so.6;700;701;702;703;704;705;706;707;\
+             708;709;710;;712;713;714;715;716;717;;719;1420;"
+                .to_owned(),
+        ]
+    );
+    let separators = PYTHON_SMAPS_HEADER.matches(';').count();
+    assert!(
+        lines
+            .iter()
+            .all(|line| line.matches(';').count() == separators),
+        "{lines:?}"
+    );
+}
+
+/// @verifies: REQ-CAP-017 -- asserts response "record in the column Total of sysSmaps.csv the sum
+/// of the columns Rss and Swap"
+///
+/// STATEMENT: The capture session shall record in the column Total of sysSmaps.csv the sum of the
+/// columns Rss and Swap.
+#[test]
+fn req_req_cap_017_total_memory_of_a_library() {
+    // Given: a library with 30 kB in RAM and 12 kB swapped out, beside other sizes
+    let memory = "=== 1\n7f00-7f01 rw-p 00000000 00:00 0 [heap]\nSize: 500 kB\n\
+                  KernelPageSize: 4 kB\nRss: 30 kB\nPss: 20 kB\nSwap: 12 kB\nSwapPss: 6 kB\n";
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()])
+        .answering(
+            "=== processes",
+            [process_sample("1000.00 500.00", &stat(1, "init", 1000))],
+        )
+        .answering("/smaps", [answer(memory)]);
+
+    // When: a recording is made
+    let outcome = record(dir.path(), &["-t", "1"], &device, &FakeClock::new());
+
+    // Then: Total is their sum
+    let total = column(&outcome, "sysSmaps.csv", 28);
+    assert_eq!(total, ["42", "42"]);
+}
+
+/// @verifies: REQ-CAP-018 -- trigger "the memory of running processes cannot be read", asserts
+/// response "state the number of these processes in test.log"
+///
+/// STATEMENT: If the memory of running processes cannot be read, the capture session shall state
+/// the number of these processes in test.log.
+#[test]
+fn req_req_cap_018_unreadable_process_memory() {
+    // Given: two readable processes, an unreadable one, one that has ended and a kernel thread;
+    // then the same with every process readable
+    let readable = |pid: u32| format!("=== {pid}\n{}", support::MAPPING);
+    let processes = [
+        stat(1, "a", 1000),
+        stat(2, "kthreadd", 0),
+        stat(3, "b", 1000),
+        stat(4, "c", 1000),
+        stat(5, "d", 1000),
+    ]
+    .concat();
+    let partly = [
+        readable(1),
+        "=== 3\n=== unreadable\n".to_owned(),
+        "=== 4\n".to_owned(),
+        readable(5),
+    ]
+    .concat();
+    let all = [readable(1), readable(3), readable(4), readable(5)].concat();
+    let warning = "WARNING  Process memory not readable: 1 of 4 processes";
+    let marked = |marker: &str| format!("2026-01-02 03:04:{marker} {warning}");
+    for (memory, expected) in [
+        (partly, vec![marked("05"), marked("06")]),
+        (all, Vec::new()),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        let device = FakeDevice::new([sample()])
+            .answering(
+                "=== processes",
+                [process_sample("1000.00 500.00", &processes)],
+            )
+            .answering("/smaps", [Ok(memory)]);
+
+        // When: a recording is made
+        let outcome = record(dir.path(), &["-t", "1"], &device, &FakeClock::new());
+
+        // Then: each snapshot states how many of the asked processes were unreadable
+        let log = lines_of(&outcome.result().join("test.log"));
+        let warnings: Vec<String> = log
+            .into_iter()
+            .filter(|line| line.contains("WARNING"))
+            .collect();
+        assert_eq!(warnings, expected);
+        assert_eq!(outcome.code, 0, "{}", outcome.err);
+        let commands = device.commands();
+        let asked = commands.iter().filter(|one| one.contains("/smaps"));
+        assert!(
+            asked.clone().count() == 2 && asked.clone().all(|one| one.contains("in 1 3 4 5;")),
+            "{commands:?}"
+        );
+    }
 }

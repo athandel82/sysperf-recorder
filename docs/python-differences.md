@@ -1,7 +1,7 @@
 # Differences from the Python tool `perf_capture`
 
 This list covers the functions ported so far: the `test` command with `base_load` and `short`, the configuration file, the SSH
-connection and the CPU, memory and process recording with its `testinfo.yaml` and `test.log`. SSH was tested only against a server inside the test process, not against a real device.
+connection and the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`. SSH was tested only against a server inside the test process, not against a real device.
 
 | Difference | Reason |
 |---|---|
@@ -35,6 +35,18 @@ connection and the CPU, memory and process recording with its `testinfo.yaml` an
 | A `;` or a control character in a field is written as `_` | it would shift the fields or break the row |
 | A process line that is not understood is skipped and counted in `test.log`; no understood line at all fails the sample | a program can put a line break into its name, which must not end a recording |
 | `idle_proc` of the first process sample is empty | there is no earlier sample to compare with |
+| `ProcName` of `sysSmaps.csv` is the process name, empty if the process sample lists the ID under two names | Python writes `proc_<pid>` |
+| `Library` is the file name without ` (deleted)`; `[heap]`, `[stack]` and the like stay; only memory without a name is `[anonymous]` | Python takes the last word of the line, so a deleted file and a name without `/` (such as `anon_inode:[perf_event]`) became `[anonymous]`, and `[anon:dalvik-/system/x.art]` became `x.art]` |
+| Mappings without access (`---p`) count for their own library | Python books their sizes on the previous one |
+| `KernelPageSize` and `MMUPageSize` hold the largest value of the mappings of a library | a sum of page sizes means nothing |
+| `Total` is `Rss` + `Swap` | Python adds page sizes, `Size`, `Rss` and `Pss`, which counts the same memory several times |
+| A row of `sysSmaps.csv` has the 29 fields of its header | Python writes one more, so every value is shifted |
+| A size that no mapping of the library has is empty | Python writes 0, which looks like a measurement |
+| `test.log` says how many processes have unreadable memory | Python leaves them out silently |
+| Kernel threads and zombies are not asked for their memory | they have none of their own |
+| `idle_proc` of `sysSmaps.csv` is the idle share since the previous snapshot, empty in the first | Python gives the average since boot, not divided by the number of cores |
+| In a snapshot the process sample is taken before the process memory sample | the memory rows need its names; Python's `Test_Start` reads the memory first |
+| Only the files written while recording are there; the summary files are not written yet | the summary is not ported yet |
 | The `-m/--memory` option is not offered | it has no effect in Python |
 | One connection reads the samples in turn, so a slow process sample can delay or skip CPU samples | Python uses a second thread |
 | Counters are written as the kernel prints them (`42`, not `42.0`) | same value |

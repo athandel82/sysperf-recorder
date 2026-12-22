@@ -5,7 +5,7 @@
 - **Interface**
   - Entry: run — the program passes its arguments and a System, and gets the exit code
   - Type: System, Connect — the device connection, clock and output streams a command uses
-  - Command: sysperf-recorder test base_load — run by the user, with `-n/--name`, `-t/--time`, `-c/--config`
+  - Command: sysperf-recorder test base_load — run by the user, with `-n/--name`, `-t/--time`, `-c/--config`, `--no-memory`
   - Command: sysperf-recorder test short — the same phases, 40 seconds without `-t`
 - **Collaborators**
   - configuration — settings

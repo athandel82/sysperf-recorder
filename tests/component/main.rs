@@ -39,7 +39,7 @@ mod capture_session {
     use std::time::Duration;
 
     use sysperf_recorder::{
-        CaptureError, CaptureSession, ConnectOptions, ConnectionError, Host, connect,
+        CaptureError, CaptureSession, Clock, ConnectOptions, ConnectionError, Host, connect,
     };
     use tempfile::TempDir;
 
@@ -184,7 +184,7 @@ mod capture_session {
             CaptureSession::create(dir.path(), "HERE", "this machine", device.as_mut(), &clock)
                 .expect("a new recording");
 
-        session.record_snapshot().expect("a process sample");
+        session.record_snapshot(false).expect("a process sample");
 
         let own = std::process::id().to_string();
         let lines = lines_of(&session.directory().join("sysProc.csv"));
@@ -194,6 +194,205 @@ mod capture_session {
                 .skip(1)
                 .any(|row| row.split(';').nth(5) == Some(own.as_str()))
         );
+    }
+
+    /// The process sample of `count` processes with the IDs 1, 2, ...
+    fn many_processes(count: u32) -> Result<String, ConnectionError> {
+        let lines: String = (1..=count)
+            .map(|pid| format!("{pid} (p{pid}) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1 1\n"))
+            .collect();
+        process_sample("1000.00 500.00", &lines)
+    }
+
+    #[test]
+    fn process_memory_is_read_in_groups_of_20_processes() {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+        let mut device =
+            FakeDevice::new([sample()]).answering("=== processes", [many_processes(45)]);
+        let mut session =
+            CaptureSession::create(dir.path(), "MANY", "a device", &mut device, &clock)
+                .expect("a new recording");
+
+        session.record_snapshot(true).expect("a snapshot");
+
+        let rows = lines_of(&session.directory().join("sysSmaps.csv"));
+        let pids: Vec<String> = rows
+            .iter()
+            .skip(1)
+            .map(|row| row.split(';').nth(5).expect("an ID").to_owned())
+            .collect();
+        let expected: Vec<String> = (1..=45).map(|pid: u32| pid.to_string()).collect();
+        assert_eq!(pids, expected);
+        let groups: Vec<usize> = device
+            .commands()
+            .iter()
+            .filter_map(|command| command.strip_prefix("for pid in "))
+            .map(|rest| rest.split(';').next().expect("IDs").split(' ').count())
+            .collect();
+        assert_eq!(groups, [20, 20, 5]);
+    }
+
+    /// A clock that moves on by a second each time the date is read.
+    struct TickingClock(FakeClock);
+
+    impl Clock for TickingClock {
+        fn now(&self) -> jiff::civil::DateTime {
+            self.0.advance(Duration::from_secs(1));
+            self.0.now()
+        }
+
+        fn elapsed(&self) -> Duration {
+            self.0.elapsed()
+        }
+
+        fn sleep(&self, time: Duration) {
+            self.0.sleep(time);
+        }
+    }
+
+    #[test]
+    fn the_process_memory_rows_of_a_snapshot_start_as_its_process_rows() {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = TickingClock(FakeClock::new());
+        let mut device =
+            FakeDevice::new([sample()]).answering("=== processes", [many_processes(1)]);
+        let mut session =
+            CaptureSession::create(dir.path(), "TIME", "a device", &mut device, &clock)
+                .expect("a new recording");
+
+        session.record_snapshot(true).expect("a snapshot");
+
+        // `host_time`, `marker`, `uptime` and `idle`
+        let leading = |file: &str| {
+            let row = lines_of(&session.directory().join(file)).remove(1);
+            row.split(';').take(4).collect::<Vec<_>>().join(";")
+        };
+        assert_eq!(leading("sysSmaps.csv"), leading("sysProc.csv"));
+    }
+
+    #[test]
+    fn unreadable_processes_are_counted_over_all_groups() {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+        // The processes `from` to `to`, of which `hidden` cannot be read.
+        let group = |from: u32, to: u32, hidden: u32| -> Result<String, ConnectionError> {
+            Ok((from..=to)
+                .map(|pid| {
+                    if pid == hidden {
+                        format!("=== {pid}\n=== unreadable\n")
+                    } else {
+                        format!("=== {pid}\n{}", crate::support::MAPPING)
+                    }
+                })
+                .collect())
+        };
+        let mut device = FakeDevice::new([sample()])
+            .answering("=== processes", [many_processes(45)])
+            .answering(
+                "/smaps",
+                [group(1, 20, 3), group(21, 40, 0), group(41, 45, 42)],
+            );
+        let mut session =
+            CaptureSession::create(dir.path(), "HIDDEN", "a device", &mut device, &clock)
+                .expect("a new recording");
+
+        session.record_snapshot(true).expect("a snapshot");
+
+        let log = fs::read_to_string(session.directory().join("test.log")).expect("test.log");
+        assert!(
+            log.contains("WARNING  Process memory not readable: 2 of 45 processes\n"),
+            "{log}"
+        );
+    }
+
+    #[test]
+    fn an_answer_that_does_not_match_the_processes_asked_for_ends_the_recording() {
+        let one = |pid: u32| format!("=== {pid}\n{}", crate::support::MAPPING);
+        // Missing, additional, another, repeated and unordered processes, and no memory at all
+        for answer in [
+            one(1),
+            one(1) + &one(2) + &one(3),
+            one(1) + &one(3),
+            one(1) + &one(1),
+            one(2) + &one(1),
+            String::new(),
+            "=== 1\ngarbage: x kB\n=== 2\n".to_owned(),
+        ] {
+            let dir = TempDir::new().expect("temporary directory");
+            let device = FakeDevice::new([sample()])
+                .answering("=== processes", [many_processes(2)])
+                .answering("/smaps", [Ok(answer.clone())]);
+
+            let outcome = record(dir.path(), &["-t", "60"], &device, &FakeClock::new());
+
+            assert_eq!(outcome.code, 1, "{answer}");
+            assert!(
+                outcome.err.starts_with("error: unexpected /proc data: "),
+                "{}",
+                outcome.err
+            );
+            let rows = lines_of(&outcome.result().join("sysSmaps.csv"));
+            assert_eq!(rows.len(), 1, "{answer}: {rows:?}");
+            let log = lines_of(&outcome.result().join("test.log"));
+            let last = log.last().expect("a line");
+            assert!(last.contains("Recording failed: unexpected"), "{last}");
+        }
+    }
+
+    #[test]
+    fn a_process_name_with_line_breaks_or_marks_adds_no_process_memory_row() {
+        let stat = |pid: u32, name: &str| {
+            format!("{pid} ({name}) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1 1\n")
+        };
+        // Names, the names in the rows of the processes 1 and 2
+        for (second, rows) in [
+            (stat(2, "=== 9"), &["1;init", "2;=== 9"][..]),
+            (stat(2, "x\n=== 9"), &["1;init"][..]),
+            (stat(2, "x\n=== unreadable"), &["1;init"][..]),
+            // Read as a second line of process 1, whose name is then in doubt.
+            (stat(2, "a)\n1 (b"), &["1;"][..]),
+        ] {
+            let dir = TempDir::new().expect("temporary directory");
+            let processes = stat(1, "init") + &second;
+            let device = FakeDevice::new([sample()]).answering(
+                "=== processes",
+                [process_sample("1000.00 500.00", &processes)],
+            );
+
+            let outcome = record(dir.path(), &["-t", "1"], &device, &FakeClock::new());
+
+            assert_eq!(outcome.code, 0, "{second}: {}", outcome.err);
+            let found: Vec<String> = lines_of(&outcome.result().join("sysSmaps.csv"))
+                .iter()
+                .skip(1)
+                .filter(|row| row.contains(";Test_Start;"))
+                .map(|row| row.split(';').skip(5).take(2).collect::<Vec<_>>().join(";"))
+                .collect();
+            assert_eq!(found, rows, "{second}");
+        }
+    }
+
+    #[test]
+    fn a_snapshot_of_this_machine_holds_the_memory_of_the_test_process() {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+        let mut device = connect(&Host::Local, &ConnectOptions::default()).expect("this machine");
+        let mut session =
+            CaptureSession::create(dir.path(), "HERE", "this machine", device.as_mut(), &clock)
+                .expect("a new recording");
+
+        session.record_snapshot(true).expect("a snapshot");
+
+        let own = std::process::id().to_string();
+        let total: u64 = lines_of(&session.directory().join("sysSmaps.csv"))
+            .iter()
+            .skip(1)
+            .map(|row| row.split(';').collect::<Vec<_>>())
+            .filter(|fields| fields[5] == own)
+            .filter_map(|fields| fields[28].parse::<u64>().ok())
+            .sum();
+        assert!(total > 0);
     }
 
     #[test]

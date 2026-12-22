@@ -4,6 +4,7 @@ mod csv_file;
 mod recording_log;
 mod schedule;
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,9 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::device_connection::{ConnectionError, DeviceConnection};
-use crate::proc_data::{CpuSample, MemorySample, ProcDataError, ProcessSample, ProcessStat};
+use crate::proc_data::{
+    CpuSample, MemorySample, ProcDataError, ProcessMemory, ProcessSample, ProcessStat,
+};
 use csv_file::CsvFile;
 use recording_log::{Level, RecordingLog};
 use schedule::Schedule;
@@ -33,6 +36,10 @@ const SAMPLE_COMMAND: &str = "cat /proc/uptime && grep '^cpu' /proc/stat && cat 
 /// meanwhile; any other failure fails the command.
 const PROCESS_COMMAND: &str = "cat /proc/uptime && grep '^cpu' /proc/stat && echo '=== processes' \
                                && { cat /proc/[0-9]*/stat 2>/dev/null || [ $? -eq 1 ]; }";
+
+/// Number of processes whose memory one command reads: one answer for all processes of a large
+/// device would be too big and take too long.
+const MEMORY_GROUP: usize = 20;
 
 /// Reads the device's description of its software, if it has one.
 const ISSUE_COMMAND: &str = "if [ -r /etc/issue ]; then cat /etc/issue; fi";
@@ -55,6 +62,15 @@ const PROCESS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;pid;comm;st
                               sigignore;sigcatch;wchan;nswap;cnswap;exit_signal;processor;rt_priority;policy;\
                               delayacct_blkio_ticks;guest_time;cguest_time;start_data;end_data;start_brk;arg_start;arg_end;\
                               env_start;env_end;exit_code;";
+
+/// The column names of the Python tool's `sysSmaps.csv`.
+const SMAPS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;ProcId;ProcName;Library;Size;KernelPageSize;MMUPageSize;Rss;Pss;\
+                            Shared_Clean;Shared_Dirty;Private_Clean;Private_Dirty;Referenced;Anonymous;LazyFree;AnonHugePages;\
+                            ShmemHugePages;ShmemPmdMapped;Shared_Hugetlb;Private_Hugetlb;Swap;SwapPss;Locked;Total;";
+
+/// The columns of `sysSmaps.csv` between the leading ones and the sizes: `ProcId`, `ProcName` and
+/// `Library`.
+const MAPPING_COLUMNS: usize = 3;
 
 /// The columns all CSV files start with: `host_time` to `idle_proc`.
 const LEADING_COLUMNS: usize = 5;
@@ -137,11 +153,14 @@ pub struct CaptureSession<'a> {
     stat: CsvFile,
     memory: CsvFile,
     processes: CsvFile,
+    smaps: CsvFile,
     log: RecordingLog,
     marker: String,
     previous: Option<CpuSample>,
     /// The CPU sample of the previous process sample.
     previous_process: Option<CpuSample>,
+    /// The CPU sample of the previous process memory sample.
+    previous_memory: Option<CpuSample>,
 }
 
 /// The content of `testinfo.yaml`, in the order of the Python tool.
@@ -154,8 +173,8 @@ struct TestInfo<'a> {
 
 impl<'a> CaptureSession<'a> {
     /// Creates the result directory `<result_dir>/<YYYYmmddHHMMSS>_<name>` with `sysStat.csv`,
-    /// `sysMem.csv` and `sysProc.csv`, which hold their column names, and `test.log`, which names
-    /// `device`.
+    /// `sysMem.csv`, `sysProc.csv` and `sysSmaps.csv`, which hold their column names, and
+    /// `test.log`, which names `device`.
     ///
     /// @satisfies: REQ-CAP-001 -- response "a new directory named after its start time and its
     ///     recording name"
@@ -181,8 +200,12 @@ impl<'a> CaptureSession<'a> {
         fs::create_dir(&directory).map_err(file_error(&directory))?;
 
         let stat = CsvFile::create(directory.join("sysStat.csv"), STAT_HEADER)?; // @satisfies: REQ-CAP-002 -- response "give sysStat.csv the column names of the Python tool perf_capture" via STAT_HEADER
+
         let memory = CsvFile::create(directory.join("sysMem.csv"), MEMORY_HEADER)?; // @satisfies: REQ-CAP-007 -- response "give sysMem.csv the column names of the Python tool perf_capture" via MEMORY_HEADER
+
         let processes = CsvFile::create(directory.join("sysProc.csv"), PROCESS_HEADER)?; // @satisfies: REQ-CAP-012 -- response "give sysProc.csv the column names of the Python tool perf_capture" via PROCESS_HEADER
+
+        let smaps = CsvFile::create(directory.join("sysSmaps.csv"), SMAPS_HEADER)?; // @satisfies: REQ-CAP-015 -- response "give sysSmaps.csv the column names of the Python tool perf_capture" via SMAPS_HEADER
 
         let log = RecordingLog::create(directory.join("test.log"))?;
         let mut session = Self {
@@ -194,10 +217,12 @@ impl<'a> CaptureSession<'a> {
             stat,
             memory,
             processes,
+            smaps,
             log,
             marker: String::new(),
             previous: None,
             previous_process: None,
+            previous_memory: None,
         };
         let version = env!("CARGO_PKG_VERSION");
         session.note(Level::Info, &format!("sysperf-recorder {version}"))?;
@@ -282,7 +307,7 @@ impl<'a> CaptureSession<'a> {
             self.clock
                 .sleep(schedule.next().saturating_sub(passed(self.clock)));
             if of_processes {
-                self.record_snapshot()?;
+                self.record_process_sample(self.clock.now())?;
             } else {
                 self.record_sample()?;
             }
@@ -296,17 +321,31 @@ impl<'a> CaptureSession<'a> {
         Ok(())
     }
 
-    /// Takes one process sample and writes a row for each process, marked with the current marker.
+    /// Takes a snapshot: one process sample and then, if `process_memory` is set, one process
+    /// memory sample, both marked with the current marker.
+    ///
+    /// # Errors
+    ///
+    /// [`CaptureError`] when a sample fails or cannot be written.
+    pub fn record_snapshot(&mut self, process_memory: bool) -> Result<(), CaptureError> {
+        let time = self.clock.now();
+        let sample = self.record_process_sample(time)?;
+        if process_memory {
+            self.record_process_memory(time, &sample)?;
+        }
+        Ok(())
+    }
+
+    /// Takes one process sample and writes a row for each process, with `time` as its
+    /// `host_time`.
     ///
     /// @satisfies: REQ-CAP-004 -- response "record in the column idle_proc of each CSV file the
     ///     idle share of the device since the previous sample in that file" via
     ///     `CpuSample::idle_share_since`
-    ///
-    /// # Errors
-    ///
-    /// [`CaptureError`] when the sample fails or cannot be written.
-    pub fn record_snapshot(&mut self) -> Result<(), CaptureError> {
-        let time = self.clock.now();
+    fn record_process_sample(
+        &mut self,
+        time: jiff::civil::DateTime,
+    ) -> Result<ProcessSample, CaptureError> {
         let output = self.connection.execute(PROCESS_COMMAND)?;
         let sample = ProcessSample::parse(&output)?;
         let idle_share = self
@@ -321,7 +360,53 @@ impl<'a> CaptureSession<'a> {
             let text = format!("Process lines not understood: {}", sample.not_understood);
             self.note(Level::Warning, &text)?;
         }
-        self.previous_process = Some(sample.cpu);
+        self.previous_process = Some(sample.cpu.clone());
+        Ok(sample)
+    }
+
+    /// Reads the memory of the processes of `sample`, a group at a time, and writes its rows,
+    /// which start as the rows of that sample do.
+    ///
+    /// @satisfies: REQ-CAP-018 -- trigger "the memory of running processes cannot be read",
+    ///     response "state the number of these processes in test.log"
+    /// @satisfies: REQ-CAP-004 -- response "record in the column idle_proc of each CSV file the
+    ///     idle share of the device since the previous sample in that file" via
+    ///     `CpuSample::idle_share_since`
+    fn record_process_memory(
+        &mut self,
+        time: jiff::civil::DateTime,
+        sample: &ProcessSample,
+    ) -> Result<(), CaptureError> {
+        let idle_share = self
+            .previous_memory
+            .as_ref()
+            .and_then(|previous| sample.cpu.idle_share_since(previous));
+        let leading = leading_fields(time, &self.marker, &sample.cpu, idle_share);
+        let processes = processes_with_memory(&sample.processes);
+        let mut unreadable = 0;
+        for group in processes.chunks(MEMORY_GROUP) {
+            let output = self.connection.execute(&memory_command(group))?;
+            let answer = ProcessMemory::parse(&output)?;
+            // A missing process must not look like one that uses no memory.
+            if !answer
+                .iter()
+                .map(|memory| memory.pid)
+                .eq(group.iter().map(|(pid, _)| *pid))
+            {
+                let expected = "the memory of each process asked for";
+                return Err(ProcDataError::new(expected, &output).into());
+            }
+            unreadable += answer.iter().filter(|memory| !memory.readable).count();
+            for (memory, (_, name)) in answer.iter().zip(group) {
+                self.write_memory_map_rows(&leading, name, memory)?;
+            }
+        }
+        if unreadable > 0 {
+            let count = processes.len();
+            let text = format!("Process memory not readable: {unreadable} of {count} processes");
+            self.note(Level::Warning, &text)?;
+        }
+        self.previous_memory = Some(sample.cpu.clone());
         Ok(())
     }
 
@@ -404,6 +489,35 @@ impl<'a> CaptureSession<'a> {
         self.processes.write_row(&fields)
     }
 
+    /// Writes one row of `sysSmaps.csv` for each library of a process; a field no mapping of the
+    /// library has is empty.
+    ///
+    /// @satisfies: REQ-CAP-016 -- response "for each process and library of a process memory
+    ///     sample, one row of sysSmaps.csv that holds the memory of all mappings of that library"
+    ///     via `ProcessMemory::parse`
+    fn write_memory_map_rows(
+        &mut self,
+        leading: &[String],
+        name: &str,
+        memory: &ProcessMemory,
+    ) -> Result<(), CaptureError> {
+        for library in &memory.libraries {
+            let mut fields = leading.to_vec();
+            fields.push(memory.pid.to_string());
+            fields.push(name.to_owned());
+            fields.push(library.library.clone());
+            let columns = SMAPS_HEADER
+                .split_terminator(';')
+                .skip(LEADING_COLUMNS + MAPPING_COLUMNS);
+            fields.extend(columns.map(|column| match column {
+                "Total" => field(library.total()),
+                name => field(library.value(name)),
+            }));
+            self.smaps.write_row(&fields)?;
+        }
+        Ok(())
+    }
+
     /// Writes a memory sample as one row; a column whose field the kernel lacks is empty.
     ///
     /// @satisfies: REQ-CAP-008 -- response "one row of sysMem.csv whose columns hold the kernel
@@ -417,6 +531,35 @@ impl<'a> CaptureSession<'a> {
         fields.extend(columns.map(|column| field(sample.value(kernel_field(column)))));
         self.memory.write_row(&fields)
     }
+}
+
+/// The ID and the name of each process of a process sample that has memory of its own, each ID
+/// once. A program can choose a name that looks like the line of another process; an ID that is
+/// listed under two names gets none.
+fn processes_with_memory(processes: &[ProcessStat]) -> Vec<(u32, &str)> {
+    let mut found: Vec<(u32, &str)> = Vec::new();
+    let mut places = HashMap::new();
+    for process in processes.iter().filter(|process| process.has_memory()) {
+        let place = *places.entry(process.pid).or_insert(found.len());
+        match found.get_mut(place) {
+            Some((_, name)) if *name != process.name => *name = "",
+            Some(_) => {}
+            None => found.push((process.pid, &process.name)),
+        }
+    }
+    found
+}
+
+/// Reads the memory of the processes of `group`: for each a line `=== <pid>` and its `smaps`, or
+/// `=== unreadable` when it is there but cannot be read. The IDs are numbers, so nothing can be
+/// injected. An exit status of 0 says that every process was tried.
+fn memory_command(group: &[(u32, &str)]) -> String {
+    let pids: Vec<String> = group.iter().map(|(pid, _)| pid.to_string()).collect();
+    format!(
+        "for pid in {}; do echo \"=== $pid\"; cat \"/proc/$pid/smaps\" 2>/dev/null || \
+         {{ [ $? -eq 1 ] || exit 1; [ ! -e \"/proc/$pid\" ] || echo '=== unreadable'; }}; done",
+        pids.join(" ")
+    )
 }
 
 /// The fields `host_time`, `marker`, `uptime`, `idle` and `idle_proc` of a row.
@@ -460,6 +603,36 @@ mod tests {
     use std::process::Command;
 
     use super::*;
+
+    #[test]
+    fn the_memory_command_tells_readable_unreadable_and_ended_processes_apart() {
+        // A process that is there, then one that is not.
+        let own = std::process::id();
+        let group = [(own, ""), (u32::MAX, "")];
+        let there = format!("=== {own}\n");
+        let gone = format!("=== {}\n", u32::MAX);
+        for (status, expected) in [
+            (0, Some(format!("{there}{gone}"))),
+            (1, Some(format!("{there}=== unreadable\n{gone}"))),
+            (2, None),
+            (137, None),
+        ] {
+            // A shell function in place of `cat`.
+            let script = format!("cat() {{ return {status}; }}\n{}", memory_command(&group));
+
+            let output = Command::new("sh")
+                .args(["-c", &script])
+                .output()
+                .expect("a shell");
+
+            let text = String::from_utf8_lossy(&output.stdout).into_owned();
+            assert_eq!(
+                output.status.success().then_some(text),
+                expected,
+                "{status}"
+            );
+        }
+    }
 
     #[test]
     fn the_process_command_fails_unless_cat_ends_with_0_or_1() {

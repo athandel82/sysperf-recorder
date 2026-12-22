@@ -12,8 +12,10 @@
 | CPU sample | `/proc/uptime` and the cpu lines of `/proc/stat`, read by one device command |
 | memory sample | `/proc/meminfo`, read by the same device command as a CPU sample |
 | process sample | a CPU sample and `/proc/[pid]/stat` of every process, read by one device command |
-| snapshot | a process sample |
-| sample | a CPU sample, a memory sample or a process sample |
+| process memory sample | `/proc/[pid]/smaps` of every process of a process sample that has memory of its own (`vsize` not 0), read by one device command per 20 processes |
+| library | the file of a memory mapping, by its name without directory; `[heap]` and the like as the kernel names them, `[anonymous]` without a name |
+| snapshot | a process sample and, unless excluded, a process memory sample |
+| sample | a CPU sample, a memory sample, a process sample or a process memory sample |
 | baseline | the first word of the device's `/etc/issue`, `unknown` without one |
 | core | a `cpu<N>` line of `/proc/stat` |
 | idle share | difference of the idle time divided by difference of the uptime and by the number of cores, between the CPU counters of two samples of one CSV file, rounded to a whole percent and limited to 0 to 100; none for the first sample or when the uptime did not grow |
