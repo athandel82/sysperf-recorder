@@ -184,7 +184,8 @@ fn next_of<T: Clone>(answers: &mut VecDeque<T>) -> Option<T> {
 }
 
 /// The part of the sample command's output that holds the memory.
-const MEMINFO: &str = "MemTotal:        2048000 kB\nMemFree:         1024000 kB\n";
+const MEMINFO: &str =
+    "MemTotal:        2048000 kB\nMemFree:         1024000 kB\nMemAvailable:    1536000 kB\n";
 
 /// The output of the sample command for one core.
 pub fn sample() -> Answer {

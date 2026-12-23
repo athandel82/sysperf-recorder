@@ -645,3 +645,129 @@ fn dlt_with_another_scenario_is_a_usage_error() {
         assert!(err.contains("Usage:"), "{err}");
     }
 }
+
+/// The names of the KPI files in `directory`, sorted.
+fn kpi_files(directory: &std::path::Path) -> Vec<String> {
+    directories(directory)
+        .iter()
+        .map(|file| {
+            let name = file.file_name().expect("a name");
+            name.to_string_lossy().into_owned()
+        })
+        .filter(|name| name.starts_with("KPI_"))
+        .collect()
+}
+
+/// @verifies: REQ-CLI-010 -- trigger "a recording ends without an error", asserts response "write
+///     the KPI files of the recording into its result directory"
+///
+/// STATEMENT: When a recording ends without an error, the command line shall write the KPI files of
+/// the recording into its result directory.
+#[test]
+fn req_req_cli_010_summary_after_a_recording() {
+    // Given: a device that answers
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()]);
+
+    // When: a recording succeeds
+    let outcome = record(dir.path(), &["-t", "5"], &device, &FakeClock::new());
+
+    // Then: its KPI files are in its result directory, and only the directory is printed
+    assert_eq!((outcome.code, outcome.err.as_str()), (0, ""));
+    assert_eq!(
+        kpi_files(outcome.result()),
+        [
+            "KPI_CpuLoad.txt",
+            "KPI_MemoryTop_AnonDelta.txt",
+            "KPI_MemoryTop_AnonTotal.txt",
+            "KPI_MemoryTop_HeapDelta.txt",
+            "KPI_MemoryTop_HeapTotal.txt",
+            "KPI_MemoryTop_Total.txt",
+            "KPI_MemoryUsage.txt",
+            "KPI_ProcTop.txt",
+        ]
+    );
+    assert_eq!(lines_of(&outcome.result().join("KPI_CpuLoad.txt")).len(), 2);
+    assert_eq!(outcome.out, format!("{}\n", outcome.result().display()));
+}
+
+/// @verifies: REQ-CLI-011 -- trigger "a failed or incomplete recording is summarised", asserts
+///     response "print a note on standard error that the recording failed or is incomplete"
+///
+/// STATEMENT: When a failed or incomplete recording is summarised, the command line shall print a
+/// note on standard error that the recording failed or is incomplete.
+#[test]
+fn req_req_cli_011_note_on_an_unsuccessful_recording() {
+    let incomplete = "the recording is incomplete: test.log does not say how it ended";
+    // The last line of test.log, and the note about it
+    for (end, note) in [
+        (
+            "2026-01-02 03:04:05 ERROR    Recording failed: interrupted by SIGINT\n",
+            "the recording failed: interrupted by SIGINT",
+        ),
+        ("", incomplete),
+        ("2026-01-02 03:04:05 INFO     Recording en", incomplete),
+        (
+            "2026-01-02 03:04:05 INFO     Recording: Recording ended\n",
+            incomplete,
+        ),
+    ] {
+        // Given: a recording whose log does not end with its success, without KPI files
+        let dir = TempDir::new().expect("temporary directory");
+        let device = FakeDevice::new([sample()]);
+        let outcome = record(dir.path(), &["-t", "5"], &device, &FakeClock::new());
+        let directory = support::kpi::without_kpi_files(outcome.result());
+        let log = directory.join("test.log");
+        let mut lines = lines_of(&log);
+        let last = lines.pop().expect("a last line");
+        assert!(last.ends_with("Recording ended"), "{last}");
+        let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        fs::write(&log, text + end).expect("own directory");
+
+        // When: it is summarised
+        let (code, _, err) = support::kpi::summary(&directory);
+
+        // Then: one note says so, and the KPI files are written
+        assert_eq!((code, err), (0, format!("note: {note}\n")));
+        assert!(directory.join("KPI_CpuLoad.txt").exists());
+    }
+}
+
+#[test]
+fn a_summary_that_fails_after_a_good_recording_fails_the_command() {
+    // Claims: none (internal contract)
+    let dir = TempDir::new().expect("temporary directory");
+    let answer = sample().map(|text| text.replace("MemFree", "MemNone"));
+    let device = FakeDevice::new([answer]);
+
+    let outcome = record(dir.path(), &["-t", "5"], &device, &FakeClock::new());
+
+    assert_eq!(outcome.code, 1, "{}", outcome.err);
+    assert_eq!(outcome.err.lines().count(), 1, "{}", outcome.err);
+    assert!(outcome.err.starts_with("error: "), "{}", outcome.err);
+    assert!(outcome.err.contains("sysMem.csv"), "{}", outcome.err);
+    assert_eq!(outcome.out, format!("{}\n", outcome.result().display()));
+    let log = lines_of(&outcome.result().join("test.log"));
+    let last = log.last().expect("a last line");
+    assert!(last.ends_with("Recording ended"), "{last}");
+    assert!(kpi_files(outcome.result()).is_empty());
+}
+
+#[test]
+fn a_failed_recording_is_not_summarised() {
+    // Claims: none (internal contract)
+    let dir = TempDir::new().expect("temporary directory");
+    let failure = Err(ConnectionError::CommandFailed {
+        host: "this machine".to_owned(),
+        status: "exit status: 1".to_owned(),
+        message: "gone".to_owned(),
+    });
+    let device = FakeDevice::new([sample(), failure]);
+
+    let outcome = record(dir.path(), &["-t", "9"], &device, &FakeClock::new());
+
+    assert_eq!(outcome.code, 1, "{}", outcome.err);
+    assert_eq!(outcome.err.lines().count(), 1, "{}", outcome.err);
+    assert!(outcome.err.contains("gone"), "{}", outcome.err);
+    assert!(kpi_files(outcome.result()).is_empty());
+}

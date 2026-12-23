@@ -8,7 +8,9 @@ use tempfile::TempDir;
 
 mod support;
 
-use support::kpi::{Listed, fields, record_scenario, rows_of, smaps, stat_lines, summary};
+use support::kpi::{
+    Listed, fields, record_scenario, rows_of, smaps, stat_lines, summary, without_kpi_files,
+};
 use support::{FakeClock, FakeDevice, lines_of, process_sample, record};
 
 const CPU: &str = "KPI_CpuLoad.txt";
@@ -66,7 +68,7 @@ fn recording(dir: &Path, counters: usize, memory: [&str; 2]) -> PathBuf {
         &FakeClock::new(),
     );
     assert_eq!(outcome.code, 0, "{}", outcome.err);
-    outcome.result().to_owned()
+    without_kpi_files(outcome.result())
 }
 
 /// Moves the rows of the last two samples of both CSV files into the phase `Test_Other`.
@@ -347,27 +349,165 @@ fn a_missing_column_or_a_total_of_0() {
     }
 }
 
+/// Leaves the first `lines` lines of a file.
+fn cut(file: &Path, lines: usize) {
+    let text: String = lines_of(file)
+        .iter()
+        .take(lines)
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::write(file, text).expect("own directory");
+}
+
+const MEMORY_TOP: [&str; 5] = [
+    "KPI_MemoryTop_HeapTotal.txt",
+    "KPI_MemoryTop_HeapDelta.txt",
+    "KPI_MemoryTop_AnonTotal.txt",
+    "KPI_MemoryTop_AnonDelta.txt",
+    "KPI_MemoryTop_Total.txt",
+];
+
+/// The CSV file to cut, the lines it keeps, what the note says is missing, and the files written.
+type Cut = (&'static str, usize, &'static str, Vec<&'static str>);
+
+fn cuts() -> [Cut; 4] {
+    let of_processes = "KPI_ProcTop.txt, KPI_StartupTop or KPI_MemoryTop file";
+    let but_cpu = [&[MEMORY, PROCESS_TOP][..], &MEMORY_TOP].concat();
+    let but_memory = [&[CPU, PROCESS_TOP][..], &MEMORY_TOP].concat();
+    [
+        ("sysStat.csv", 1, CPU, but_cpu),
+        ("sysMem.csv", 1, MEMORY, but_memory.clone()),
+        ("sysMem.csv", 0, MEMORY, but_memory),
+        ("sysProc.csv", 1, of_processes, vec![CPU, MEMORY]),
+    ]
+}
+
+/// The names of the KPI files in `directory`, sorted.
+fn kpi_files(directory: &Path) -> Vec<String> {
+    support::directories(directory)
+        .iter()
+        .map(|file| {
+            let name = file.file_name().expect("a name");
+            name.to_string_lossy().into_owned()
+        })
+        .filter(|name| name.starts_with("KPI_"))
+        .collect()
+}
+
+fn sorted(names: &[&str]) -> Vec<String> {
+    let mut names: Vec<String> = names.iter().map(|&name| name.to_owned()).collect();
+    names.sort();
+    names
+}
+
+/// @verifies: REQ-KPI-010 -- trigger "a CSV file of a recording holds no sample", asserts response
+///     "write the KPI files that need only the other CSV files"
+///
+/// STATEMENT: When a CSV file of a recording holds no sample, the KPI summary shall write the KPI
+/// files that need only the other CSV files.
 #[test]
-fn a_file_without_samples() {
-    for (name, keep) in [("sysMem.csv", 0), ("sysMem.csv", 1), ("sysProc.csv", 1)] {
+fn req_req_kpi_010_a_file_without_samples() {
+    for (empty, lines, missing, written) in cuts() {
+        // Given: a recording with one CSV file that holds no sample
         let dir = TempDir::new().expect("temporary directory");
         let directory = recording(dir.path(), 10, NEW_KERNEL);
-        let file = directory.join(name);
-        let text: String = lines_of(&file)
+        cut(&directory.join(empty), lines);
+
+        // When: it is summarised
+        let (code, out, err) = summary(&directory);
+
+        // Then: the files that need only the other files are written, and a note names the rest
+        let note = format!("note: {empty} holds no sample, so there is no {missing}\n");
+        assert_eq!((code, err), (0, note));
+        let paths: String = written
             .iter()
-            .take(keep)
-            .map(|l| format!("{l}\n"))
+            .map(|name| format!("{}\n", directory.join(name).display()))
             .collect();
-        fs::write(&file, text).expect("own directory");
-
-        let (code, _, err) = summary(&directory);
-
-        assert_eq!(
-            (code, err),
-            (1, format!("error: {}: holds no sample\n", file.display()))
-        );
-        assert!(!directory.join(CPU).exists());
+        assert_eq!(out, paths, "{empty}");
+        assert_eq!(kpi_files(&directory), sorted(&written), "{empty}");
     }
+}
+
+/// @verifies: REQ-KPI-011 -- trigger "a summary leaves out a KPI file", asserts response "remove
+///     the one of an earlier summary from the result directory"
+///
+/// STATEMENT: When a summary leaves out a KPI file, the KPI summary shall remove the one of an
+/// earlier summary from the result directory.
+#[test]
+fn req_req_kpi_011_file_of_an_earlier_summary() {
+    for (empty, lines, _, written) in cuts() {
+        // Given: a recording summarised while all its files held samples, then one file emptied
+        let dir = TempDir::new().expect("temporary directory");
+        let directory = recording(dir.path(), 10, NEW_KERNEL);
+        assert_eq!(summary(&directory).0, 0);
+        fs::write(directory.join(STARTUP_60), "old").expect("own directory");
+        cut(&directory.join(empty), lines);
+
+        // When: it is summarised again
+        let code = summary(&directory).0;
+
+        // Then: no left-out file of the earlier summary stays; the recording does
+        assert_eq!(code, 0);
+        assert_eq!(kpi_files(&directory), sorted(&written), "{empty}");
+        for name in ["sysStat.csv", "sysMem.csv", "sysProc.csv", "test.log"] {
+            assert!(directory.join(name).exists(), "{empty}: {name}");
+        }
+    }
+}
+
+#[test]
+fn an_older_file_that_cannot_be_removed_is_an_error() {
+    // Claims: none (internal contract)
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    let older = directory.join(STARTUP_60);
+    fs::create_dir(&older).expect("own directory");
+
+    let (code, out, err) = summary(&directory);
+
+    assert_eq!((code, out.as_str()), (1, ""));
+    let start = format!("error: {}: ", older.display());
+    assert!(err.starts_with(&start), "{err}");
+}
+
+#[test]
+fn a_summary_that_cannot_calculate_leaves_the_older_files() {
+    // Claims: none (internal contract)
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    assert_eq!(summary(&directory).0, 0);
+    let read_all = || -> Vec<(String, String)> {
+        kpi_files(&directory)
+            .into_iter()
+            .map(|name| {
+                let text = fs::read_to_string(directory.join(&name)).expect("a KPI file");
+                (name, text)
+            })
+            .collect()
+    };
+    let before = read_all();
+    cut(&directory.join("sysMem.csv"), 1);
+    change(&directory, "sysStat.csv", ";2300;40;530;", ";2300;530;");
+
+    let (code, _, err) = summary(&directory);
+
+    assert_eq!(code, 1, "{err}");
+    assert_eq!(read_all(), before);
+}
+
+#[test]
+fn a_recording_without_any_sample() {
+    // Claims: none (internal contract)
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    for file in ["sysStat.csv", "sysMem.csv", "sysProc.csv", "sysSmaps.csv"] {
+        cut(&directory.join(file), 1);
+    }
+
+    let (code, out, err) = summary(&directory);
+
+    let error = format!("error: {}: holds no sample\n", directory.display());
+    assert_eq!((code, out.as_str(), err), (1, "", error));
 }
 
 #[test]
@@ -501,7 +641,7 @@ fn process_recording(
     all.extend(args);
     let outcome = record(dir, &all, &device, &FakeClock::new());
     assert_eq!(outcome.code, 0, "{}", outcome.err);
-    outcome.result().to_owned()
+    without_kpi_files(outcome.result())
 }
 
 /// A recording of [`PROCESS_SAMPLES`] and [`process_memory`].

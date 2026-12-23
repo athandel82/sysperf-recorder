@@ -6,7 +6,8 @@ What works today: the scenarios `base_load`, `short`, `startup`, `top_compare` a
 memory, the processes and the memory of each process per library**, of **the machine the program runs on** or of **a
 device reached over SSH or ADB**.
 For `startup` also the **DLT messages** of the device can be recorded (`--dlt`).
-The command `summary` calculates the **CPU load, the memory usage, the process KPIs and the startup KPIs** of a recording.
+After a successful recording `test` calculates the **CPU load, the memory usage, the process KPIs and the startup KPIs**; the
+command `summary` does so for an older recording.
 The plots are not there yet.
 
 ## Use
@@ -86,6 +87,9 @@ local command may keep running. In a shell loop add `|| break` after the command
 | `--no-memory` | do not record the memory of the single processes | it is recorded |
 | `-f`, `--file` | path on the device of the file that `fsread_stress` reads; mandatory for it, refused for other scenarios | none |
 | `--dlt` | record the [DLT messages](#dlt-messages) of the device; only for `startup` | not recorded |
+
+After a successful recording the [KPI files](#summary) lie beside the CSV files. When they cannot be written, the command
+exits with 1; the recording stays.
 
 ## Recording the startup
 
@@ -228,6 +232,7 @@ holds:
 | `test.log` | what was recorded, from which device, and how it ended |
 | `top.txt` | only for `top_compare`: the output of the device's `top` after each CPU sample |
 | `Startup_Log.dlt` | only with `--dlt`: the [DLT messages](#dlt-messages) of the device |
+| `KPI_*.txt` | after a successful recording, or written by `summary`: the [KPI files](#summary) |
 
 In the CSV files fields are separated by `;` (a `;` or control character inside a value is written as `_`), and all start
 with these columns:
@@ -283,14 +288,25 @@ ended by force, or the power was lost).
 cargo run --release -- summary result/20260102030405_IDLE
 ```
 
-The command reads the four CSV files of a result directory, needs no device, writes its KPI files into that directory
+`test` writes the KPI files itself when the recording has succeeded, for every scenario; it prints only the path of the
+result directory. The command `summary` is needed for a failed or incomplete recording, or after the CSV files were
+edited. It reads the four CSV files of a result directory, needs no device, writes the KPI files into that directory
 (replacing older ones) and prints their paths. They are text tables with columns separated by spaces; `NaN` marks a value
 that cannot be calculated, such as the CPU load when the only sample of a phase is the first of the recording.
 `KPI_CpuLoad.txt` and `KPI_MemoryUsage.txt` have one row for each phase that has samples in the CSV file, so `Test_Start`
 and `Test_End` have none, and values with two decimals.
 
-A recording that failed can be summarised. One made with the Python tool cannot (its values are wrong); the first line of
+A recording that failed or is incomplete can be summarised; a note on standard error then says so, with the cause of a
+failure, and the exit status stays 0. One made with the Python tool cannot (its values are wrong); the first line of
 `test.log` tells them apart. A last CSV row without its line break is left out.
+
+A CSV file without a sample (only its column names, or not even a line) costs only the KPI files that need it: the others
+are written, and a note names the empty file and what is missing. When `sysStat.csv`, `sysMem.csv` and `sysProc.csv` are
+all without a sample, the summary fails. An empty `sysSmaps.csv` gives no note, since process memory is often left out on
+purpose; its rows are not read when `sysProc.csv` holds no sample. A missing CSV file is an error.
+
+A KPI file of an earlier summary that this one does not write is removed, so that old values are not taken for new ones.
+Only files with the names of this section are touched. A summary that cannot calculate a value changes nothing.
 
 `KPI_CpuLoad.txt`:
 
@@ -393,7 +409,7 @@ and only `..._Delta` is a difference.
 | Code | Meaning |
 |---|---|
 | 0 | the command succeeded |
-| 1 | it failed, a recording was interrupted or a result file is missing at its end; the cause is one line on standard error, and rows already written are kept |
+| 1 | it failed, a recording was interrupted, a result file is missing at its end or the summary after a successful recording failed; the cause is one line on standard error, and rows already written are kept |
 | 2 | wrong arguments |
 
 ## Documentation

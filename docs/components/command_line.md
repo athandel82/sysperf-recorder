@@ -1,6 +1,6 @@
 # command_line
 
-- **Responsibility** — Reads the arguments, runs the scenario and its phases or the summary, prints messages, sets the exit code. Knows no `/proc` and no file format.
+- **Responsibility** — Reads the arguments, runs the scenario and its phases, and the summary, alone or after a recording, prints messages, sets the exit code. Knows no `/proc` and no file format.
 - **Purpose** — One place where user input and errors meet the user.
 - **Interface**
   - Entry: run — the program passes its arguments and a System, and gets the exit code
@@ -20,3 +20,4 @@
 - **External packages** — `clap`, `thiserror`
 - **Decisions**
   - The device connection, DLT receiver, clock and output streams a command uses enter through `System` — a test replaces them without patching.
+  - A failed recording is not summarised by `test` — its error is the message that counts.

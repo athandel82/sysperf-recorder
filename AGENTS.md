@@ -23,7 +23,7 @@ Records CPU, memory and process data of Linux devices and summarises it. Rust su
   -D clippy::panic -D clippy::unreachable -D clippy::todo -D clippy::unimplemented -D clippy::dbg_macro
   -D clippy::indexing_slicing -D clippy::string_slice -D clippy::mem_forget -D clippy::exit -D unreachable_pub
   -D clippy::print_stdout`
-- End-to-end tests against a real system (planned, none yet): `cargo test -- --ignored`
+- End-to-end tests against this machine (`tests/e2e/`, about 15 s): `cargo test -- --ignored`
 
 ## Documentation
 

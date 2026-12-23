@@ -161,7 +161,9 @@ fn req_req_con_002_ssh_device() {
                 return Reply::healthy(command);
             }
             Reply::Output {
-                stdout: format!("{number}.25 0.50\ncpu 11 12 13 14\ncpu0 1\nMemTotal: 1 kB\n"),
+                stdout: format!(
+                    "{number}.25 0.50\ncpu 11 12 13 14\ncpu0 1\nMemTotal: 1 kB\nMemFree: 1 kB\nMemAvailable: 1 kB\n"
+                ),
                 stderr: String::new(),
                 status: 0,
             }
@@ -587,7 +589,9 @@ fn req_req_con_013_device_restart() {
         .with_uptimes([uptime("20.00")])
         .answering("reboot", [Err(lost())]);
     let running = FakeDevice::new([]).with_uptimes([uptime("21.00")]);
-    let sample = "21.50 1.00\ncpu 1 2 3 4\ncpu0 1\nMemTotal: 1 kB\n".to_owned();
+    let sample =
+        "21.50 1.00\ncpu 1 2 3 4\ncpu0 1\nMemTotal: 1 kB\nMemFree: 1 kB\nMemAvailable: 1 kB\n"
+            .to_owned();
     let restarted = FakeDevice::new([Ok(sample)]).with_uptimes([uptime("21.00")]);
     let times = RefCell::new(Vec::new());
     let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {

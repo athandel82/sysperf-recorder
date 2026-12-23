@@ -2,10 +2,12 @@
 
 **Status:** Proposed
 
-Unit, component, property and acceptance tests exist. Three test targets carry no requirement link: `tests/parity_system.rs` checks a whole recording
+Unit, component, property, acceptance and end-to-end tests exist. Four test targets carry no requirement link: `tests/parity_system.rs` checks a whole recording
 against the Python tool's file names and column names, with a new and an old kernel; `tests/scenarios_system.rs` runs the built program with each
 scenario over a local, an SSH and an ADB connection; `tests/kpi_system.rs` compares every line of every KPI file of two
-recordings, with a new kernel on 4 cores and an old one on 2, with values calculated by hand. A folder or file marked "planned" is created with its first test; planned folders are named
+recordings, with a new kernel on 4 cores and an old one on 2, with values calculated by hand; `tests/e2e/` records this
+machine with the built program over a local connection, keeps one core busy meanwhile and checks the KPI files against
+its own readings of `/proc`. It needs only this machine, about 15 seconds, and touches nothing outside it. A folder or file marked "planned" is created with its first test; planned folders are named
 relative to `tests/`.
 
 ## Test levels and entry points
@@ -16,7 +18,7 @@ relative to `tests/`.
 | Component | `tests/component/` | the component's public interface | `cargo test` |
 | Multi-component | planned: `multi_component/` | `run(args)` of the library, or the built binary | `cargo test` |
 | Acceptance | top level of `tests/` (`<spec>_system.rs`; planned: `<spec>_component.rs`) | as for its kind | `cargo test` |
-| E2E | planned: `e2e/` (`#[ignore]`) | the binary on a real system | on demand, `cargo test -- --ignored` |
+| E2E | `e2e/` (`#[ignore]`) | the binary on a real system | on demand and in the audit gate, `cargo test -- --ignored` |
 | Property | `tests/property/` | the public parsers on generated texts | `cargo test` |
 | Fuzz (optional) | planned: `fuzz/` | the entry point under mutated seed inputs | not planned until there is an input |
 | Compat (optional) | planned: `compat/` | the reader of a format another tool owns | not planned until there is one |
@@ -68,14 +70,15 @@ This repository holds no check of the floor. The workspace it is developed in me
 before a commit, and fails below a floor.
 
 - Measured levels: unit, component, property, acceptance, and multi-component once it exists.
+  End-to-end tests are not measured: they are left out of the coverage build (`#![cfg(not(coverage))]`).
 - Floors: 96.5 percent of lines with the test files counted, 98 percent of the lines of `src/` alone (its unit tests
   included), both measured with `cargo llvm-cov`.
 - Ratchet: only raise them.
 
 ## E2E scope
 
-- What only a real system can show (real hardware, kernel or OS data, once the program reads any). Run on demand by
-  the developer; no external service cost.
+- What only a real system can show (real hardware, kernel or OS data): so far a recording of this machine and its KPIs
+  (`tests/e2e/`). Run on demand by the developer; no external service cost.
 
 ## Open gaps
 

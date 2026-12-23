@@ -26,24 +26,12 @@ impl CsvTable {
         })
     }
 
-    /// As [`CsvTable::all_rows`], of a file that holds at least one row.
-    pub(super) fn rows<T>(
-        &self,
-        read: impl Fn(&Row) -> Result<T, String>,
-    ) -> Result<Vec<T>, SummaryError> {
-        let rows = self.all_rows(read)?;
-        if rows.is_empty() {
-            return Err(SummaryError::Empty(self.path.clone()));
-        }
-        Ok(rows)
-    }
-
     /// The value `read` makes of each row; its error says what the row should hold. A last line
     /// without its line break is left out: the recording ended while it was written.
     ///
     /// @satisfies: REQ-KPI-005 -- trigger "a row of a CSV file cannot be read", response "fail with
     ///     an error naming the file and the line"
-    pub(super) fn all_rows<T>(
+    pub(super) fn rows<T>(
         &self,
         read: impl Fn(&Row) -> Result<T, String>,
     ) -> Result<Vec<T>, SummaryError> {

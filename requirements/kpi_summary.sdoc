@@ -52,7 +52,7 @@ Used by: the command line; testers read the files.
 Main features:
 - System KPIs: the CPU load and the memory usage of each phase.
 - Process KPIs: the busiest processes, over the recording and during the startup, and the memory of each process.
-- Unusable Recordings: when nothing is calculated.
+- Incomplete and Unusable Recordings: what is calculated from a part, and when nothing is.
 
 Terms: see the glossary.
 
@@ -149,7 +149,29 @@ COMMENT: KPI_MemoryTop_HeapTotal.txt and KPI_MemoryTop_AnonTotal.txt hold the co
 [[/SECTION]]
 
 [[SECTION]]
-TITLE: Unusable Recordings
+TITLE: Incomplete and Unusable Recordings
+
+[REQUIREMENT]
+UID: REQ-KPI-010
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: CSV file without samples
+STATEMENT: When a CSV file of a recording holds no sample, the KPI summary shall write the KPI files that need only the other CSV files.
+RATIONALE: A recording that failed early would have no KPI at all, although it holds samples.
+COMMENT: A note on standard error names the empty file and the missing KPI file. Without a sample in sysStat.csv, sysMem.csv and sysProc.csv the summary fails.
+
+[REQUIREMENT]
+UID: REQ-KPI-011
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: KPI file of an earlier summary
+STATEMENT: When a summary leaves out a KPI file, the KPI summary shall remove the one of an earlier summary from the result directory.
+RATIONALE: The tester would take the old values for those of the present data.
+COMMENT: A summary that fails because a value cannot be calculated leaves all files as they are.
 
 [REQUIREMENT]
 UID: REQ-KPI-004

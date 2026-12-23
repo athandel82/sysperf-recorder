@@ -44,7 +44,7 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Record a scenario.
+    /// Record a scenario and, after a successful recording, write its KPI files.
     Test {
         /// The scenario to run.
         scenario: Scenario,
@@ -187,7 +187,9 @@ pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
                 command: Command::Summary { directory },
             },
             _,
-        )) => run_summary(&directory, system.out),
+        )) => {
+            write_summary(&directory, &mut system).and_then(|files| print_paths(&files, system.out))
+        }
         Err(usage) if usage.use_stderr() => {
             // A failed write to `err` is ignored: nothing is left to report it to.
             let _ = write!(system.err, "{}", usage.render());
@@ -255,7 +257,8 @@ fn record_phases(session: &mut CaptureSession, test: &Test) -> Result<(), Captur
     session.record_snapshot(test.process_memory)
 }
 
-/// Records a scenario, for `startup` after a restart of the device, and prints where the result is.
+/// Records a scenario, for `startup` after a restart of the device, prints where the result is and
+/// writes the KPI files of a successful recording.
 ///
 /// @satisfies: REQ-CLI-001 -- response "record the named scenario under the given recording name
 ///     and for the given recording time" via `CaptureSession::create` and `record_cyclic`
@@ -263,6 +266,8 @@ fn record_phases(session: &mut CaptureSession, test: &Test) -> Result<(), Captur
 ///     response "restart the device before the recording" via `restart`
 /// @satisfies: REQ-CLI-009 -- trigger "the scenario startup is given for the machine the program
 ///     runs on", response "print a note on standard error that the machine is not restarted"
+/// @satisfies: REQ-CLI-010 -- trigger "a recording ends without an error", response "write the KPI
+///     files of the recording into its result directory" via `write_summary`
 fn run_scenario(test: &Test, config: &Path, system: &mut System) -> Result<(), Failure> {
     let (connect, clock) = (system.connect, system.clock);
     let configuration = Configuration::load(config)?;
@@ -304,15 +309,30 @@ fn run_scenario(test: &Test, config: &Path, system: &mut System) -> Result<(), F
     let printed = writeln!(system.out, "{}", directory.display()); // @satisfies: REQ-CLI-002 -- response "print the path of its result directory"
 
     recorded?;
-    printed.map_err(Failure::Output)
+    printed.map_err(Failure::Output)?;
+    write_summary(&directory, system)?;
+    Ok(())
 }
 
-/// Summarises a recording and prints where its KPI files are.
+/// Writes the KPI files of a recording, prints the notes about them on standard error and returns
+/// their paths.
+///
+/// @satisfies: REQ-CLI-011 -- response "print a note on standard error"
+fn write_summary(directory: &Path, system: &mut System) -> Result<Vec<PathBuf>, Failure> {
+    let summary = summarise(directory)?;
+    for note in &summary.notes {
+        // A failed write is ignored: the note is no reason to lose the KPI files.
+        let _ = writeln!(system.err, "note: {note}");
+    }
+    Ok(summary.files)
+}
+
+/// Prints where the KPI files are.
 ///
 /// @satisfies: REQ-CLI-007 -- trigger "the summary command is given", response "print the path of
 ///     each KPI file written for the named result directory"
-fn run_summary(directory: &Path, out: &mut dyn Write) -> Result<(), Failure> {
-    for file in summarise(directory)? {
+fn print_paths(files: &[PathBuf], out: &mut dyn Write) -> Result<(), Failure> {
+    for file in files {
         writeln!(out, "{}", file.display()).map_err(Failure::Output)?;
     }
     Ok(())

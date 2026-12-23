@@ -40,7 +40,7 @@ fn sample(kernel: Kernel) -> Result<String, ConnectionError> {
         Kernel::Old => "",
     };
     Ok(format!(
-        "1000.00 500.00\n{}MemTotal: 101 kB\nMemFree: 102 kB\n{available}Active(anon): 109 kB\n\
+        "1000.00 500.00\n{}MemTotal: 101 kB\nMemFree: 102 kB\n{available}Buffers: 104 kB\nCached: 105 kB\nShmem: 123 kB\nActive(anon): 109 kB\n\
          Inactive(anon): 110 kB\n",
         cpu_lines(kernel)
     ))
@@ -140,6 +140,14 @@ fn a_recording_has_the_files_and_columns_of_the_python_tool() {
             assert_eq!(
                 files,
                 [
+                    "KPI_CpuLoad.txt",
+                    "KPI_MemoryTop_AnonDelta.txt",
+                    "KPI_MemoryTop_AnonTotal.txt",
+                    "KPI_MemoryTop_HeapDelta.txt",
+                    "KPI_MemoryTop_HeapTotal.txt",
+                    "KPI_MemoryTop_Total.txt",
+                    "KPI_MemoryUsage.txt",
+                    "KPI_ProcTop.txt",
                     "sysMem.csv",
                     "sysProc.csv",
                     "sysSmaps.csv",

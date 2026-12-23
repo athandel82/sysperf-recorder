@@ -196,7 +196,20 @@ fn check(connection: Connection, scenario: Scenario, dlt: bool) {
         "sysSmaps.csv",
         "testinfo.yaml",
         "test.log",
+        "KPI_CpuLoad.txt",
+        "KPI_MemoryUsage.txt",
+        "KPI_ProcTop.txt",
+        "KPI_MemoryTop_HeapTotal.txt",
+        "KPI_MemoryTop_HeapDelta.txt",
+        "KPI_MemoryTop_AnonTotal.txt",
+        "KPI_MemoryTop_AnonDelta.txt",
+        "KPI_MemoryTop_Total.txt",
     ];
+    let restarts = scenario == Scenario::Startup && connection != Connection::Local;
+    if restarts {
+        // The restarted device is up for 5 seconds; this machine for longer than 120.
+        files.extend(["KPI_StartupTop_60.txt", "KPI_StartupTop_120.txt"]);
+    }
     if scenario == Scenario::TopCompare {
         files.push("top.txt");
         let top = fs::read_to_string(result.join("top.txt")).expect("top.txt");
@@ -266,7 +279,6 @@ fn check(connection: Connection, scenario: Scenario, dlt: bool) {
     assert!(log.contains("Recording ended"), "{log}");
 
     // Only a startup of another machine restarts it.
-    let restarts = scenario == Scenario::Startup && connection != Connection::Local;
     assert_eq!(dir.join("restarted").exists(), restarts);
     let uptime = &rows(&result.join("sysStat.csv"))[0][2];
     assert_eq!(uptime, if restarts { "5.00" } else { "1000.00" });

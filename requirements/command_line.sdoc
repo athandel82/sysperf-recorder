@@ -50,7 +50,7 @@ Purpose: the one place where a tester's input and the program's errors meet the 
 Used by: testers and test automation, through the sysperf-recorder program.
 
 Main features:
-- Commands: running a scenario, summarising a recording.
+- Commands: running a scenario and summarising it, summarising an older recording.
 - Messages: where the result is and why a command failed.
 
 Terms: see the glossary.
@@ -119,6 +119,17 @@ RATIONALE: The tester would have to search for the new files among those of the 
 COMMENT: The KPI files lie in the result directory; older ones are replaced. The Python tool prints one sentence.
 
 [REQUIREMENT]
+UID: REQ-CLI-010
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Summary after a recording
+STATEMENT: When a recording ends without an error, the command line shall write the KPI files of the recording into its result directory.
+RATIONALE: The tester would have to start a second command after every recording.
+COMMENT: The files of the summary command. A failed recording is summarised with that command.
+
+[REQUIREMENT]
 UID: REQ-CLI-008
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
@@ -165,5 +176,16 @@ TITLE: Startup of this machine
 STATEMENT: When the scenario startup is given for the machine the program runs on, the command line shall print a note on standard error that the machine is not restarted.
 RATIONALE: The tester would take a recording of a running machine for its startup.
 COMMENT: The recording starts at once. To record the startup, start the program when the machine starts.
+
+[REQUIREMENT]
+UID: REQ-CLI-011
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Note on an unsuccessful recording
+STATEMENT: When a failed or incomplete recording is summarised, the command line shall print a note on standard error that the recording failed or is incomplete.
+RATIONALE: The tester would take the KPIs of a part of the test for those of the whole.
+COMMENT: The terms failed recording and incomplete recording are defined in the glossary. The note gives the cause of a failure. The exit code stays 0.
 
 [[/SECTION]]

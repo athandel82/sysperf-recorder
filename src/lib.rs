@@ -17,7 +17,7 @@ pub use device_connection::{
     ConnectOptions, ConnectionError, DeviceConnection, DltReceiver, connect, dlt_receiver, restart,
 };
 pub use interrupt::{Interrupt, Interrupted};
-pub use kpi_summary::{SummaryError, summarise};
+pub use kpi_summary::{Summary, SummaryError, summarise};
 pub use proc_data::{
     CpuSample, LibraryMemory, MemorySample, ProcDataError, ProcessMemory, ProcessSample,
     ProcessStat, uptime,

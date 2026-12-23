@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use sysperf_recorder::{ConnectionError, DeviceConnection, Host};
 
-use super::{FakeClock, FakeDevice, lines_of, local_config, run_args, run_config};
+use super::{FakeClock, FakeDevice, directories, lines_of, local_config, run_args, run_config};
 
 /// A process in one process sample: ID, start time, name, `utime` and `stime`.
 pub type Listed = (u32, u64, &'static str, u64, u64);
@@ -53,6 +53,17 @@ pub fn summary(directory: &Path) -> (u8, String, String) {
     run_args(&["summary", directory], &connect, &FakeClock::new())
 }
 
+/// Removes the KPI files that `test` wrote, so that a test sees only those of its own summary.
+pub fn without_kpi_files(directory: &Path) -> PathBuf {
+    for file in directories(directory) {
+        let name = file.file_name().expect("a name").to_string_lossy();
+        if name.starts_with("KPI_") {
+            fs::remove_file(&file).expect("own directory");
+        }
+    }
+    directory.to_owned()
+}
+
 /// The fields of the lines of a KPI file.
 pub fn fields(file: &Path) -> Vec<Vec<String>> {
     lines_of(file)
@@ -92,5 +103,5 @@ pub fn record_scenario(
     all.extend(args);
     let outcome = run_config(dir, &local_config(dir), &all, &connect, &FakeClock::new());
     assert_eq!(outcome.code, 0, "{}", outcome.err);
-    outcome.result().to_owned()
+    without_kpi_files(outcome.result())
 }

@@ -170,6 +170,11 @@ fn changes(content: Content, rows: &[LibraryRow]) -> Vec<Change> {
         .collect()
 }
 
+/// The names of the memory files.
+pub(super) fn file_names() -> impl Iterator<Item = &'static str> {
+    FILES.iter().map(|(name, _, _)| *name)
+}
+
 /// The name and the content of each memory file; none for a recording without process memory.
 pub(super) fn tables(rows: &[LibraryRow], processes: &Processes) -> Vec<(&'static str, String)> {
     if rows.is_empty() {

@@ -53,7 +53,12 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | Kernel threads and zombies are not asked for their memory | they have none of their own |
 | `idle_proc` of `sysSmaps.csv` is the idle share since the previous snapshot, empty in the first | Python gives the average since boot, not divided by the number of cores |
 | In a snapshot the process sample is taken before the process memory sample | the memory rows need its names; Python's `Test_Start` reads the memory first |
-| `test` does not write the summary files; the command `summary` writes them. The plots are missing so far | the rest of the summary is not ported yet |
+| The summary that `test` writes has no plots so far | the rest of the summary is not ported yet |
+| `test` writes the KPI files after `startup` too | Python calls `deinit(False)` there and writes none; the startup KPIs are what such a recording is made for |
+| A failed recording is not summarised by `test`; `summary` does it on request | the error of the recording is the message that counts |
+| A summary that fails after a successful recording makes `test` exit with 1 | automation expects the KPI files |
+| `summary` of a failed or incomplete recording says so in a note | Python says nothing, and the KPIs of a part of the test look like those of the whole |
+| KPI files of an earlier summary that are not written again are removed | Python leaves them, and old values look like new ones |
 | The CPU load of a KPI file is 100 minus `idle_proc`, which is divided by the number of cores | Python's idle share gives values such as -1824 % |
 | The mean CPU load is weighted by the length of the intervals | a skipped sample makes an interval longer, which must count for the time it covers |
 | `CpuLoad2.mean` counts `nice` and `steal` | both are CPU time that is not idle |
@@ -62,7 +67,8 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | `MemTotal(MB)` is the mean over the rows; Python takes the first row | the columns of a row then fit together |
 | The KPI files have no row numbers and two decimals | the row number means nothing |
 | Recordings of the Python tool are refused | its `sysMem.csv` is filled by position and its `idle_proc` is not divided by the cores; neither can be repaired |
-| An unreadable row, or a missing or empty file (except an empty `sysSmaps.csv`: process memory was left out), is an error with exit status 1 | Python logs it and goes on, and the KPIs would be wrong without a sign |
+| An unreadable row, or a missing or unreadable file, is an error with exit status 1 | Python logs it and goes on, and the KPIs would be wrong without a sign |
+| A CSV file without a sample costs only its own KPI files, with a note; only without any sample does the summary fail | a recording that failed early still has values |
 | `summary` prints the path of each KPI file | the tester need not search for them |
 | `CPU_%` of `KPI_ProcTop.txt` is in percent of one core, with 100 clock ticks per second | Python divides ticks by seconds without the tick rate, which is 100 times too high |
 | A process is its ID and start time, listed under its last name | Python groups by ID and name, so a reused ID gives a nonsense difference and a renamed process two rows |

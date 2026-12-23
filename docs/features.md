@@ -21,9 +21,9 @@ Get the few numbers that describe a recording.
 
 | ID | Sub-feature | Status | Capabilities | Surfaces |
 |---|---|---|---|---|
-| `FEAT-SYSPERF-SUMMARY-CPU` | CPU load | Experimental | see how busy the device was in each phase | `summary`, `KPI_CpuLoad.txt` |
-| `FEAT-SYSPERF-SUMMARY-MEMORY` | Memory usage | Experimental | see how much memory was used in each phase | `summary`, `KPI_MemoryUsage.txt` |
-| `FEAT-SYSPERF-SUMMARY-PROCESS` | Process KPIs | Experimental | find the processes that use the most CPU time; find the processes that use the most CPU time while the device starts; see whose memory grows | `summary`, `KPI_ProcTop.txt`, `KPI_StartupTop_*.txt`, `KPI_MemoryTop_*.txt` |
+| `FEAT-SYSPERF-SUMMARY-CPU` | CPU load | Experimental | see how busy the device was in each phase | `test`, `summary`, `KPI_CpuLoad.txt` |
+| `FEAT-SYSPERF-SUMMARY-MEMORY` | Memory usage | Experimental | see how much memory was used in each phase | `test`, `summary`, `KPI_MemoryUsage.txt` |
+| `FEAT-SYSPERF-SUMMARY-PROCESS` | Process KPIs | Experimental | find the processes that use the most CPU time; find the processes that use the most CPU time while the device starts; see whose memory grows | `test`, `summary`, `KPI_ProcTop.txt`, `KPI_StartupTop_*.txt`, `KPI_MemoryTop_*.txt` |
 
 ## `FEAT-SYSPERF-DEVICE` Devices (Experimental)
 

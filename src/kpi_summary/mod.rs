@@ -42,7 +42,7 @@ pub enum SummaryError {
     /// The directory holds a recording of another program, such as the Python tool.
     #[error("{}: not written by sysperf-recorder; only its own recordings can be summarised", .0.display())]
     Foreign(PathBuf),
-    /// A CSV file holds no sample.
+    /// No CSV file of the result directory holds a sample.
     #[error("{}: holds no sample", .0.display())]
     Empty(PathBuf),
     /// A line of a CSV file is not as this program writes it.
@@ -57,44 +57,135 @@ pub enum SummaryError {
     },
 }
 
-/// Writes the KPI files of the recording in `directory` into it, replacing older ones, and
-/// returns their paths. Nothing is written unless all values can be calculated.
+/// What [`summarise`] made of a recording.
+#[derive(Debug)]
+pub struct Summary {
+    /// The paths of the KPI files written.
+    pub files: Vec<PathBuf>,
+    /// What a reader of the files has to know, one line each: the recording is not complete, or a
+    /// KPI file is missing because there is no sample for it.
+    pub notes: Vec<String>,
+}
+
+/// Writes the KPI files of the recording in `directory` into it, replacing older ones. A KPI file
+/// without a sample to calculate it from is left out, and an older one of that name is removed.
+/// Nothing is written unless all values can be calculated.
 ///
 /// # Errors
 ///
 /// [`SummaryError`] when the directory holds no recording of this program, a CSV file cannot be
-/// read, one that must hold a sample holds none, or a KPI file cannot be written.
-pub fn summarise(directory: &Path) -> Result<Vec<PathBuf>, SummaryError> {
-    check_origin(&directory.join("test.log"))?;
-    let samples = CsvTable::read(&directory.join("sysStat.csv"))?.rows(CpuRow::read)?;
-    let load = cpu::table(&cpu_loads(&samples));
-    let samples = CsvTable::read(&directory.join("sysMem.csv"))?.rows(MemoryRow::read)?;
-    let usage = memory::table(&memory_usages(&samples));
-    let samples = CsvTable::read(&directory.join("sysProc.csv"))?.rows(ProcessRow::read)?;
-    let top = processes::table(&process_loads(&samples));
+/// read, none holds a sample, or a KPI file cannot be written.
+///
+/// @satisfies: REQ-KPI-010 -- trigger "a CSV file of a recording holds no sample", response "write
+///     the KPI files that need only the other CSV files"
+/// @satisfies: REQ-KPI-011 -- trigger "a summary leaves out a KPI file", response "remove the one
+///     of an earlier summary from the result directory"
+pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
+    let log = directory.join("test.log");
+    let log_text = fs::read_to_string(&log).map_err(file_error(&log))?;
+    check_origin(&log, &log_text)?;
+    let read = |name: &str| CsvTable::read(&directory.join(name));
+    let cpu_rows = read("sysStat.csv")?.rows(CpuRow::read)?;
+    let memory_rows = read("sysMem.csv")?.rows(MemoryRow::read)?;
+    let process_rows = read("sysProc.csv")?.rows(ProcessRow::read)?;
+    let processes = Processes::of(&process_rows);
+    let libraries = read("sysSmaps.csv")?;
+    // Without a row when the process memory was left out of the recording. Its rows mean nothing
+    // without those of the processes.
+    let libraries = if process_rows.is_empty() {
+        Vec::new()
+    } else {
+        libraries.rows(|row| LibraryRow::read(row, &processes))?
+    };
+
+    let mut notes: Vec<String> = unfinished(&log_text).into_iter().collect();
+    let mut tables = Vec::new();
+    for (source, name, missing, empty, table) in [
+        (
+            "sysStat.csv",
+            "KPI_CpuLoad.txt",
+            "KPI_CpuLoad.txt",
+            cpu_rows.is_empty(),
+            cpu::table(&cpu_loads(&cpu_rows)),
+        ),
+        (
+            "sysMem.csv",
+            "KPI_MemoryUsage.txt",
+            "KPI_MemoryUsage.txt",
+            memory_rows.is_empty(),
+            memory::table(&memory_usages(&memory_rows)),
+        ),
+        (
+            "sysProc.csv",
+            "KPI_ProcTop.txt",
+            "KPI_ProcTop.txt, KPI_StartupTop or KPI_MemoryTop file",
+            process_rows.is_empty(),
+            processes::table(&process_loads(&process_rows)),
+        ),
+    ] {
+        if empty {
+            notes.push(format!(
+                "{source} holds no sample, so there is no {missing}"
+            ));
+        } else {
+            tables.push((name, table));
+        }
+    }
+    if tables.is_empty() {
+        return Err(SummaryError::Empty(directory.to_owned()));
+    }
     // No file for a window without a sample.
-    let startup = STARTUP_WINDOWS.iter().filter_map(|&(name, window)| {
-        let loads = startup_loads(&samples, window)?;
+    tables.extend(STARTUP_WINDOWS.iter().filter_map(|&(name, window)| {
+        let loads = startup_loads(&process_rows, window)?;
         Some((name, startup::table(&loads)))
-    });
-    let processes = Processes::of(&samples);
-    // Without a row when the process memory was left out of the recording.
-    let libraries = CsvTable::read(&directory.join("sysSmaps.csv"))?
-        .all_rows(|row| LibraryRow::read(row, &processes))?;
-    [
-        ("KPI_CpuLoad.txt", load),
-        ("KPI_MemoryUsage.txt", usage),
-        ("KPI_ProcTop.txt", top),
-    ]
-    .into_iter()
-    .chain(startup)
-    .chain(process_memory::tables(&libraries, &processes))
-    .map(|(name, text)| {
+    }));
+    tables.extend(process_memory::tables(&libraries, &processes));
+
+    // An older file beside the new ones would be taken for one of them.
+    for name in file_names().filter(|name| !tables.iter().any(|(written, _)| written == name)) {
+        let path = directory.join(name);
+        match fs::remove_file(&path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                return Err(file_error(&path)(error));
+            }
+            _ => {}
+        }
+    }
+    let mut files = Vec::new();
+    for (name, text) in tables {
         let path = directory.join(name);
         fs::write(&path, text).map_err(file_error(&path))?;
-        Ok(path)
-    })
-    .collect()
+        files.push(path);
+    }
+    Ok(Summary { files, notes })
+}
+
+/// The names of all files a summary can write.
+fn file_names() -> impl Iterator<Item = &'static str> {
+    ["KPI_CpuLoad.txt", "KPI_MemoryUsage.txt", "KPI_ProcTop.txt"]
+        .into_iter()
+        .chain(STARTUP_WINDOWS.iter().map(|(name, _)| *name))
+        .chain(process_memory::file_names())
+}
+
+/// What to say about a recording whose log does not end with its success.
+///
+/// @satisfies: REQ-CLI-011 -- trigger "a failed or incomplete recording"
+fn unfinished(log: &str) -> Option<String> {
+    // Date, time and level come first; the level is padded.
+    let last = log.lines().last().unwrap_or_default();
+    let message = last
+        .splitn(3, ' ')
+        .nth(2)
+        .and_then(|rest| rest.split_once(' '))
+        .map_or("", |(_, message)| message.trim_start());
+    if message == "Recording ended" {
+        None
+    } else if let Some(cause) = message.strip_prefix("Recording failed: ") {
+        Some(format!("the recording failed: {cause}"))
+    } else {
+        Some("the recording is incomplete: test.log does not say how it ended".to_owned())
+    }
 }
 
 /// Whether this program wrote the log: its first message begins with the program's name. The
@@ -102,8 +193,7 @@ pub fn summarise(directory: &Path) -> Result<Vec<PathBuf>, SummaryError> {
 ///
 /// @satisfies: REQ-KPI-004 -- trigger "a directory holds no recording of sysperf-recorder",
 ///     response "fail with an error naming its test.log"
-fn check_origin(log: &Path) -> Result<(), SummaryError> {
-    let text = fs::read_to_string(log).map_err(file_error(log))?;
+fn check_origin(log: &Path, text: &str) -> Result<(), SummaryError> {
     // Date, time and level come first.
     let first = text.lines().next().unwrap_or_default();
     if first.split_whitespace().nth(3) == Some(PROGRAM) {
