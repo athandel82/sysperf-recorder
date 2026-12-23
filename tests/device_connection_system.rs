@@ -176,8 +176,10 @@ fn req_req_con_002_ssh_device() {
     let sample = "cat /proc/uptime && grep '^cpu' /proc/stat && cat /proc/meminfo";
     let processes = "cat /proc/uptime && grep '^cpu' /proc/stat && echo '=== processes' && \
                      { cat /proc/[0-9]*/stat 2>/dev/null || [ $? -eq 1 ]; }";
-    let memory = "for pid in 1 42 77; do echo \"=== $pid\"; cat \"/proc/$pid/smaps\" 2>/dev/null || \
-                  { [ $? -eq 1 ] || exit 1; [ ! -e \"/proc/$pid\" ] || echo '=== unreadable'; }; done";
+    let memory = "for pid in 1 42 77; do echo \"=== $pid\"; cat \"/proc/$pid/smaps\" 2>/dev/null; case $? in \
+                  0) read -r _ 2>/dev/null <\"/proc/$pid/smaps\" || echo '=== ended';; \
+                  1) if [ -e \"/proc/$pid\" ]; then echo '=== unreadable'; else echo '=== ended'; fi;; \
+                  *) exit 1;; esac; done";
     assert_eq!(
         server.commands(),
         [

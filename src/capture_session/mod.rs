@@ -610,14 +610,19 @@ fn processes_with_memory(processes: &[ProcessStat]) -> Vec<(u32, &str)> {
     found
 }
 
-/// Reads the memory of the processes of `group`: for each a line `=== <pid>` and its `smaps`, or
-/// `=== unreadable` when it is there but cannot be read. The IDs are numbers, so nothing can be
+/// Reads the memory of the processes of `group`: for each a line `=== <pid>` and its `smaps`, then
+/// `=== unreadable` when it is there but cannot be read, or `=== ended` when it has ended, so that
+/// a part of its memory is not taken for all of it. The IDs are numbers, so nothing can be
 /// injected. An exit status of 0 says that every process was tried.
 fn memory_command(group: &[(u32, &str)]) -> String {
     let pids: Vec<String> = group.iter().map(|(pid, _)| pid.to_string()).collect();
     format!(
-        "for pid in {}; do echo \"=== $pid\"; cat \"/proc/$pid/smaps\" 2>/dev/null || \
-         {{ [ $? -eq 1 ] || exit 1; [ ! -e \"/proc/$pid\" ] || echo '=== unreadable'; }}; done",
+        // The kernel ends the text of a process that has ended but is not yet reaped like a
+        // complete one, so `cat` succeeds: only a second read, which finds nothing, tells.
+        "for pid in {}; do echo \"=== $pid\"; cat \"/proc/$pid/smaps\" 2>/dev/null; case $? in \
+         0) read -r _ 2>/dev/null <\"/proc/$pid/smaps\" || echo '=== ended';; \
+         1) if [ -e \"/proc/$pid\" ]; then echo '=== unreadable'; else echo '=== ended'; fi;; \
+         *) exit 1;; esac; done",
         pids.join(" ")
     )
 }
@@ -708,14 +713,26 @@ mod tests {
 
     #[test]
     fn the_memory_command_tells_readable_unreadable_and_ended_processes_apart() {
-        // A process that is there, then one that is not.
+        // A process that is there, one that has ended but is not yet reaped, and one that is not.
         let own = std::process::id();
-        let group = [(own, ""), (u32::MAX, "")];
+        let mut child = Command::new("true").spawn().expect("a process");
+        let zombie = child.id();
+        let stat = format!("/proc/{zombie}/stat");
+        while !fs::read_to_string(&stat).expect("a child").contains(") Z ") {
+            std::thread::yield_now();
+        }
+        let group = [(own, ""), (zombie, ""), (u32::MAX, "")];
         let there = format!("=== {own}\n");
-        let gone = format!("=== {}\n", u32::MAX);
+        let unreaped = format!("=== {zombie}\n");
+        let gone = format!("=== {}\n=== ended\n", u32::MAX);
         for (status, expected) in [
-            (0, Some(format!("{there}{gone}"))),
-            (1, Some(format!("{there}=== unreadable\n{gone}"))),
+            (0, Some(format!("{there}{unreaped}=== ended\n{gone}"))),
+            (
+                1,
+                Some(format!(
+                    "{there}=== unreadable\n{unreaped}=== unreadable\n{gone}"
+                )),
+            ),
             (2, None),
             (137, None),
         ] {
@@ -734,6 +751,7 @@ mod tests {
                 "{status}"
             );
         }
+        child.wait().expect("the child");
     }
 
     #[test]

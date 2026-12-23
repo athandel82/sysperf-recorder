@@ -14,7 +14,7 @@ pub struct ProcessMemory {
     pub pid: u32,
     /// Whether the device could read the memory of the process.
     pub readable: bool,
-    /// The memory per library, ordered by library name; none when not readable.
+    /// The memory per library, ordered by library name; none when not readable or ended.
     pub libraries: Vec<LibraryMemory>,
 }
 
@@ -54,6 +54,7 @@ impl LibraryMemory {
 struct Section {
     pid: u32,
     readable: bool,
+    ended: bool,
     libraries: BTreeMap<String, LibraryMemory>,
     /// The library of the mapping the value lines belong to.
     current: Option<String>,
@@ -61,7 +62,7 @@ struct Section {
 
 impl Section {
     fn finish(self) -> ProcessMemory {
-        let libraries = if self.readable {
+        let libraries = if self.readable && !self.ended {
             self.libraries.into_values().collect()
         } else {
             // What was read before the failure would be a sum that is too small.
@@ -76,8 +77,9 @@ impl Section {
 }
 
 impl ProcessMemory {
-    /// Parses lines `=== <pid>`, each followed by the `smaps` text of that process or by
-    /// `=== unreadable`.
+    /// Parses lines `=== <pid>`, each followed by the `smaps` text of that process and, where
+    /// that text is not all of its memory, by `=== unreadable` or `=== ended`. Both drop the
+    /// values of the process; only the first makes it not readable.
     ///
     /// # Errors
     ///
@@ -89,11 +91,15 @@ impl ProcessMemory {
         // Not `lines`: a path may end with a carriage return, which belongs to its name.
         for line in text.split('\n').filter(|line| !line.is_empty()) {
             if let Some(mark) = line.strip_prefix("=== ") {
-                if mark == "unreadable" {
+                if mark == "unreadable" || mark == "ended" {
                     let Some(section) = &mut section else {
                         return Err(ProcDataError::new("a line '=== <pid>'", line));
                     };
-                    section.readable = false;
+                    if mark == "ended" {
+                        section.ended = true;
+                    } else {
+                        section.readable = false;
+                    }
                     continue;
                 }
                 let Ok(pid) = mark.parse() else {
@@ -102,6 +108,7 @@ impl ProcessMemory {
                 let next = Section {
                     pid,
                     readable: true,
+                    ended: false,
                     libraries: BTreeMap::new(),
                     current: None,
                 };
@@ -284,10 +291,24 @@ mod tests {
     }
 
     #[test]
+    fn an_ended_process_has_no_library_and_is_not_unreadable() {
+        let text = format!("=== 1\n{HEAD}\nRss: 4 kB\n=== ended\n=== 2\n{HEAD}\nRss: 4 kB\n");
+
+        let processes = parse(&text);
+
+        let found: Vec<(u32, bool, usize)> = processes
+            .iter()
+            .map(|one| (one.pid, one.readable, one.libraries.len()))
+            .collect();
+        assert_eq!(found, [(1, true, 0), (2, true, 1)]);
+    }
+
+    #[test]
     fn rejects_text_that_is_no_process_memory_sample() {
         for (text, cause) in [
             (format!("{HEAD}\n=== 1\n"), "'=== <pid>'"),
             ("=== unreadable\n".to_owned(), "'=== <pid>'"),
+            ("=== ended\n".to_owned(), "'=== <pid>'"),
             ("=== one\n".to_owned(), "'=== <pid>'"),
             ("=== 1\nRss: 4 kB\n".to_owned(), "a mapping before"),
             (
