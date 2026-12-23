@@ -2,6 +2,7 @@
 //! `/proc`, an SSH host, against a server in the test process, and an ADB device, against a fake
 //! `adb` program.
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -10,7 +11,9 @@ use std::time::Duration;
 use russh::keys::Algorithm;
 use russh::keys::ssh_key::LineEnding;
 use rustix::process::{Pid, Signal, kill_process};
-use sysperf_recorder::{AdbHost, ConnectOptions, Host, connect};
+use sysperf_recorder::{
+    AdbHost, Clock, ConnectOptions, ConnectionError, DeviceConnection, Host, connect,
+};
 use tempfile::TempDir;
 
 #[path = "support/program.rs"]
@@ -22,7 +25,10 @@ use support::adb::{HEALTHY, calls, fake_adb};
 use support::ssh_server::{
     Credential, Login, PASSWORD, Reply, Setup, SshServer, USER, new_key, options, write_ssh_file,
 };
-use support::{FakeClock, directories, fake_program, lines_of, process_sample, run_config};
+use support::{
+    FakeClock, FakeDevice, UPTIME_COMMAND, directories, fake_program, lines_of, process_sample,
+    run_config, ssh_config,
+};
 
 fn uptime() -> f64 {
     let text = fs::read_to_string("/proc/uptime").expect("a Linux machine");
@@ -546,4 +552,123 @@ fn req_req_con_012_incomplete_adb_command() {
     // Then: the error names the device and the limit
     let error = result.expect_err("no answer in time").to_string();
     assert_eq!(error, "adb device: no answer within 200ms");
+}
+
+/// The error of an SSH connection that ends.
+fn lost() -> ConnectionError {
+    ConnectionError::Lost {
+        host: "192.0.2.1".to_owned(),
+    }
+}
+
+/// The error of a device that cannot be reached for `cause`.
+fn unreachable(cause: &str) -> ConnectionError {
+    ConnectionError::Unreachable {
+        host: "192.0.2.1".to_owned(),
+        cause: cause.to_owned(),
+    }
+}
+
+/// @verifies: REQ-CON-013 -- trigger "a restart is requested", asserts response "restart the device
+/// and connect to it again"
+///
+/// STATEMENT: When a restart is requested, the device connection shall restart the device and
+/// connect to it again.
+#[test]
+fn req_req_con_013_device_restart() {
+    // Given: an SSH host, up for 20 s, that still runs at the first new connection, refuses two and
+    // then answers with an uptime of 21 s, which is too small for a device that kept running
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let uptime = |text: &str| Ok(format!("{text} 1.00\n"));
+    let before = FakeDevice::new([])
+        .with_uptimes([uptime("20.00")])
+        .answering("reboot", [Err(lost())]);
+    let running = FakeDevice::new([]).with_uptimes([uptime("21.00")]);
+    let sample = "21.50 1.00\ncpu 1 2 3 4\ncpu0 1\nMemTotal: 1 kB\n".to_owned();
+    let restarted = FakeDevice::new([Ok(sample)]).with_uptimes([uptime("21.00")]);
+    let times = RefCell::new(Vec::new());
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        times.borrow_mut().push(clock.elapsed().as_secs());
+        match times.borrow().len() {
+            1 => Ok(Box::new(before.clone())),
+            2 => Ok(Box::new(running.clone())),
+            3 | 4 => Err(unreachable("connection refused")),
+            _ => Ok(Box::new(restarted.clone())),
+        }
+    };
+
+    // When: the scenario startup is recorded
+    let config = ssh_config(dir.path());
+    let args = ["test", "startup", "-t", "4"];
+    let outcome = run_config(dir.path(), &config, &args, &connect, &clock);
+
+    // Then: the device was told once to restart, and what is recorded is the restarted device
+    assert_eq!((outcome.code, outcome.err.as_str()), (0, ""));
+    assert_eq!(before.commands(), [UPTIME_COMMAND, "reboot"]);
+    assert_eq!(running.commands(), [UPTIME_COMMAND]);
+    assert_eq!(*times.borrow(), [0, 1, 2, 3, 4]);
+    let commands = restarted.commands();
+    assert!(!commands.iter().any(|one| one == "reboot"), "{commands:?}");
+    assert_eq!(
+        outcome.stat_lines().split_off(1),
+        ["03:04:09;Test_Main;21.50;1.00;;1;2;3;4;;;;;;;"]
+    );
+}
+
+/// @verifies: REQ-CON-014 -- trigger "the device does not answer as restarted in time", asserts
+/// response "fail with an error naming the cause"
+///
+/// STATEMENT: If the device does not answer as restarted in time, the device connection shall fail
+/// with an error naming the cause.
+#[test]
+fn req_req_con_014_failed_restart() {
+    let refused = || {
+        Err(ConnectionError::CommandFailed {
+            host: "192.0.2.1".to_owned(),
+            status: "exit status: 1".to_owned(),
+            message: "Operation not permitted".to_owned(),
+        })
+    };
+    let done = || Ok(String::new());
+    let last = "192.0.2.1: cannot connect: no route to host";
+    // The answer to `reboot`, whether the device answers afterwards, the seconds until the error,
+    // and its cause
+    for (reboot, answers, seconds, cause) in [
+        (
+            refused(),
+            true,
+            10,
+            "exit status: 1): Operation not permitted",
+        ),
+        (done(), true, 300, "it still runs"),
+        (done(), false, 300, last),
+    ] {
+        // Given: a device that refuses to restart, one that keeps running, or one that stays away
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+        let device = FakeDevice::new([])
+            .running(&clock, 20.0)
+            .answering("reboot", [reboot]);
+        let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+            if clock.elapsed().is_zero() || answers {
+                Ok(Box::new(device.clone()))
+            } else {
+                Err(unreachable("no route to host"))
+            }
+        };
+
+        // When: the scenario startup is given
+        let config = ssh_config(dir.path());
+        let args = ["test", "startup", "-t", "4"];
+        let outcome = run_config(dir.path(), &config, &args, &connect, &clock);
+
+        // Then: it fails with the cause after that time, and nothing is recorded
+        assert_eq!(outcome.code, 1, "{cause}");
+        let start = format!("error: the device has not restarted within {seconds}s: ");
+        assert!(outcome.err.starts_with(&start), "{}", outcome.err);
+        assert!(outcome.err.contains(cause), "{cause}: {}", outcome.err);
+        assert_eq!(clock.elapsed(), Duration::from_secs(seconds), "{cause}");
+        assert!(outcome.results.is_empty(), "{:?}", outcome.results);
+    }
 }

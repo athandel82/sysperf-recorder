@@ -4,6 +4,7 @@
 mod support;
 
 mod adb_connection;
+mod restart;
 mod ssh_connection;
 
 mod device_connection {

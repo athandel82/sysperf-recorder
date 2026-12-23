@@ -2,7 +2,7 @@
 
 Records performance data of Linux devices. Successor of the Python tool `perf_capture`, in development.
 
-What works today: the scenarios `base_load`, `short`, `top_compare` and `fsread_stress` record the **CPU counters, the
+What works today: the scenarios `base_load`, `short`, `startup`, `top_compare` and `fsread_stress` record the **CPU counters, the
 memory, the processes and the memory of each process per library**, of **the machine the program runs on** or of **a
 device reached over SSH or ADB**.
 The command `summary` calculates the **CPU load, the memory usage and the process KPIs** of a recording. The startup KPIs
@@ -41,6 +41,7 @@ cargo run --release -- test base_load -n IDLE -t 60
 |---|---|
 | `base_load` | 360 seconds |
 | `short` | 40 seconds |
+| `startup` | 360 seconds |
 | `top_compare` | 360 seconds |
 | `fsread_stress` | 360 seconds |
 
@@ -49,12 +50,14 @@ What a scenario does on the device during the recording time:
 | Scenario | On the device |
 |---|---|
 | `base_load`, `short` | nothing |
+| `startup` | nothing; the device is restarted **before** the recording, see [Recording the startup](#recording-the-startup) |
 | `top_compare` | runs `top` after each CPU sample and keeps its output in `top.txt` |
 | `fsread_stress` | reads the file given with `--file` from its storage, again and again; needs root |
 
 All record in three phases, named in the column `marker`:
 
-1. `Test_Start`: a snapshot before the recording time: one process sample, then the memory of every process.
+1. `Test_Start`: a snapshot before the recording time: one process sample, then the memory of every process
+   (not for `startup`).
 2. `Test_Main`: the recording time, with CPU and memory samples every 4 seconds and process samples after 10 seconds
    and then every 20.
 3. `Test_End`: a snapshot after the recording time.
@@ -81,6 +84,36 @@ local command may keep running. In a shell loop add `|| break` after the command
 | `-c`, `--config` | configuration file | `config.yaml` in the current directory |
 | `--no-memory` | do not record the memory of the single processes | it is recorded |
 | `-f`, `--file` | path on the device of the file that `fsread_stress` reads; mandatory for it, refused for other scenarios | none |
+
+## Recording the startup
+
+```sh
+cargo run --release -- test startup -n BOOT
+```
+
+**This restarts the device**: the program runs `reboot` on it, which needs the right to do so, usually root. It checks
+the recording name and that it can write to `result_dir` first.
+
+The program then tries every second to connect again. The recording starts as soon as the device answers and its uptime
+shows that it has restarted. The seconds before SSH or `adb` answers are in no recording; the column `uptime` shows how
+many are missing.
+
+The recording fails, without a result directory, when
+
+- the device has not restarted within 300 seconds. The limit is checked between two attempts, so an attempt that is
+  running can pass it by its own [time limits](#ssh);
+- `reboot` failed, for example for lack of rights, and the device still runs 10 seconds later;
+- the host key of the device has changed or is unknown. That ends the wait at once.
+
+The error names the cause. A device that was told to restart may still do so after the program has given up.
+
+With `connection: local` **this machine is not restarted**: the recording starts at once, and a note on standard error
+says so. To record the startup of this machine, have it start the program when it boots. An SSH host is always
+restarted, even if its `name` (default `localhost`) is this machine.
+
+The snapshot `Test_Start` holds no process memory, because reading it would slow the startup. Of the KPI files,
+`KPI_CpuLoad.txt`, `KPI_MemoryUsage.txt` and `KPI_ProcTop.txt` mean the same as for the other scenarios; the
+`KPI_MemoryTop_*.txt` files have one snapshot, so their `End` and `Delta` are `NaN`.
 
 ## Comparing with `top`
 
@@ -165,7 +198,7 @@ holds:
 | `sysStat.csv` | CPU counters, one row every 4 seconds |
 | `sysMem.csv` | memory, one row every 4 seconds |
 | `sysProc.csv` | processes, one row per process and process sample |
-| `sysSmaps.csv` | memory of the processes, one row per process and library in each snapshot; only the column names with `--no-memory` |
+| `sysSmaps.csv` | memory of the processes, one row per process and library in each snapshot (for `startup` only in `Test_End`); only the column names with `--no-memory` |
 | `testinfo.yaml` | `baseline` (first word of the device's `/etc/issue`, `unknown` without one), `test_name`, `test_id` (start time) |
 | `test.log` | what was recorded, from which device, and how it ended |
 | `top.txt` | only for `top_compare`: the output of the device's `top` after each CPU sample |
@@ -294,7 +327,7 @@ and only `..._Delta` is a difference.
 - A process that a snapshot does not hold (not yet started, ended or not readable) is `NaN` there and in `Delta`.
 - A process whose rows could not all be written to `sysSmaps.csv`, as on a full disk, has none there. A recording
   ended by force or by a power loss while they were written can keep a part of them, and too little memory.
-- With one snapshot only, as after a failed recording, `End` and `Delta` are `NaN`.
+- With one snapshot only, as after a failed recording or for `startup`, `End` and `Delta` are `NaN`.
 - A process without heap (or anonymous memory) in a snapshot that holds it has 0 there. The heap and anonymous files list
   only processes that have such memory in one of the two snapshots.
 - Named anonymous memory, such as Android's `[anon:libc_malloc]`, counts only in `KPI_MemoryTop_Total.txt`.

@@ -67,6 +67,10 @@ struct DeviceState {
     /// Time the commands that contain the text take.
     delays: Vec<(&'static str, Duration)>,
     commands: Vec<String>,
+    /// The answers to `cat /proc/uptime` alone, the last one again and again.
+    uptimes: VecDeque<Answer>,
+    /// The clock the uptime follows, and its value when that clock starts.
+    started: Option<(FakeClock, f64)>,
 }
 
 /// A device that answers the sample command from a list and repeats the last answer; every other
@@ -114,6 +118,18 @@ impl FakeDevice {
         self
     }
 
+    /// Answers the question for the uptime alone from `answers`.
+    pub fn with_uptimes(self, answers: impl IntoIterator<Item = Answer>) -> Self {
+        self.state.borrow_mut().uptimes = answers.into_iter().collect();
+        self
+    }
+
+    /// Answers the question for the uptime alone with `uptime` plus the time passed on `clock`.
+    pub fn running(self, clock: &FakeClock, uptime: f64) -> Self {
+        self.state.borrow_mut().started = Some((clock.clone(), uptime));
+        self
+    }
+
     pub fn commands(&self) -> Vec<String> {
         self.state.borrow().commands.clone()
     }
@@ -130,6 +146,14 @@ impl DeviceConnection for FakeDevice {
                 }
             }
         }
+        // The sample commands start with the same words.
+        if command == UPTIME_COMMAND {
+            if let Some((clock, uptime)) = &state.started {
+                let uptime = uptime + clock.elapsed().as_secs_f64();
+                return Ok(format!("{uptime:.2} 1.00\n"));
+            }
+            return next_of(&mut state.uptimes).expect("the fake device has an uptime");
+        }
         let others = &mut state.others;
         if let Some((_, answers)) = others.iter_mut().find(|(part, _)| command.contains(*part)) {
             return next_of(answers).expect("the fake device has an answer");
@@ -144,6 +168,9 @@ impl DeviceConnection for FakeDevice {
         answer
     }
 }
+
+/// The command that asks only for the uptime.
+pub const UPTIME_COMMAND: &str = "cat /proc/uptime";
 
 /// The next answer of a list; the last one stays.
 fn next_of<T: Clone>(answers: &mut VecDeque<T>) -> Option<T> {
@@ -249,6 +276,16 @@ pub fn local_config(dir: &Path) -> String {
     format!(
         "host:\n  connection: local\nresult_dir: {}\n",
         dir.join("result").display()
+    )
+}
+
+/// A configuration that records an SSH host into `<dir>/result`.
+pub fn ssh_config(dir: &Path) -> String {
+    let result = dir.join("result");
+    // An address for documentation, which no machine has.
+    format!(
+        "host:\n  name: 192.0.2.1\n  username: root\nresult_dir: {}\n",
+        result.display()
     )
 }
 

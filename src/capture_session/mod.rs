@@ -10,12 +10,13 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::clock::Clock;
 use crate::device_connection::{ConnectionError, DeviceConnection};
-use crate::interrupt::{Interrupt, Interrupted};
+use crate::interrupt::Interrupted;
 use crate::proc_data::{
     CpuSample, LibraryMemory, MemorySample, ProcDataError, ProcessMemory, ProcessSample,
     ProcessStat,
@@ -90,50 +91,6 @@ const RESULT_FILES: [&str; 6] = [
 
 /// The columns all CSV files start with: `host_time` to `idle_proc`.
 const LEADING_COLUMNS: usize = 5;
-
-/// The time source of a recording.
-pub trait Clock {
-    /// The local date and time.
-    fn now(&self) -> jiff::civil::DateTime;
-    /// Monotonic time since any fixed point.
-    fn elapsed(&self) -> Duration;
-    /// Waits for `time`.
-    ///
-    /// # Errors
-    ///
-    /// [`Interrupted`] as soon as an interrupt signal has arrived.
-    fn sleep(&self, time: Duration) -> Result<(), Interrupted>;
-}
-
-/// The clock of the machine the program runs on.
-pub struct SystemClock {
-    start: Instant,
-    interrupt: Interrupt,
-}
-
-impl SystemClock {
-    /// A clock whose [`Clock::elapsed`] counts from now; `interrupt` ends its waits.
-    pub fn new(interrupt: Interrupt) -> Self {
-        Self {
-            start: Instant::now(),
-            interrupt,
-        }
-    }
-}
-
-impl Clock for SystemClock {
-    fn now(&self) -> jiff::civil::DateTime {
-        jiff::Zoned::now().datetime()
-    }
-
-    fn elapsed(&self) -> Duration {
-        self.start.elapsed()
-    }
-
-    fn sleep(&self, time: Duration) -> Result<(), Interrupted> {
-        self.interrupt.sleep(time)
-    }
-}
 
 /// A recording failed; rows written before are kept.
 #[derive(Debug, thiserror::Error)]
@@ -214,9 +171,7 @@ impl<'a> CaptureSession<'a> {
         connection: &'a mut dyn DeviceConnection,
         clock: &'a dyn Clock,
     ) -> Result<Self, CaptureError> {
-        if name.is_empty() || name.contains('/') {
-            return Err(CaptureError::Name(name.to_owned()));
-        }
+        check_name(name)?;
         let start = clock.now().strftime("%Y%m%d%H%M%S").to_string();
         let directory = result_dir.join(format!("{start}_{name}"));
         fs::create_dir_all(result_dir).map_err(file_error(result_dir))?;
@@ -657,6 +612,30 @@ impl<'a> CaptureSession<'a> {
         fields.extend(columns.map(|column| field(sample.value(kernel_field(column)))));
         self.memory.write_row(&fields)
     }
+}
+
+fn check_name(name: &str) -> Result<(), CaptureError> {
+    if name.is_empty() || name.contains('/') {
+        return Err(CaptureError::Name(name.to_owned()));
+    }
+    Ok(())
+}
+
+/// Checks, before a recording, what would make [`CaptureSession::create`] fail: the recording name,
+/// and whether a directory can be created in `result_dir`, which is created if it is missing.
+///
+/// # Errors
+///
+/// [`CaptureError::Name`] for an empty name or one with `/`; [`CaptureError::File`] when
+/// `result_dir` or a directory in it cannot be created.
+pub fn check_target(result_dir: &Path, name: &str) -> Result<(), CaptureError> {
+    check_name(name)?;
+    fs::create_dir_all(result_dir).map_err(file_error(result_dir))?;
+    // Only an attempt tells: permission bits say nothing about root or a read-only file system.
+    let attempt = result_dir.join(format!(".sysperf-recorder-{}", std::process::id()));
+    fs::create_dir(&attempt)
+        .and_then(|()| fs::remove_dir(&attempt))
+        .map_err(file_error(&attempt))
 }
 
 /// The ID and the name of each process of a process sample that has memory of its own, each ID

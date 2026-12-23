@@ -1,6 +1,7 @@
 //! The CPU sample: `/proc/uptime` and the cpu lines of `/proc/stat`.
 
 use super::ProcDataError;
+use super::uptime::uptime_and_idle;
 
 /// One reading of `/proc/uptime` and the cpu lines of `/proc/stat`.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,19 +25,11 @@ impl CpuSample {
     /// [`ProcDataError`] unless the first line has two numbers, a `cpu` line has at least four
     /// counters, every counter read is a number and there is at least one `cpu<N>` line.
     pub fn parse(text: &str) -> Result<Self, ProcDataError> {
-        let mut lines = text.lines();
-        let first = lines.next().unwrap_or_default();
-        let times: Vec<Option<f64>> = first
-            .split_whitespace()
-            .map(|word| word.parse().ok().filter(|time: &f64| time.is_finite()))
-            .collect();
-        let [Some(uptime), Some(idle)] = times[..] else {
-            return Err(ProcDataError::new("the uptime and the idle time", first));
-        };
+        let (uptime, idle) = uptime_and_idle(text)?;
 
         let mut total = None;
         let mut cores = 0;
-        for line in lines {
+        for line in text.lines().skip(1) {
             let mut words = line.split_whitespace();
             match words.next().and_then(|name| name.strip_prefix("cpu")) {
                 Some("") => total = Some((line, words)),

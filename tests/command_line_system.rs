@@ -5,7 +5,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use rustix::process::Signal;
-use sysperf_recorder::{ConnectionError, DeviceConnection, Host};
+use sysperf_recorder::{Clock, ConnectionError, DeviceConnection, Host};
 use tempfile::TempDir;
 
 #[path = "support/program.rs"]
@@ -15,7 +15,7 @@ mod support;
 use program::{Program, first_in_path, until};
 use support::{
     FakeClock, FakeDevice, Outcome, directories, fake_program, lines_of, local_config, record,
-    run_args, run_config, sample,
+    run_args, run_config, sample, ssh_config,
 };
 
 /// The time and the marker of the rows of `file`, each once.
@@ -161,11 +161,12 @@ fn req_req_cli_003_failure_report() {
 }
 
 /// The scenarios, each with the arguments it needs.
-const SCENARIOS: [&[&str]; 4] = [
+const SCENARIOS: [&[&str]; 5] = [
     &["base_load"],
     &["short"],
     &["top_compare"],
     &["fsread_stress", "--file", "/data/file"],
+    &["startup"],
 ];
 
 /// Records `args` after `test` from a device on which a read of a file takes a second.
@@ -213,10 +214,11 @@ fn req_req_cli_004_phases_of_a_scenario() {
 }
 
 #[test]
-fn the_load_scenarios_record_for_360_seconds_under_their_name() {
+fn the_scenarios_record_for_360_seconds_under_their_name() {
     for (scenario, name) in [
         (SCENARIOS[2], "_TOP_COMPARE"),
         (SCENARIOS[3], "_FSREAD_STRESS"),
+        (SCENARIOS[4], "_STARTUP"),
     ] {
         let dir = TempDir::new().expect("temporary directory");
         let clock = FakeClock::new();
@@ -237,6 +239,7 @@ fn a_file_is_required_for_fsread_stress_and_refused_for_the_others() {
         &["base_load", "--file", "/data/file"],
         &["short", "-f", "/data/file"],
         &["top_compare", "--file", "/data/file"],
+        &["startup", "--file", "/data/file"],
     ] {
         let dir = TempDir::new().expect("temporary directory");
 
@@ -471,4 +474,126 @@ fn a_local_command_that_cannot_be_started_is_an_error() {
     assert_eq!(err.lines().count(), 1, "{err}");
     let message = "error: this machine: cannot run a command: ";
     assert!(err.starts_with(message), "{err}");
+}
+
+/// A configuration that records an ADB device into `<dir>/result`.
+fn adb_config(dir: &std::path::Path) -> String {
+    local_config(dir).replace("local", "adb")
+}
+
+/// A device that has just restarted whenever it is asked for its uptime after `reboot`.
+fn restarting_device() -> FakeDevice {
+    FakeDevice::new([sample()])
+        .with_uptimes([Ok("900.00 1.00\n".to_owned()), Ok("1.00 1.00\n".to_owned())])
+        .answering("reboot", [Ok(String::new())])
+}
+
+/// @verifies: REQ-CLI-008 -- trigger "the scenario startup is given for an SSH or ADB device",
+/// asserts response "restart the device before the recording"
+///
+/// STATEMENT: When the scenario startup is given for an SSH or ADB device, the command line shall
+/// restart the device before the recording.
+#[test]
+fn req_req_cli_008_scenario_startup() {
+    for config in [ssh_config, adb_config] {
+        for (scenario, before_recording, memory) in [
+            (
+                "startup",
+                &["cat /proc/uptime", "reboot", "cat /proc/uptime"][..],
+                &["Test_End"][..],
+            ),
+            ("base_load", &[], &["Test_Start", "Test_End"]),
+        ] {
+            // Given: an SSH or ADB device that restarts when it is told to
+            let dir = TempDir::new().expect("temporary directory");
+            let device = restarting_device();
+            let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+                Ok(Box::new(device.clone()))
+            };
+
+            // When: the scenario is given
+            let config = config(dir.path());
+            let args = ["test", scenario, "-t", "1"];
+            let outcome = run_config(dir.path(), &config, &args, &connect, &FakeClock::new());
+
+            // Then: only startup restarts the device, once and before the first command of the
+            // recording, and leaves the process memory out of the first snapshot
+            assert_eq!((outcome.code, outcome.err.as_str()), (0, ""), "{config}");
+            let commands = device.commands();
+            let first = commands
+                .iter()
+                .position(|command| command.contains("/etc/issue"))
+                .expect("a recording");
+            assert_eq!(commands[..first], *before_recording, "{config}");
+            let reboots = commands.iter().filter(|one| one.contains("reboot")).count();
+            assert_eq!(reboots, usize::from(scenario == "startup"), "{config}");
+            let rows = phases(&outcome, "sysSmaps.csv");
+            let markers: Vec<&str> = rows
+                .iter()
+                .map(|row| row.split(' ').nth(1).expect("a marker"))
+                .collect();
+            assert_eq!(markers, memory, "{config}");
+        }
+    }
+}
+
+/// @verifies: REQ-CLI-009 -- trigger "the scenario startup is given for the machine the program
+/// runs on", asserts response "print a note on standard error that the machine is not restarted"
+///
+/// STATEMENT: When the scenario startup is given for the machine the program runs on, the command
+/// line shall print a note on standard error that the machine is not restarted.
+#[test]
+fn req_req_cli_009_startup_of_this_machine() {
+    // Given: a local connection, faked, so that no test can restart the machine it runs on
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let device = restarting_device();
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        Ok(Box::new(device.clone()))
+    };
+
+    // When: the scenario startup is given
+    let config = local_config(dir.path());
+    let args = ["test", "startup", "-t", "1"];
+    let outcome = run_config(dir.path(), &config, &args, &connect, &clock);
+
+    // Then: the note says so, nothing was restarted, and the recording started at once
+    assert_eq!(
+        outcome.err,
+        "note: this machine is not restarted; the recording starts now\n"
+    );
+    assert_eq!(outcome.code, 0);
+    let commands = device.commands();
+    assert!(
+        !commands.iter().any(|one| one.contains("reboot")),
+        "{commands:?}"
+    );
+    assert_eq!(phases(&outcome, "sysStat.csv"), ["03:04:05 Test_Main"]);
+    assert_eq!(clock.elapsed(), Duration::from_secs(1));
+}
+
+#[test]
+fn startup_checks_the_name_and_the_result_directory_before_the_restart() {
+    // Not even root can create a directory in /proc.
+    for (name, result_dir, cause) in [("a/b", None, "'a/b'"), ("X", Some("/proc"), "/proc")] {
+        let dir = TempDir::new().expect("temporary directory");
+        let device = restarting_device();
+        let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+            Ok(Box::new(device.clone()))
+        };
+        let config = match result_dir {
+            None => ssh_config(dir.path()),
+            Some(parent) => {
+                format!("host:\n  name: 192.0.2.1\n  username: root\nresult_dir: {parent}\n")
+            }
+        };
+
+        let args = ["test", "startup", "-n", name];
+        let outcome = run_config(dir.path(), &config, &args, &connect, &FakeClock::new());
+
+        assert_eq!(outcome.code, 1, "{name}");
+        assert!(outcome.err.contains(cause), "{}", outcome.err);
+        assert_eq!(device.commands(), [""; 0], "{name}");
+        assert!(outcome.results.is_empty(), "{:?}", outcome.results);
+    }
 }

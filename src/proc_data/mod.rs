@@ -4,11 +4,13 @@ mod cpu;
 mod maps;
 mod memory;
 mod process;
+mod uptime;
 
 pub use cpu::CpuSample;
 pub use maps::{LibraryMemory, ProcessMemory};
 pub use memory::MemorySample;
 pub use process::{ProcessSample, ProcessStat};
+pub use uptime::uptime;
 
 /// A `/proc` text does not hold what was expected.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

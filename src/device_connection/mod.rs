@@ -4,6 +4,7 @@ mod adb;
 mod host_key;
 mod local;
 mod process;
+mod restart;
 mod ssh;
 
 use std::path::PathBuf;
@@ -11,6 +12,8 @@ use std::time::Duration;
 
 use crate::configuration::Host;
 use crate::interrupt::{Interrupt, Interrupted};
+use crate::proc_data::ProcDataError;
+pub use restart::restart;
 
 /// The one seam to the device.
 pub trait DeviceConnection {
@@ -128,6 +131,17 @@ pub enum ConnectionError {
         /// The device.
         host: String,
     },
+    /// The device does not answer as restarted in time.
+    #[error("the device has not restarted within {limit:?}: {cause}")]
+    NotRestarted {
+        /// The time allowed.
+        limit: Duration,
+        /// What the last attempt found, or why the device refused to restart.
+        cause: String,
+    },
+    /// The answer to the question for the uptime is none.
+    #[error("unexpected uptime of the device: {0}")]
+    Uptime(#[from] ProcDataError),
 }
 
 fn skipped_note(keys: &[PathBuf]) -> String {

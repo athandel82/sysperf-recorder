@@ -8,9 +8,10 @@ use std::time::Duration;
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum, value_parser};
 
-use crate::capture_session::{Activity, CaptureError, CaptureSession, Clock};
+use crate::capture_session::{Activity, CaptureError, CaptureSession, check_target};
+use crate::clock::Clock;
 use crate::configuration::{Configuration, ConfigurationError, Host};
-use crate::device_connection::{ConnectionError, DeviceConnection};
+use crate::device_connection::{ConnectionError, DeviceConnection, restart};
 use crate::kpi_summary::{SummaryError, summarise};
 
 /// Connects to a device; [`crate::connect`] is the real one.
@@ -65,7 +66,7 @@ enum Command {
     },
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Scenario {
     /// Record CPU, memory and processes while the device does its usual work.
     #[value(name = "base_load")]
@@ -73,6 +74,9 @@ enum Scenario {
     /// As base_load, for a quick check.
     #[value(name = "short")]
     Short,
+    /// Restart the device and record it from then on, as base_load (needs the right to reboot).
+    #[value(name = "startup")]
+    Startup,
     /// As base_load, and keep the output of the device's top for comparison.
     #[value(name = "top_compare")]
     TopCompare,
@@ -86,6 +90,7 @@ impl Scenario {
         match self {
             Self::BaseLoad => "BASE_LOAD",
             Self::Short => "SHORT",
+            Self::Startup => "STARTUP",
             Self::TopCompare => "TOP_COMPARE",
             Self::FsreadStress => "FSREAD_STRESS",
         }
@@ -97,7 +102,7 @@ impl Scenario {
     ///     response "record base_load for 40 seconds"
     fn default_time(self) -> Duration {
         Duration::from_secs(match self {
-            Self::BaseLoad | Self::TopCompare | Self::FsreadStress => 360,
+            Self::BaseLoad | Self::Startup | Self::TopCompare | Self::FsreadStress => 360,
             Self::Short => 40,
         })
     }
@@ -107,7 +112,7 @@ impl Scenario {
     fn activity(self, file: Option<String>) -> Result<Activity, clap::Error> {
         let (kind, message) = match (self, file) {
             (Self::FsreadStress, Some(file)) => return Ok(Activity::ReadFile(file)),
-            (Self::BaseLoad | Self::Short, None) => return Ok(Activity::None),
+            (Self::BaseLoad | Self::Short | Self::Startup, None) => return Ok(Activity::None),
             (Self::TopCompare, None) => return Ok(Activity::Top),
             (Self::FsreadStress, None) => (
                 ErrorKind::MissingRequiredArgument,
@@ -127,13 +132,7 @@ impl Scenario {
 ///
 /// @satisfies: REQ-CLI-003 -- trigger "a command fails", response "exit with code 1 after printing
 ///     the cause as one line on standard error"
-pub fn run(args: impl IntoIterator<Item = OsString>, system: System) -> u8 {
-    let System {
-        connect,
-        clock,
-        out,
-        err,
-    } = system;
+pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
     let parsed = Arguments::try_parse_from(args).and_then(|arguments| {
         let activity = match &arguments.command {
             Command::Test { scenario, file, .. } => scenario.activity(file.clone())?,
@@ -157,33 +156,34 @@ pub fn run(args: impl IntoIterator<Item = OsString>, system: System) -> u8 {
             activity,
         )) => {
             let test = Test {
+                scenario,
                 activity,
                 name: name.unwrap_or_else(|| scenario.default_recording_name().to_owned()),
                 time: time.map_or_else(|| scenario.default_time(), Duration::from_secs),
                 process_memory: !no_memory,
             };
-            run_scenario(&test, &config, connect, clock, out)
+            run_scenario(&test, &config, &mut system)
         }
         Ok((
             Arguments {
                 command: Command::Summary { directory },
             },
             _,
-        )) => run_summary(&directory, out),
+        )) => run_summary(&directory, system.out),
         Err(usage) if usage.use_stderr() => {
             // A failed write to `err` is ignored: nothing is left to report it to.
-            let _ = write!(err, "{}", usage.render());
+            let _ = write!(system.err, "{}", usage.render());
             return 2;
         }
         // Help and version.
-        Err(help) => write!(out, "{}", help.render()).map_err(Failure::Output),
+        Err(help) => write!(system.out, "{}", help.render()).map_err(Failure::Output),
     };
     match outcome {
         Ok(()) => 0,
         Err(failure) => {
             let cause = failure.to_string().replace(['\r', '\n'], " ");
             // Ignored for the same reason as above.
-            let _ = writeln!(err, "error: {cause}");
+            let _ = writeln!(system.err, "error: {cause}");
             1
         }
     }
@@ -206,6 +206,8 @@ enum Failure {
 
 /// What the `test` command records.
 struct Test {
+    /// The scenario.
+    scenario: Scenario,
     /// What runs on the device during the recording time.
     activity: Activity,
     /// The recording name.
@@ -225,26 +227,42 @@ struct Test {
 ///     memory samples of the scenario" via `record_snapshot(false)`
 fn record_phases(session: &mut CaptureSession, test: &Test) -> Result<(), CaptureError> {
     session.mark("Test_Start")?;
-    session.record_snapshot(test.process_memory)?;
+    // Reading the memory takes seconds on a starting device and would slow its startup.
+    session.record_snapshot(test.process_memory && test.scenario != Scenario::Startup)?;
     session.mark("Test_Main")?;
     session.record_cyclic(test.time, &test.activity)?;
     session.mark("Test_End")?;
     session.record_snapshot(test.process_memory)
 }
 
-/// Records a scenario and prints where the result is.
+/// Records a scenario, for `startup` after a restart of the device, and prints where the result is.
 ///
 /// @satisfies: REQ-CLI-001 -- response "record the named scenario under the given recording name
 ///     and for the given recording time" via `CaptureSession::create` and `record_cyclic`
-fn run_scenario(
-    test: &Test,
-    config: &Path,
-    connect: Connect,
-    clock: &dyn Clock,
-    out: &mut dyn Write,
-) -> Result<(), Failure> {
+/// @satisfies: REQ-CLI-008 -- trigger "the scenario startup is given for an SSH or ADB device",
+///     response "restart the device before the recording" via `restart`
+/// @satisfies: REQ-CLI-009 -- trigger "the scenario startup is given for the machine the program
+///     runs on", response "print a note on standard error that the machine is not restarted"
+fn run_scenario(test: &Test, config: &Path, system: &mut System) -> Result<(), Failure> {
+    let (connect, clock) = (system.connect, system.clock);
     let configuration = Configuration::load(config)?;
     let mut connection = connect(&configuration.host)?;
+    if test.scenario == Scenario::Startup {
+        match &configuration.host {
+            Host::Local => {
+                // A failed write is ignored: the note is no reason to lose the recording.
+                let _ = writeln!(
+                    system.err,
+                    "note: this machine is not restarted; the recording starts now"
+                );
+            }
+            host @ (Host::Ssh(_) | Host::Adb(_)) => {
+                // Before the restart: a wrong name must not cost one.
+                check_target(&configuration.result_dir, &test.name)?;
+                connection = restart(connection, &|| connect(host), clock)?;
+            }
+        }
+    }
     let device = configuration.host.to_string();
     let mut session = CaptureSession::create(
         &configuration.result_dir,
@@ -259,7 +277,7 @@ fn run_scenario(
         .and_then(|()| record_phases(&mut session, test));
     let recorded = session.close(recorded);
     // Printed after a failed recording too: the rows written so far are there.
-    let printed = writeln!(out, "{}", directory.display()); // @satisfies: REQ-CLI-002 -- response "print the path of its result directory"
+    let printed = writeln!(system.out, "{}", directory.display()); // @satisfies: REQ-CLI-002 -- response "print the path of its result directory"
 
     recorded?;
     printed.map_err(Failure::Output)

@@ -72,7 +72,7 @@ TEST_LEVELS: integration
 TITLE: Scenario run
 STATEMENT: When the test command is given, the command line shall record the named scenario under the given recording name and for the given recording time.
 RATIONALE: Without it a tester cannot tell recordings apart or fit them to a test.
-COMMENT: -n/--name defaults to the scenario name in capitals, -t/--time to 360 seconds, or 40 for short, -c/--config to config.yaml in the current directory. Scenarios: base_load, short, top_compare, fsread_stress. -f/--file names the file fsread_stress reads.
+COMMENT: -n/--name defaults to the scenario name in capitals, -t/--time to 360 seconds, or 40 for short, -c/--config to config.yaml in the current directory. Scenarios: base_load, short, startup, top_compare, fsread_stress. -f/--file names the file fsread_stress reads.
 
 [REQUIREMENT]
 UID: REQ-CLI-004
@@ -83,7 +83,7 @@ TEST_LEVELS: integration
 TITLE: Phases of a scenario
 STATEMENT: The command line shall record every scenario as a snapshot marked Test_Start, the recording time marked Test_Main and a snapshot marked Test_End.
 RATIONALE: The tester could not compare the processes before and after the test, or separate the test from its preparation.
-COMMENT: The term snapshot is defined in the glossary. The markers are those of the Python tool, without its waits of 5 seconds.
+COMMENT: The term snapshot is defined in the glossary; the one of Test_Start leaves out process memory in startup. The markers are those of the Python tool, without its waits of 5 seconds.
 
 [REQUIREMENT]
 UID: REQ-CLI-005
@@ -118,6 +118,17 @@ STATEMENT: When the summary command is given, the command line shall print the p
 RATIONALE: The tester would have to search for the new files among those of the recording.
 COMMENT: The KPI files lie in the result directory; older ones are replaced. The Python tool prints one sentence.
 
+[REQUIREMENT]
+UID: REQ-CLI-008
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Scenario startup
+STATEMENT: When the scenario startup is given for an SSH or ADB device, the command line shall restart the device before the recording.
+RATIONALE: The tester could not see what the device does while it starts.
+COMMENT: The recording starts as soon as the device answers. Its snapshot in Test_Start holds no process memory, because reading it would slow the startup.
+
 [[/SECTION]]
 
 [[SECTION]]
@@ -143,5 +154,16 @@ TITLE: Failure report
 STATEMENT: If a command fails, the command line shall exit with code 1 after printing the cause as one line on standard error.
 RATIONALE: Test automation would take a failed recording for a good one.
 COMMENT: Wrong arguments exit with code 2 and a usage text. Differs from the Python tool, which logs most failures and exits with 0.
+
+[REQUIREMENT]
+UID: REQ-CLI-009
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Startup of this machine
+STATEMENT: When the scenario startup is given for the machine the program runs on, the command line shall print a note on standard error that the machine is not restarted.
+RATIONALE: The tester would take a recording of a running machine for its startup.
+COMMENT: The recording starts at once. To record the startup, start the program when the machine starts.
 
 [[/SECTION]]

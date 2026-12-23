@@ -6,15 +6,15 @@
   - Entry: CaptureSession — create a recording and record into it: `record_cyclic` for the recording time with its activity,
     `record_snapshot` for one process sample and, unless excluded, one process memory sample with the current marker
   - Type: Activity — what runs on the device between the samples: nothing, reads of a file, or `top`
-  - Port: Clock — local time, monotonic time and waiting, which ends early on an interrupt signal; a test fakes it
-  - Adapter: SystemClock — the real clock
-  - Error: CaptureError — defect type none (invalid name, file, connection or sample failure, interrupt signal, missing result file); raised by create, mark, record_test_info, record_cyclic, record_snapshot and close
+  - Entry: check_target — check the recording name and that a directory can be created in the parent of the result directories, before a recording
+  - Error: CaptureError — defect type none (invalid name, file, connection or sample failure, interrupt signal, missing result file); raised by create, mark, record_test_info, record_cyclic, record_snapshot, close and check_target
   - Warning: `Samples skipped, their time had passed: <n> (<files>)` — logged to `test.log` after a sample, or after an activity, that made sampling times pass
   - Warning: `Process lines not understood: <n>` — logged to `test.log` after a process sample with such lines
   - Warning: `Process memory not readable: <n> of <m> processes` — logged to `test.log` after a process memory sample with such processes
 - **Collaborators**
   - device_connection — runs the sample, process, process memory and activity commands and reads `/etc/issue`
   - proc_data — reads its output
+  - clock — times the samples and names the result directory
   - interrupt — ends a recording early
 - **External packages** — `jiff`, `serde`, `serde-saphyr`, `thiserror`
 - **Decisions**

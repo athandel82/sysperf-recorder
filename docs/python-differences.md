@@ -1,7 +1,7 @@
 # Differences from the Python tool `perf_capture`
 
-This list covers the functions ported so far: the `test` command with `base_load`, `short`, `top_compare` and `fsread_stress`, the configuration file, the SSH
-connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory and process KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device.
+This list covers the functions ported so far: the `test` command with all five scenarios (`base_load`, `short`, `startup`, `top_compare` and `fsread_stress`), the configuration file, the SSH
+connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory and process KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device. `startup` was tested only against fake devices; no real device was restarted.
 
 | Difference | Reason |
 |---|---|
@@ -86,5 +86,11 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | One read may take 30 s, else the recording fails | the time limit of every command ends a hanging device; Python waits forever |
 | `top_compare` and `fsread_stress` have the phases and snapshots of `base_load` | every KPI file then means the same; Python has one marker (`Top_Compare`, `FsRead_Stress`) and two process samples |
 | Their default recording names are `TOP_COMPARE` and `FSREAD_STRESS`, the default time 360 s | the scenario name in capitals; Python uses `BASE_LOAD_IDLE_FSREAD_STRESS` |
+| `startup` waits until the uptime shows that the device has restarted, at most 300 s, and fails if it does not | Python waits a fixed 60 s and does not check, so it can record a device that kept running |
+| `startup` checks the recording name and the place of the results before the restart | a wrong name must not cost a restart |
+| `startup` over a local connection restarts nothing, says so and records at once | the program would end with the machine |
+| `startup` takes process samples like every scenario | Python takes none, so it has no process KPI of the startup |
+| `startup` leaves the process memory out of `Test_Start` | reading it takes seconds on a starting device and would slow the startup; the memory KPI files then have one snapshot |
+| The options `-i` and `-m` of `startup`, uploading files to the device and the DLT part are not offered so far | not ported yet |
 | Counters are written as the kernel prints them (`42`, not `42.0`) | same value |
 | Counters an old kernel lacks are empty fields, counters beyond `guest_nice` are ignored | every row fits its header |
