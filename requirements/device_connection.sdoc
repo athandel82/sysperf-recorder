@@ -104,6 +104,7 @@ TEST_LEVELS: integration
 TITLE: Password login
 STATEMENT: When a password is configured, the device connection shall log in to the SSH host with the configured user name and password.
 RATIONALE: Most devices under test have no key installed.
+COMMENT: Key host.password. An empty one ("") is tried too, as the Python tool does; the SSH server must allow it.
 
 [REQUIREMENT]
 UID: REQ-CON-004

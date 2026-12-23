@@ -22,7 +22,7 @@ host:
   name: 192.168.0.10     # host name or address, default localhost
   port: 22               # default 22
   username: root         # mandatory for ssh
-  password: secret       # optional; without it only key files are tried
+  password: secret       # optional; "" is an empty one, if the server allows it; without this line only key files are tried
 result_dir: ./result/    # optional; relative to the current directory
 ```
 

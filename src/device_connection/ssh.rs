@@ -200,11 +200,11 @@ impl Session {
         host: &SshHost,
         ssh_dir: Option<&Path>,
     ) -> Result<(), ConnectionError> {
-        let password = host.password.as_ref().map(|password| password.expose());
-        if let Some(password) = password.filter(|password| !password.is_empty()) {
+        // An empty one too, as configured; the server decides whether it accepts that.
+        if let Some(password) = &host.password {
             let answer = self
                 .handle
-                .authenticate_password(&host.username, password)
+                .authenticate_password(&host.username, password.expose())
                 .await;
             if self.accepted(answer)? {
                 return Ok(());

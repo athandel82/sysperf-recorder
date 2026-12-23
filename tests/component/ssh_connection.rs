@@ -9,12 +9,13 @@ use std::time::{Duration, Instant};
 
 use russh::keys::{Algorithm, EcdsaCurve};
 use sysperf_recorder::{
-    ConnectOptions, ConnectionError, DeviceConnection, Host, Interrupt, connect,
+    Configuration, ConnectOptions, ConnectionError, DeviceConnection, Host, Interrupt, connect,
 };
 use tempfile::TempDir;
 
 use crate::support::ssh_server::{
-    Fault, PASSWORD, Reply, Setup, SshServer, USER, new_key, options, ssh_dir, write_ssh_file,
+    Credential, Fault, PASSWORD, Reply, Setup, SshServer, USER, new_key, options, ssh_dir,
+    write_ssh_file,
 };
 
 const ACCEPT: &str = "  accept_new_host_key: true\n";
@@ -61,6 +62,41 @@ fn a_host_where_nobody_listens_is_unreachable() {
             if *host == format!("127.0.0.1:{port}")),
         "{error}"
     );
+}
+
+#[test]
+fn only_a_configured_password_is_tried_an_empty_one_included() {
+    // Password line, passwords the host sees, whether the login succeeds
+    for (line, tried, success) in [
+        ("  password: \"\"\n", vec![""], true),
+        ("  password:\n", vec![], false),
+        ("", vec![], false),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        let server = SshServer::start(Setup {
+            password: Some(""),
+            ..Setup::default()
+        });
+        server.trust(dir.path());
+        let configured = format!("  password: {PASSWORD}\n");
+        let config = server.config(dir.path(), "").replace(&configured, line);
+        let file = dir.path().join("host.yaml");
+        fs::write(&file, config).expect("writable test directory");
+        let host = Configuration::load(&file)
+            .expect("a valid configuration")
+            .host;
+
+        let result = connect(&host, &options(dir.path()));
+
+        assert_eq!(result.is_ok(), success, "{line}");
+        let logins = server.logins();
+        let tried: Vec<_> = tried
+            .into_iter()
+            .map(|password| Credential::Password(password.to_owned()))
+            .collect();
+        let seen: Vec<_> = logins.into_iter().map(|login| login.credential).collect();
+        assert_eq!(seen, tried, "{line}");
+    }
 }
 
 #[test]
