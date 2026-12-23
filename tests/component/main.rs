@@ -771,6 +771,39 @@ mod configuration {
         }
     }
 
+    /// Loads `text` as the whole file; an error comes as its cause alone.
+    fn load_file(text: &str) -> Result<Configuration, String> {
+        let dir = TempDir::new().expect("temporary directory");
+        let file = dir.path().join("config.yaml");
+        fs::write(&file, text).expect("writable test directory");
+        Configuration::load(&file).map_err(|error| {
+            let message = error.to_string();
+            let prefix = format!("{}: ", file.display());
+            message.strip_prefix(&prefix).unwrap_or(&message).to_owned()
+        })
+    }
+
+    #[test]
+    fn a_key_without_a_value_counts_as_left_out() {
+        let file = "host:\n  username: tester\n";
+        let expected = load_file(file).expect("a valid file");
+        for line in [
+            "  connection:\n",
+            "  name:\n",
+            "  port:\n",
+            "  accept_new_host_key:\n",
+            "result_dir:\n",
+        ] {
+            let configuration = load_file(&format!("{file}{line}"));
+
+            assert_eq!(configuration.as_ref(), Ok(&expected), "{line}");
+        }
+        assert_eq!(
+            load_file("host:\n"),
+            Err("host is missing, it is mandatory".to_owned())
+        );
+    }
+
     #[test]
     fn adb_takes_an_optional_serial_number_and_looks_at_no_ssh_setting() {
         for (settings, serial, text) in [

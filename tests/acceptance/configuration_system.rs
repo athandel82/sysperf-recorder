@@ -62,7 +62,7 @@ fn req_req_cfg_001_settings_from_the_file() {
 #[test]
 fn req_req_cfg_002_invalid_configuration() {
     // Given: a missing file and files that are invalid, each with the cause to be named
-    let cases: [(Option<&str>, &str); 6] = [
+    let cases: [(Option<&str>, &str); 8] = [
         (None, "No such file"),
         (Some("host: [\n"), "line"),
         (
@@ -72,6 +72,14 @@ fn req_req_cfg_002_invalid_configuration() {
         (Some("result_dir: x\n"), "host"),
         (Some("host:\n  connection: telnet\n"), "telnet"),
         (Some("host: {}\n"), "username"),
+        (
+            Some("host:\n  name: ''\n  username: tester\n"),
+            "host.name is empty",
+        ),
+        (
+            Some("host:\n  connection: local\nresult_dir: ''\n"),
+            "result_dir is empty",
+        ),
     ];
     for (config, cause) in cases {
         let dir = TempDir::new().expect("temporary directory");

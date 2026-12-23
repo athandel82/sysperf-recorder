@@ -82,6 +82,6 @@ TEST_LEVELS: integration
 TITLE: Invalid configuration
 STATEMENT: If the configuration file is missing or invalid, the configuration shall fail with an error naming the file and the cause.
 RATIONALE: The tester would have to guess which setting is wrong.
-COMMENT: Invalid means: no YAML, an unknown key, a missing mandatory key or a value outside those supported.
+COMMENT: Invalid means: no YAML, an unknown key, a missing mandatory key or a value outside those supported, such as an empty host.name or result_dir. A key without a value counts as left out.
 
 [[/SECTION]]

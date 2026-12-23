@@ -17,6 +17,8 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | `host.username` is mandatory for SSH | Python logs in with an empty user name, which fails without naming the missing setting |
 | The configuration needs the section `host` | Python then tries `localhost` over SSH with an empty user name, which fails without naming the missing section |
 | `host.port` must be a number from 1 to 65535, which is checked before connecting | Python fails without naming the setting |
+| An empty `host.name` or `result_dir` is an error | the message names the setting; an empty `result_dir` would put the results into the current directory |
+| A key without a value counts as left out | Python uses its default only when the key is absent |
 | A host key is checked against `~/.ssh/known_hosts`; an unknown one is refused unless `host.accept_new_host_key` is `true`, a changed one always | Python accepts every key silently, so the password can go to another machine |
 | The password is tried first, then the key files | the configured way first; Python tries keys first, with the same result |
 | Without `host.password` no password is tried; an empty one is configured as `""` | Python then tries an empty one, which nobody asked for |
