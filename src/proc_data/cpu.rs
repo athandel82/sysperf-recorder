@@ -38,7 +38,7 @@ impl CpuSample {
             }
         }
         let Some((line, mut words)) = total else {
-            return Err(ProcDataError::new("a 'cpu' line", text));
+            return Err(ProcDataError::missing("a 'cpu' line"));
         };
         let mut counters = [None; 10];
         for (counter, word) in counters.iter_mut().zip(&mut words) {
@@ -51,7 +51,7 @@ impl CpuSample {
             return Err(ProcDataError::new("at least four CPU counters", line));
         }
         if cores == 0 {
-            return Err(ProcDataError::new("a 'cpu<N>' line per core", text));
+            return Err(ProcDataError::missing("a 'cpu<N>' line per core"));
         }
         Ok(Self {
             uptime,

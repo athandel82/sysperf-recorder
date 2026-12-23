@@ -30,7 +30,7 @@ impl MemorySample {
             values.insert(name.to_owned(), value);
         }
         if !values.contains_key("MemTotal") {
-            return Err(ProcDataError::new("a 'MemTotal' line", text));
+            return Err(ProcDataError::missing("a 'MemTotal' line"));
         }
         Ok(Self { values })
     }

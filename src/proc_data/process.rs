@@ -35,7 +35,7 @@ impl ProcessSample {
     pub fn parse(text: &str) -> Result<Self, ProcDataError> {
         // Split first: a process name must never be read as a cpu line.
         let Some((head, lines)) = text.split_once(SEPARATOR) else {
-            return Err(ProcDataError::new("a line '=== processes'", text));
+            return Err(ProcDataError::missing("a line '=== processes'"));
         };
         let cpu = CpuSample::parse(head)?;
         let mut processes = Vec::new();
