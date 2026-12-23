@@ -1,6 +1,6 @@
 # Differences from the Python tool `perf_capture`
 
-This list covers the functions ported so far: the `test` command with `base_load` and `short`, the configuration file, the SSH
+This list covers the functions ported so far: the `test` command with `base_load`, `short`, `top_compare` and `fsread_stress`, the configuration file, the SSH
 connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory and process KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device.
 
 | Difference | Reason |
@@ -77,5 +77,14 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | `-r/--relative` is not offered | in Python it changes only the plots |
 | The `-m/--memory` option is not offered | it has no effect in Python |
 | One connection reads the samples in turn, so a slow process sample can delay or skip CPU samples | Python uses a second thread |
+| `top_compare` and `fsread_stress` record; what they do on the device runs in turn with the samples | in Python both fail to import, so their intent is ported; Python runs the load in a second thread |
+| `top_compare` runs `top -b -n 2 -d 3` after each CPU sample | Python runs one `top -n 2 -d <time>`, which would block the only connection and pass its time limit; one output per row can be compared |
+| The output of `top` goes to `top.txt`, each after the time of its CPU sample | Python writes it into `test.log`, where it hides the log |
+| `fsread_stress` reads the file until the next sample is due, for the recording time set with `-t` | Python reads it 200 times, however long that takes |
+| The file is given with `--file` | Python has the path of one product built in |
+| The file is read in blocks of 1 MiB | Python reads 512 bytes at a time, which loads the CPU with system calls instead of the storage |
+| One read may take 30 s, else the recording fails | the time limit of every command ends a hanging device; Python waits forever |
+| `top_compare` and `fsread_stress` have the phases and snapshots of `base_load` | every KPI file then means the same; Python has one marker (`Top_Compare`, `FsRead_Stress`) and two process samples |
+| Their default recording names are `TOP_COMPARE` and `FSREAD_STRESS`, the default time 360 s | the scenario name in capitals; Python uses `BASE_LOAD_IDLE_FSREAD_STRESS` |
 | Counters are written as the kernel prints them (`42`, not `42.0`) | same value |
 | Counters an old kernel lacks are empty fields, counters beyond `guest_nice` are ignored | every row fits its header |

@@ -207,6 +207,11 @@ pub fn device_output(command: &str) -> String {
         process_sample("1000.00 500.00", PROCESSES).expect("an output")
     } else if command.contains("/proc/meminfo") {
         sample().expect("an output")
+    } else if command.starts_with("top -b") {
+        "top - 03:04:05 up 16 min\n".to_owned()
+    } else if command.contains("drop_caches") {
+        // A read of a file answers nothing.
+        String::new()
     } else {
         panic!("unknown device command: {command}")
     }

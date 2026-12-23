@@ -157,8 +157,8 @@ mod capture_session {
     use std::time::Duration;
 
     use sysperf_recorder::{
-        CaptureError, CaptureSession, Clock, ConnectOptions, ConnectionError, Host, Interrupt,
-        SystemClock, connect,
+        Activity, CaptureError, CaptureSession, Clock, ConnectOptions, ConnectionError, Host,
+        Interrupt, SystemClock, connect,
     };
     use tempfile::TempDir;
 
@@ -197,7 +197,7 @@ mod capture_session {
                     .expect("a new recording");
 
             session
-                .record_cyclic(Duration::from_secs(time))
+                .record_cyclic(Duration::from_secs(time), &Activity::None)
                 .expect("the recording");
 
             let times: Vec<String> = lines_of(&session.directory().join("sysStat.csv"))
@@ -215,7 +215,7 @@ mod capture_session {
             assert_eq!(
                 warnings,
                 [format!(
-                    "Samples skipped, the device answered too late: {skipped} (sysStat.csv, sysMem.csv)"
+                    "Samples skipped, their time had passed: {skipped} (sysStat.csv, sysMem.csv)"
                 )],
                 "{time}"
             );
@@ -241,11 +241,11 @@ mod capture_session {
                     .expect("a new recording");
 
             session
-                .record_cyclic(Duration::from_secs(time))
+                .record_cyclic(Duration::from_secs(time), &Activity::None)
                 .expect("the recording");
 
             let log = fs::read_to_string(session.directory().join("test.log")).expect("test.log");
-            let warning = format!("too late: {skipped} (sysProc.csv)\n");
+            let warning = format!("had passed: {skipped} (sysProc.csv)\n");
             assert_eq!(log.matches(&warning).count(), 1, "{time}: {log}");
             assert_eq!(log.matches("(sysProc.csv)").count(), 1, "{time}: {log}");
             let processes = lines_of(&session.directory().join("sysProc.csv"));
@@ -545,7 +545,7 @@ mod capture_session {
                 .expect("a new recording");
 
         session
-            .record_cyclic(Duration::from_secs(13))
+            .record_cyclic(Duration::from_secs(13), &Activity::None)
             .expect("the recording");
 
         let times: Vec<String> = lines_of(&session.directory().join("sysStat.csv"))

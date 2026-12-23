@@ -160,33 +160,94 @@ fn req_req_cli_003_failure_report() {
     assert!(outcome.results.is_empty());
 }
 
-/// @verifies: REQ-CLI-004 -- asserts response "record base_load as a snapshot marked Test_Start, the
-/// recording time marked Test_Main and a snapshot marked Test_End"
+/// The scenarios, each with the arguments it needs.
+const SCENARIOS: [&[&str]; 4] = [
+    &["base_load"],
+    &["short"],
+    &["top_compare"],
+    &["fsread_stress", "--file", "/data/file"],
+];
+
+/// Records `args` after `test` from a device on which a read of a file takes a second.
+fn record_scenario(dir: &std::path::Path, args: &[&str], clock: &FakeClock) -> Outcome {
+    let device = FakeDevice::new([sample()]).delaying(clock, "drop_caches", Duration::from_secs(1));
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        Ok(Box::new(device.clone()))
+    };
+    let mut all = vec!["test"];
+    all.extend(args);
+    run_config(dir, &local_config(dir), &all, &connect, clock)
+}
+
+/// @verifies: REQ-CLI-004 -- asserts response "record every scenario as a snapshot marked
+/// Test_Start, the recording time marked Test_Main and a snapshot marked Test_End"
 ///
-/// STATEMENT: The command line shall record base_load as a snapshot marked Test_Start, the recording
-/// time marked Test_Main and a snapshot marked Test_End.
+/// STATEMENT: The command line shall record every scenario as a snapshot marked Test_Start, the
+/// recording time marked Test_Main and a snapshot marked Test_End.
 #[test]
-fn req_req_cli_004_phases_of_base_load() {
-    // Given: a device that answers at once
-    let dir = TempDir::new().expect("temporary directory");
-    let device = FakeDevice::new([sample()]);
+fn req_req_cli_004_phases_of_a_scenario() {
+    for scenario in SCENARIOS {
+        // Given: a device that answers
+        let dir = TempDir::new().expect("temporary directory");
+        let mut args = scenario.to_vec();
+        args.extend(["-t", "20"]);
 
-    // When: base_load is recorded for 20 seconds
-    let outcome = record(dir.path(), &["-t", "20"], &device, &FakeClock::new());
+        // When: the scenario is recorded for 20 seconds
+        let outcome = record_scenario(dir.path(), &args, &FakeClock::new());
 
-    // Then: a snapshot, the recording time and a snapshot, each with its marker
-    let processes = phases(&outcome, "sysProc.csv");
-    assert_eq!(
-        processes,
-        [
-            "03:04:05 Test_Start",
-            "03:04:15 Test_Main",
-            "03:04:25 Test_End",
-        ]
-    );
-    let cpu = phases(&outcome, "sysStat.csv");
-    assert_eq!(cpu.len(), 5, "{cpu:?}");
-    assert!(cpu.iter().all(|row| row.ends_with("Test_Main")), "{cpu:?}");
+        // Then: a snapshot, the recording time and a snapshot, each with its marker
+        let processes = phases(&outcome, "sysProc.csv");
+        assert_eq!(
+            processes,
+            [
+                "03:04:05 Test_Start",
+                "03:04:15 Test_Main",
+                "03:04:25 Test_End",
+            ],
+            "{scenario:?}"
+        );
+        let cpu = phases(&outcome, "sysStat.csv");
+        assert_eq!(cpu.len(), 5, "{scenario:?}: {cpu:?}");
+        assert!(cpu.iter().all(|row| row.ends_with("Test_Main")), "{cpu:?}");
+    }
+}
+
+#[test]
+fn the_load_scenarios_record_for_360_seconds_under_their_name() {
+    for (scenario, name) in [
+        (SCENARIOS[2], "_TOP_COMPARE"),
+        (SCENARIOS[3], "_FSREAD_STRESS"),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+
+        let outcome = record_scenario(dir.path(), scenario, &clock);
+
+        assert_eq!(outcome.code, 0, "{}", outcome.err);
+        assert_eq!(sysperf_recorder::Clock::elapsed(&clock).as_secs(), 360);
+        let found = outcome.result().display().to_string();
+        assert!(found.ends_with(name), "{found}");
+    }
+}
+
+#[test]
+fn a_file_is_required_for_fsread_stress_and_refused_for_the_others() {
+    for args in [
+        &["fsread_stress"][..],
+        &["base_load", "--file", "/data/file"],
+        &["short", "-f", "/data/file"],
+        &["top_compare", "--file", "/data/file"],
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+
+        let outcome = record_scenario(dir.path(), args, &FakeClock::new());
+
+        assert_eq!(outcome.code, 2, "{args:?}");
+        assert!(outcome.err.contains("--file"), "{}", outcome.err);
+        assert!(outcome.err.contains("Usage"), "{}", outcome.err);
+        assert_eq!(outcome.out, "", "{args:?}");
+        assert!(outcome.results.is_empty(), "{args:?}");
+    }
 }
 
 /// @verifies: REQ-CLI-005 -- trigger "the scenario short is given without a recording time", asserts
@@ -337,7 +398,12 @@ fn an_ignored_signal_stays_ignored() {
         "{} trap '' HUP INT TERM;",
         first_in_path(&fake_program(dir.path(), "cat", wait))
     );
-    let program = Program::start(dir.path(), &before, &["-t", "1", "--no-memory"]);
+    let program = Program::start(
+        dir.path(),
+        &before,
+        "base_load",
+        &["-t", "1", "--no-memory"],
+    );
     until("the command waits", || dir.path().join("waiting").exists());
 
     for signal in [Signal::HUP, Signal::INT, Signal::TERM] {
@@ -371,7 +437,7 @@ fn a_recording_takes_its_time_and_carries_the_local_time() {
     let before = shell_time();
     let start = Instant::now();
 
-    let output = Program::start(dir.path(), ZONE, &["-t", "1", "--no-memory"]).end();
+    let output = Program::start(dir.path(), ZONE, "base_load", &["-t", "1", "--no-memory"]).end();
 
     let taken = start.elapsed();
     let after = shell_time();
@@ -392,7 +458,12 @@ fn a_local_command_that_cannot_be_started_is_an_error() {
     let dir = TempDir::new().expect("temporary directory");
 
     // No `sh` in the search path of the program.
-    let program = Program::start(dir.path(), "PATH=/nonexistent; export PATH;", &["-t", "1"]);
+    let program = Program::start(
+        dir.path(),
+        "PATH=/nonexistent; export PATH;",
+        "base_load",
+        &["-t", "1"],
+    );
     let output = program.end();
 
     let err = String::from_utf8_lossy(&output.stderr);

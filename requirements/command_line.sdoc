@@ -72,7 +72,7 @@ TEST_LEVELS: integration
 TITLE: Scenario run
 STATEMENT: When the test command is given, the command line shall record the named scenario under the given recording name and for the given recording time.
 RATIONALE: Without it a tester cannot tell recordings apart or fit them to a test.
-COMMENT: -n/--name defaults to the scenario name in capitals, -t/--time to 360 seconds, or 40 for short, -c/--config to config.yaml in the current directory. Scenarios: base_load, short.
+COMMENT: -n/--name defaults to the scenario name in capitals, -t/--time to 360 seconds, or 40 for short, -c/--config to config.yaml in the current directory. Scenarios: base_load, short, top_compare, fsread_stress. -f/--file names the file fsread_stress reads.
 
 [REQUIREMENT]
 UID: REQ-CLI-004
@@ -80,8 +80,8 @@ STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
-TITLE: Phases of base_load
-STATEMENT: The command line shall record base_load as a snapshot marked Test_Start, the recording time marked Test_Main and a snapshot marked Test_End.
+TITLE: Phases of a scenario
+STATEMENT: The command line shall record every scenario as a snapshot marked Test_Start, the recording time marked Test_Main and a snapshot marked Test_End.
 RATIONALE: The tester could not compare the processes before and after the test, or separate the test from its preparation.
 COMMENT: The term snapshot is defined in the glossary. The markers are those of the Python tool, without its waits of 5 seconds.
 

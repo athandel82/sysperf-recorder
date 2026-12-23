@@ -23,16 +23,16 @@ const LIMIT: Duration = Duration::from_secs(30);
 pub struct Program(Option<Child>);
 
 impl Program {
-    /// Starts `test base_load` with `args` in `dir`, recording this machine into `<dir>/result`.
+    /// Starts `test <scenario>` with `args` in `dir`, recording this machine into `<dir>/result`.
     /// `before` is shell text run first, such as a `trap`.
-    pub fn start(dir: &Path, before: &str, args: &[&str]) -> Self {
+    pub fn start(dir: &Path, before: &str, scenario: &str, args: &[&str]) -> Self {
         fs::write(dir.join("config.yaml"), local_config(dir)).expect("writable test directory");
         // `env` takes back signals the test run ignores, as under `nohup`.
         let child = Command::new("env")
             .args(["--default-signal=INT,TERM,HUP", "sh", "-c"])
             .arg(format!("{before} exec \"$0\" \"$@\""))
             .arg(env!("CARGO_BIN_EXE_sysperf-recorder"))
-            .args(["test", "base_load"])
+            .args(["test", scenario])
             .args(args)
             .current_dir(dir)
             .stdin(Stdio::null())

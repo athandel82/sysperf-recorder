@@ -5,9 +5,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use clap::{Parser, Subcommand, ValueEnum, value_parser};
+use clap::error::ErrorKind;
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum, value_parser};
 
-use crate::capture_session::{CaptureError, CaptureSession, Clock};
+use crate::capture_session::{Activity, CaptureError, CaptureSession, Clock};
 use crate::configuration::{Configuration, ConfigurationError, Host};
 use crate::device_connection::{ConnectionError, DeviceConnection};
 use crate::kpi_summary::{SummaryError, summarise};
@@ -53,6 +54,9 @@ enum Command {
         /// Do not record the memory of the single processes.
         #[arg(long)]
         no_memory: bool,
+        /// File on the device that fsread_stress reads; only for that scenario.
+        #[arg(short, long)]
+        file: Option<String>,
     },
     /// Calculate the KPI files of a recording and write them into its directory.
     Summary {
@@ -69,6 +73,12 @@ enum Scenario {
     /// As base_load, for a quick check.
     #[value(name = "short")]
     Short,
+    /// As base_load, and keep the output of the device's top for comparison.
+    #[value(name = "top_compare")]
+    TopCompare,
+    /// As base_load, while the device reads a file from its storage again and again (needs root).
+    #[value(name = "fsread_stress")]
+    FsreadStress,
 }
 
 impl Scenario {
@@ -76,6 +86,8 @@ impl Scenario {
         match self {
             Self::BaseLoad => "BASE_LOAD",
             Self::Short => "SHORT",
+            Self::TopCompare => "TOP_COMPARE",
+            Self::FsreadStress => "FSREAD_STRESS",
         }
     }
 
@@ -85,9 +97,28 @@ impl Scenario {
     ///     response "record base_load for 40 seconds"
     fn default_time(self) -> Duration {
         Duration::from_secs(match self {
-            Self::BaseLoad => 360,
+            Self::BaseLoad | Self::TopCompare | Self::FsreadStress => 360,
             Self::Short => 40,
         })
+    }
+
+    /// What runs on the device during the recording time, or the usage error when `file` is
+    /// missing or not wanted.
+    fn activity(self, file: Option<String>) -> Result<Activity, clap::Error> {
+        let (kind, message) = match (self, file) {
+            (Self::FsreadStress, Some(file)) => return Ok(Activity::ReadFile(file)),
+            (Self::BaseLoad | Self::Short, None) => return Ok(Activity::None),
+            (Self::TopCompare, None) => return Ok(Activity::Top),
+            (Self::FsreadStress, None) => (
+                ErrorKind::MissingRequiredArgument,
+                "the scenario fsread_stress needs --file <path on the device>",
+            ),
+            (_, Some(_)) => (
+                ErrorKind::ArgumentConflict,
+                "--file is only for the scenario fsread_stress",
+            ),
+        };
+        Err(Arguments::command().error(kind, message))
     }
 }
 
@@ -103,28 +134,42 @@ pub fn run(args: impl IntoIterator<Item = OsString>, system: System) -> u8 {
         out,
         err,
     } = system;
-    let outcome = match Arguments::try_parse_from(args) {
-        Ok(Arguments {
-            command:
-                Command::Test {
-                    scenario,
-                    name,
-                    time,
-                    config,
-                    no_memory,
-                },
-        }) => {
+    let parsed = Arguments::try_parse_from(args).and_then(|arguments| {
+        let activity = match &arguments.command {
+            Command::Test { scenario, file, .. } => scenario.activity(file.clone())?,
+            Command::Summary { .. } => Activity::None,
+        };
+        Ok((arguments, activity))
+    });
+    let outcome = match parsed {
+        Ok((
+            Arguments {
+                command:
+                    Command::Test {
+                        scenario,
+                        name,
+                        time,
+                        config,
+                        no_memory,
+                        file: _,
+                    },
+            },
+            activity,
+        )) => {
             let test = Test {
-                scenario,
+                activity,
                 name: name.unwrap_or_else(|| scenario.default_recording_name().to_owned()),
                 time: time.map_or_else(|| scenario.default_time(), Duration::from_secs),
                 process_memory: !no_memory,
             };
             run_scenario(&test, &config, connect, clock, out)
         }
-        Ok(Arguments {
-            command: Command::Summary { directory },
-        }) => run_summary(&directory, out),
+        Ok((
+            Arguments {
+                command: Command::Summary { directory },
+            },
+            _,
+        )) => run_summary(&directory, out),
         Err(usage) if usage.use_stderr() => {
             // A failed write to `err` is ignored: nothing is left to report it to.
             let _ = write!(err, "{}", usage.render());
@@ -161,7 +206,8 @@ enum Failure {
 
 /// What the `test` command records.
 struct Test {
-    scenario: Scenario,
+    /// What runs on the device during the recording time.
+    activity: Activity,
     /// The recording name.
     name: String,
     /// The recording time.
@@ -170,18 +216,18 @@ struct Test {
     process_memory: bool,
 }
 
-/// Records the phases of base_load: a snapshot, the recording time and a snapshot. The device does
-/// its usual work, so there is nothing to start on it.
+/// Records the phases of a scenario: a snapshot, the recording time with the activity of the
+/// scenario and a snapshot.
 ///
-/// @satisfies: REQ-CLI-004 -- response "record base_load as a snapshot marked Test_Start, the
+/// @satisfies: REQ-CLI-004 -- response "record every scenario as a snapshot marked Test_Start, the
 ///     recording time marked Test_Main and a snapshot marked Test_End"
 /// @satisfies: REQ-CLI-006 -- trigger "process memory is excluded", response "skip the process
 ///     memory samples of the scenario" via `record_snapshot(false)`
-fn record_base_load(session: &mut CaptureSession, test: &Test) -> Result<(), CaptureError> {
+fn record_phases(session: &mut CaptureSession, test: &Test) -> Result<(), CaptureError> {
     session.mark("Test_Start")?;
     session.record_snapshot(test.process_memory)?;
     session.mark("Test_Main")?;
-    session.record_cyclic(test.time)?;
+    session.record_cyclic(test.time, &test.activity)?;
     session.mark("Test_End")?;
     session.record_snapshot(test.process_memory)
 }
@@ -210,9 +256,7 @@ fn run_scenario(
     let directory = session.directory().to_owned();
     let recorded = session
         .record_test_info()
-        .and_then(|()| match test.scenario {
-            Scenario::BaseLoad | Scenario::Short => record_base_load(&mut session, test),
-        });
+        .and_then(|()| record_phases(&mut session, test));
     let recorded = session.close(recorded);
     // Printed after a failed recording too: the rows written so far are there.
     let printed = writeln!(out, "{}", directory.display()); // @satisfies: REQ-CLI-002 -- response "print the path of its result directory"

@@ -55,6 +55,7 @@ Main features:
 - Memory Samples: the content of sysMem.csv.
 - Process Samples: the content and timing of sysProc.csv.
 - Process Memory: the content of sysSmaps.csv.
+- Activities: what runs on the device between the samples.
 - Recording Description: testinfo.yaml and test.log.
 - Failed Recordings: what remains of a recording that fails.
 
@@ -251,6 +252,33 @@ COMMENT: Kernel threads have no memory of their own and are not counted. The Pyt
 [[/SECTION]]
 
 [[SECTION]]
+TITLE: Activities
+
+[REQUIREMENT]
+UID: REQ-CAP-024
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: File reads
+STATEMENT: When file reads are requested, the capture session shall repeatedly read the given file from the storage of the device between the samples of the recording time.
+RATIONALE: The tester could not see what reading from a slow storage costs the device.
+COMMENT: Scenario fsread_stress. The page cache of the device is dropped before each read, which needs root; a failed read ends the recording like a failed sample. The Python tool reads one fixed file 200 times.
+
+[REQUIREMENT]
+UID: REQ-CAP-025
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Output of top
+STATEMENT: When a comparison with top is requested, the capture session shall write the output of the device's top command after each CPU sample to top.txt.
+RATIONALE: The tester could not check the recorded load against a tool that is known to be right.
+COMMENT: Scenario top_compare. Each output starts with a line that holds the host_time of the CPU sample. The Python tool writes one output to test.log.
+
+[[/SECTION]]
+
+[[SECTION]]
 TITLE: Recording Description
 
 [REQUIREMENT]
@@ -282,7 +310,7 @@ FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Skipped samples
-STATEMENT: If a sample takes so long that sampling times pass, the capture session shall state the number of skipped samples in test.log.
+STATEMENT: If a sample or an activity takes so long that sampling times pass, the capture session shall state the number of skipped samples in test.log.
 RATIONALE: The tester would see a gap in the rows without a cause.
 
 [[/SECTION]]
@@ -322,6 +350,17 @@ TITLE: Incomplete process memory
 STATEMENT: If the rows of a process in a process memory sample cannot all be written, the capture session shall remove all of them from sysSmaps.csv.
 RATIONALE: The sum over the remaining libraries would be read as the memory of the process.
 COMMENT: For example on a full disk. The processes written before stay.
+
+[REQUIREMENT]
+UID: REQ-CAP-026
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Incomplete output of top
+STATEMENT: If an output of top cannot be written completely, the capture session shall remove that output from top.txt.
+RATIONALE: The tester would compare the recorded load with a list from which processes are missing.
+COMMENT: For example on a full disk. The outputs written before stay, and the recording ends with an error.
 
 [REQUIREMENT]
 UID: REQ-CAP-021

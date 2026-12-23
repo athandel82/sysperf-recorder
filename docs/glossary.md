@@ -9,6 +9,7 @@
 | recording time | the length of the phase `Test_Main`, given with `-t` |
 | scenario | what is done while the device is recorded |
 | marker | the phase of the scenario a row belongs to |
+| activity | what the program runs on the device between the samples of the recording time: nothing, file reads or `top` |
 | CPU sample | `/proc/uptime` and the cpu lines of `/proc/stat`, read by one device command |
 | memory sample | `/proc/meminfo`, read by the same device command as a CPU sample |
 | process sample | a CPU sample and `/proc/[pid]/stat` of every process, read by one device command |

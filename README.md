@@ -2,8 +2,9 @@
 
 Records performance data of Linux devices. Successor of the Python tool `perf_capture`, in development.
 
-What works today: the scenarios `base_load` and `short` record the **CPU counters, the memory, the processes and the
-memory of each process per library**, of **the machine the program runs on** or of **a device reached over SSH or ADB**.
+What works today: the scenarios `base_load`, `short`, `top_compare` and `fsread_stress` record the **CPU counters, the
+memory, the processes and the memory of each process per library**, of **the machine the program runs on** or of **a
+device reached over SSH or ADB**.
 The command `summary` calculates the **CPU load, the memory usage and the process KPIs** of a recording. The startup KPIs
 and the plots are not there yet.
 
@@ -40,16 +41,27 @@ cargo run --release -- test base_load -n IDLE -t 60
 |---|---|
 | `base_load` | 360 seconds |
 | `short` | 40 seconds |
+| `top_compare` | 360 seconds |
+| `fsread_stress` | 360 seconds |
 
-Both do nothing on the device and record it in three phases, named in the column `marker`:
+What a scenario does on the device during the recording time:
+
+| Scenario | On the device |
+|---|---|
+| `base_load`, `short` | nothing |
+| `top_compare` | runs `top` after each CPU sample and keeps its output in `top.txt` |
+| `fsread_stress` | reads the file given with `--file` from its storage, again and again; needs root |
+
+All record in three phases, named in the column `marker`:
 
 1. `Test_Start`: a snapshot before the recording time: one process sample, then the memory of every process.
 2. `Test_Main`: the recording time, with CPU and memory samples every 4 seconds and process samples after 10 seconds
    and then every 20.
 3. `Test_End`: a snapshot after the recording time.
 
-Samples are read one after the other. A slow one delays the next, and times that pass meanwhile are skipped and counted
-in `test.log`. After a failure there is no `Test_End`.
+Samples and the work of a scenario run one after the other. A slow one delays the next sample, and sampling times that
+pass meanwhile are skipped and counted in `test.log` (`Samples skipped, their time had passed: <n> (<files>)`). After a
+failure there is no `Test_End`. A command that runs past the end of the recording time is waited for.
 
 Reading the memory of all processes takes as long as the device needs to print it, 20 processes per command, so a
 snapshot can take long. If it takes too long, or a command passes its time limit of 30 seconds, leave the
@@ -68,6 +80,44 @@ local command may keep running. In a shell loop add `|| break` after the command
 | `-t`, `--time` | recording time in seconds, at least 1 | 360, for `short` 40 |
 | `-c`, `--config` | configuration file | `config.yaml` in the current directory |
 | `--no-memory` | do not record the memory of the single processes | it is recorded |
+| `-f`, `--file` | path on the device of the file that `fsread_stress` reads; mandatory for it, refused for other scenarios | none |
+
+## Comparing with `top`
+
+```sh
+cargo run --release -- test top_compare -t 60
+```
+
+After each CPU sample the device runs `top -b -n 2 -d 3`, which prints two lists of processes, 3 seconds apart. Each
+output goes to `top.txt` as the device gave it, after a line `=== <host_time>` with the time of that CPU sample. The
+first list covers the time since the device or the process started; compare with the **second** one.
+
+For one output, take 100 − `id` of the `%Cpu(s)` line of its second list, and 100 − `idle_proc` of the **next** row of
+`sysStat.csv` after the row with the `host_time` of the heading. For example, with the heading `=== 10:15:30`:
+
+```text
+top.txt, second list:   %Cpu(s): 12.0 us,  3.0 sy,  0.0 ni, 84.0 id,  1.0 wa, ...   100 − 84.0 = 16 %
+sysStat.csv:            10:15:30;Test_Main;...;83;...
+                        10:15:34;Test_Main;...;82;...                              100 − 82   = 18 %
+```
+
+Both numbers are the share of all cores that was not idle, waiting for the disk (`wa`) included. They differ a little
+because `top` covers only 3 of the 4 seconds between the two rows. The line has another form with other `top` programs,
+such as that of BusyBox.
+
+## Reading from the storage
+
+```sh
+cargo run --release -- test fsread_stress --file /data/large.bin
+```
+
+Until the next sample is due, the device runs again and again
+`sync && echo 1 | tee /proc/sys/vm/drop_caches >/dev/null && dd if=<file> of=/dev/null bs=1048576`. Dropping the page
+cache needs **root**; without it the file would come from memory, so the recording fails instead. With
+`connection: local` this drops the cache of this machine, which slows it for a moment and harms nothing.
+
+Choose a file that is read in well under 4 seconds. A longer read delays samples or makes them be skipped, and one that
+takes more than 30 seconds, the time limit of a command, ends the recording as failed.
 
 ## SSH
 
@@ -118,6 +168,7 @@ holds:
 | `sysSmaps.csv` | memory of the processes, one row per process and library in each snapshot; only the column names with `--no-memory` |
 | `testinfo.yaml` | `baseline` (first word of the device's `/etc/issue`, `unknown` without one), `test_name`, `test_id` (start time) |
 | `test.log` | what was recorded, from which device, and how it ended |
+| `top.txt` | only for `top_compare`: the output of the device's `top` after each CPU sample |
 
 In the CSV files fields are separated by `;` (a `;` or control character inside a value is written as `_`), and all start
 with these columns:
@@ -161,11 +212,11 @@ A value the kernel does not provide is an empty field.
 
 Each line is `<YYYY-mm-dd HH:MM:SS> <level> <message>`, the level (`INFO`, `WARNING` or `ERROR`) padded to 8 characters:
 the program version, the recording name, the device (`this machine`, `<user>@<address>` for SSH, or `adb device` with
-`host.serial` when it is set; the password is never written), each marker, a warning when a slow device made samples be
-skipped, process lines were not understood or the memory of processes could not be read (`Process memory not readable:
-<n> of <m> processes`), and at the end `Recording ended` or `Recording failed: <cause>`; the cause can be an interrupt
-signal. A log without either line belongs to an incomplete recording (the program was ended by force, or the power was
-lost).
+`host.serial` when it is set; the password is never written), each marker, a warning when samples were skipped, process
+lines were not understood or the memory of processes could not be read
+(`Process memory not readable: <n> of <m> processes`), and at the end `Recording ended` or `Recording failed: <cause>`;
+the cause can be an interrupt signal. A log without either line belongs to an incomplete recording (the program was
+ended by force, or the power was lost).
 
 ## Summary
 
@@ -177,7 +228,7 @@ The command reads the four CSV files of a result directory, needs no device, wri
 (replacing older ones) and prints their paths. They are text tables with columns separated by spaces; `NaN` marks a value
 that cannot be calculated, such as the CPU load when the only sample of a phase is the first of the recording.
 `KPI_CpuLoad.txt` and `KPI_MemoryUsage.txt` have one row for each phase that has samples in the CSV file, so `Test_Start`
-and `Test_End` of `base_load` have none, and values with two decimals.
+and `Test_End` have none, and values with two decimals.
 
 A recording that failed can be summarised. One made with the Python tool cannot (its values are wrong); the first line of
 `test.log` tells them apart. A last CSV row without its line break is left out.
@@ -226,7 +277,7 @@ between the two, are not listed, so the file can hold only its column names. CPU
 process is not counted. To check a value: (`utime` + `stime` of the last row − of the first) / 100 / seconds × 100.
 
 The five `KPI_MemoryTop_*.txt` files compare the first with the last snapshot of the recording (`Test_Start` and
-`Test_End` of `base_load`), one row for each process, ordered by ID:
+`Test_End`), one row for each process, ordered by ID:
 
 | File | Columns after `ProcId` and `ProcName` | Value |
 |---|---|---|
@@ -236,8 +287,9 @@ The five `KPI_MemoryTop_*.txt` files compare the first with the last snapshot of
 | `KPI_MemoryTop_AnonTotal.txt` | `AnonTotal_Start`, `AnonTotal_End`, `AnonTotal_Delta` | `Total` of `[anonymous]` |
 | `KPI_MemoryTop_AnonDelta.txt` | `AnonDelta_Start`, `AnonDelta_End`, `AnonDelta_Delta` | `Anonymous` of `[anonymous]` |
 
-Values are whole kB, and `..._Delta` is end minus start. `HeapDelta` and `AnonDelta` are the Python tool's names: the
-files hold the column `Anonymous`, not a difference.
+Values are whole kB, and `..._Delta` is end minus start. `HeapDelta` and `AnonDelta` are the Python tool's names: in
+them `Delta` does not mean a difference. Their `..._Start` and `..._End` columns hold values of the column `Anonymous`,
+and only `..._Delta` is a difference.
 
 - A process that a snapshot does not hold (not yet started, ended or not readable) is `NaN` there and in `Delta`.
 - A process whose rows could not all be written to `sysSmaps.csv`, as on a full disk, has none there. A recording

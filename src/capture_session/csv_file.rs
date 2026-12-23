@@ -1,62 +1,35 @@
 //! One CSV file of a recording: a header, then rows.
 
 use std::fs::File;
-use std::io::Write;
 use std::path::PathBuf;
 
-use super::{CaptureError, file_error};
+use super::CaptureError;
+use super::block_file::BlockFile;
 
 /// A new CSV file that holds its header.
-pub(super) struct CsvFile {
-    path: PathBuf,
-    file: File,
-    /// The size of the file up to its last complete row.
-    complete: u64,
-}
+pub(super) struct CsvFile(BlockFile);
 
 impl CsvFile {
     /// Writes `header` as the first line of the new, empty file.
-    pub(super) fn create(
-        (path, mut file): (PathBuf, File),
-        header: &str,
-    ) -> Result<Self, CaptureError> {
-        let line = format!("{header}\n");
-        file.write_all(line.as_bytes()).map_err(file_error(&path))?;
-        let complete = line.len() as u64;
-        Ok(Self {
-            path,
-            file,
-            complete,
-        })
+    pub(super) fn create(file: (PathBuf, File), header: &str) -> Result<Self, CaptureError> {
+        let mut file = BlockFile::new(file);
+        file.write(&format!("{header}\n"))?;
+        Ok(Self(file))
     }
 
     /// Writes one row; every field, the last one too, ends with a separator, as in the header.
     /// A `;` or control character in a field becomes `_`.
     pub(super) fn write_row(&mut self, fields: &[String]) -> Result<(), CaptureError> {
-        self.write(&row(fields))
+        self.0.write(&row(fields))
     }
 
     /// Writes rows that belong together, as [`CsvFile::write_row`] does: all of them or none.
     ///
     /// @satisfies: REQ-CAP-023 -- trigger "the rows of a process in a process memory sample cannot
-    ///     all be written", response "remove all of them from sysSmaps.csv" via `write`
+    ///     all be written", response "remove all of them from sysSmaps.csv" via `BlockFile::write`
     pub(super) fn write_rows(&mut self, rows: &[Vec<String>]) -> Result<(), CaptureError> {
-        self.write(&rows.iter().map(|fields| row(fields)).collect::<String>())
-    }
-
-    /// Writes complete lines; on a failure none of them stays.
-    ///
-    /// @satisfies: REQ-CAP-020 -- trigger "a row cannot be written completely", response "remove
-    ///     the incomplete row from its CSV file" via `File::set_len`
-    fn write(&mut self, lines: &str) -> Result<(), CaptureError> {
-        // Unbuffered: a crash loses at most the sample being written.
-        if let Err(error) = self.file.write_all(lines.as_bytes()) {
-            // The first error says more than one of the clean-up.
-            let _ = self.file.set_len(self.complete);
-            return Err(file_error(&self.path)(error));
-        }
-        self.complete += lines.len() as u64;
-        Ok(())
+        self.0
+            .write(&rows.iter().map(|fields| row(fields)).collect::<String>())
     }
 }
 

@@ -1,5 +1,7 @@
 //! Records one run into its result directory: names, columns, timing, description and log.
 
+mod activity;
+mod block_file;
 mod csv_file;
 mod recording_log;
 mod schedule;
@@ -18,6 +20,8 @@ use crate::proc_data::{
     CpuSample, LibraryMemory, MemorySample, ProcDataError, ProcessMemory, ProcessSample,
     ProcessStat,
 };
+pub use activity::Activity;
+use block_file::BlockFile;
 use csv_file::CsvFile;
 use recording_log::{Level, RecordingLog};
 use schedule::Schedule;
@@ -169,6 +173,8 @@ pub struct CaptureSession<'a> {
     memory: CsvFile,
     processes: CsvFile,
     smaps: CsvFile,
+    /// `top.txt`, once a comparison with top has started.
+    top: Option<BlockFile>,
     log: RecordingLog,
     marker: String,
     previous: Option<CpuSample>,
@@ -264,6 +270,7 @@ impl<'a> CaptureSession<'a> {
             memory,
             processes,
             smaps,
+            top: None,
             log,
             marker: String::new(),
             previous: None,
@@ -317,8 +324,10 @@ impl<'a> CaptureSession<'a> {
     }
 
     /// Takes a CPU sample and a memory sample every 4 seconds, and a process sample every 20
-    /// seconds from the tenth on, until `time` has passed. Samples are taken one after the other;
-    /// one that is late skips the times that passed meanwhile, and the log says how many.
+    /// seconds from the tenth on, until `time` has passed, and runs `activity` in between. Samples
+    /// and activity run one after the other; a sample that is late skips the times that passed
+    /// meanwhile, and the log says how many. A comparison with top creates `top.txt`, so a
+    /// recording has at most one.
     ///
     /// @satisfies: REQ-CAP-005 -- response "take a CPU sample and a memory sample every 4 seconds
     ///     until the recording time has passed"
@@ -326,22 +335,35 @@ impl<'a> CaptureSession<'a> {
     ///     recording time"
     /// @satisfies: REQ-CAP-006 -- trigger "a sample fails", response "end the recording with an
     ///     error and keep the rows already written"
-    /// @satisfies: REQ-CAP-011 -- trigger "a sample takes so long that sampling times pass",
-    ///     response "state the number of skipped samples in test.log" via `note_skipped`
+    /// @satisfies: REQ-CAP-011 -- trigger "a sample or an activity takes so long that sampling times
+    ///     pass", response "state the number of skipped samples in test.log" via `note_skipped`
+    /// @satisfies: REQ-CAP-024 -- trigger "file reads are requested", response "repeatedly read the
+    ///     given file from the storage of the device between the samples of the recording time" via
+    ///     `activity::read_command`
     /// @satisfies: REQ-CAP-019 -- trigger "an interrupt signal arrives during a recording",
     ///     response "end the recording with an error naming the signal and keep the rows already
     ///     written" via `Clock::sleep` and `DeviceConnection::execute`
     ///
     /// # Errors
     ///
-    /// [`CaptureError`] when a sample fails; the recording ends there and keeps its rows.
-    pub fn record_cyclic(&mut self, time: Duration) -> Result<(), CaptureError> {
+    /// [`CaptureError`] when a sample or the activity fails; the recording ends there and keeps its
+    /// rows.
+    pub fn record_cyclic(
+        &mut self,
+        time: Duration,
+        activity: &Activity,
+    ) -> Result<(), CaptureError> {
         const FILES: &str = "sysStat.csv, sysMem.csv";
         const PROCESS_FILES: &str = "sysProc.csv";
         let start = self.clock.elapsed();
         let passed = |clock: &dyn Clock| clock.elapsed().saturating_sub(start);
         let mut samples = Schedule::new(Duration::ZERO, INTERVAL);
         let mut processes = Schedule::new(PROCESS_OFFSET, PROCESS_INTERVAL);
+        if *activity == Activity::Top {
+            let path = self.directory.join("top.txt");
+            let file = fs::File::create_new(&path).map_err(file_error(&path))?;
+            self.top = Some(BlockFile::new((path, file)));
+        }
         while passed(self.clock) < time {
             // Both due at the same time: the CPU sample first.
             let of_processes = processes.next() < samples.next();
@@ -355,18 +377,54 @@ impl<'a> CaptureSession<'a> {
             }
             self.clock
                 .sleep(schedule.next().saturating_sub(passed(self.clock)))?;
-            if of_processes {
+            let cpu_sample_time = if of_processes {
                 self.record_process_sample(self.clock.now())?;
+                None
             } else {
-                self.record_sample()?;
-            }
+                Some(self.record_sample()?)
+            };
+            // Before the activity: a time that the activity runs over is still due, and taken late.
             let skipped = schedule.advance(passed(self.clock), time);
             self.note_skipped(skipped, files)?;
+            match activity {
+                Activity::None => {}
+                Activity::ReadFile(path) => {
+                    let command = activity::read_command(path);
+                    let next_sample = samples.next().min(processes.next()).min(time);
+                    while passed(self.clock) < next_sample {
+                        self.connection.execute(&command)?;
+                    }
+                }
+                Activity::Top => {
+                    if let Some(sample_time) = cpu_sample_time {
+                        self.record_top(sample_time)?;
+                    }
+                }
+            }
         }
         // Times that another sample ran over, up to the end of the recording time.
         self.note_skipped(samples.finish(time), FILES)?;
         self.note_skipped(processes.finish(time), PROCESS_FILES)?;
         self.clock.sleep(time.saturating_sub(passed(self.clock)))?;
+        Ok(())
+    }
+
+    /// Runs `top` and appends its output to `top.txt`, after a line with the `host_time` of the CPU
+    /// sample taken at `sample_time`.
+    ///
+    /// @satisfies: REQ-CAP-025 -- response "write the output of the device's top command after each CPU
+    ///     sample to top.txt"
+    fn record_top(&mut self, sample_time: jiff::civil::DateTime) -> Result<(), CaptureError> {
+        let output = self.connection.execute(activity::TOP_COMMAND)?;
+        let mut block = format!("=== {}\n{output}", sample_time.strftime("%H:%M:%S"));
+        // The next heading needs a line of its own.
+        if !block.ends_with('\n') {
+            block.push('\n');
+        }
+        // In one write: a heading alone would look like an empty list of processes.
+        if let Some(top) = &mut self.top {
+            top.write(&block)?;
+        }
         Ok(())
     }
 
@@ -486,6 +544,10 @@ impl<'a> CaptureSession<'a> {
             let path = self.directory.join(name);
             fs::metadata(&path).map_err(file_error(&path))?;
         }
+        if self.top.is_some() {
+            let path = self.directory.join("top.txt");
+            fs::metadata(&path).map_err(file_error(&path))?;
+        }
         Ok(())
     }
 
@@ -494,7 +556,7 @@ impl<'a> CaptureSession<'a> {
         if skipped == 0 {
             return Ok(());
         }
-        let text = format!("Samples skipped, the device answered too late: {skipped} ({files})");
+        let text = format!("Samples skipped, their time had passed: {skipped} ({files})");
         self.note(Level::Warning, &text)
     }
 
@@ -502,12 +564,12 @@ impl<'a> CaptureSession<'a> {
         self.log.write(self.clock.now(), level, message)
     }
 
-    /// Takes one CPU sample and one memory sample and writes their rows.
+    /// Takes one CPU sample and one memory sample, writes their rows and returns their time.
     ///
     /// @satisfies: REQ-CAP-004 -- response "record in the column idle_proc of each CSV file the
     ///     idle share of the device since the previous sample in that file" via
     ///     `CpuSample::idle_share_since`
-    fn record_sample(&mut self) -> Result<(), CaptureError> {
+    fn record_sample(&mut self) -> Result<jiff::civil::DateTime, CaptureError> {
         let time = self.clock.now();
         let output = self.connection.execute(SAMPLE_COMMAND)?;
         // Both are read before either row is written, so that the files stay in step.
@@ -521,7 +583,7 @@ impl<'a> CaptureSession<'a> {
         self.write_cpu_row(leading.clone(), &cpu)?;
         self.write_memory_row(leading, &memory)?;
         self.previous = Some(cpu);
-        Ok(())
+        Ok(time)
     }
 
     /// Writes a CPU sample as one row; a value the device did not give is an empty field.

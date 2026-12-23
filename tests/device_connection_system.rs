@@ -119,7 +119,7 @@ fn req_req_con_010_interrupted_local_command() {
         file.display()
     );
     let path = first_in_path(&fake_program(dir.path(), "cat", &script));
-    let program = Program::start(dir.path(), &path, &[]);
+    let program = Program::start(dir.path(), &path, "base_load", &[]);
     until("the command runs", || file.exists());
     let text = fs::read_to_string(&file).expect("the process ID");
     let id = text.trim().parse().expect("a process ID");

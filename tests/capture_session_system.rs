@@ -402,11 +402,11 @@ fn req_req_cap_010_recording_log() {
     }
 }
 
-/// @verifies: REQ-CAP-011 -- trigger "a sample takes so long that sampling times pass", asserts
-/// response "state the number of skipped samples in test.log"
+/// @verifies: REQ-CAP-011 -- trigger "a sample or an activity takes so long that sampling times
+/// pass", asserts response "state the number of skipped samples in test.log"
 ///
-/// STATEMENT: If a sample takes so long that sampling times pass, the capture session shall state
-/// the number of skipped samples in test.log.
+/// STATEMENT: If a sample or an activity takes so long that sampling times pass, the capture session
+/// shall state the number of skipped samples in test.log.
 #[test]
 fn req_req_cap_011_skipped_samples() {
     // Recording time, number of skipped samples, times of the rows
@@ -434,7 +434,7 @@ fn req_req_cap_011_skipped_samples() {
         assert_eq!(
             warnings,
             [&format!(
-                "2026-01-02 03:04:14 WARNING  Samples skipped, the device answered too late: \
+                "2026-01-02 03:04:14 WARNING  Samples skipped, their time had passed: \
                  {skipped} (sysStat.csv, sysMem.csv)"
             )],
             "{time}"
@@ -728,7 +728,7 @@ fn req_req_cap_019_interrupted_recording() {
     ] {
         // Given: a recording of this machine that has written rows
         let dir = TempDir::new().expect("temporary directory");
-        let program = Program::start(dir.path(), "", &["-t", "60", "--no-memory"]);
+        let program = Program::start(dir.path(), "", "base_load", &["-t", "60", "--no-memory"]);
         let parent = dir.path().join("result");
         until("a memory row", || {
             directories(&parent).first().is_some_and(|result| {
@@ -788,7 +788,7 @@ fn req_req_cap_020_incomplete_row() {
     let before = format!("{path} trap '' XFSZ; ulimit -f 4; export LLVM_PROFILE_FILE=/dev/null;");
 
     // When: a recording is made
-    let output = Program::start(dir.path(), &before, &["-t", "1"]).end();
+    let output = Program::start(dir.path(), &before, "base_load", &["-t", "1"]).end();
 
     // Then: the file of the failed row ends with a complete row
     let result = directories(&dir.path().join("result")).remove(0);
@@ -835,7 +835,7 @@ fn req_req_cap_023_incomplete_process_memory() {
     let before = format!("{path} trap '' XFSZ; ulimit -f 8; export LLVM_PROFILE_FILE=/dev/null;");
 
     // When: a recording is made and summarised
-    let output = Program::start(dir.path(), &before, &["-t", "1"]).end();
+    let output = Program::start(dir.path(), &before, "base_load", &["-t", "1"]).end();
     let result = directories(&dir.path().join("result")).remove(0);
     let directory = result.to_str().expect("UTF-8 path");
     let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
@@ -902,13 +902,14 @@ impl DeviceConnection for Removing {
 /// with an error naming the file.
 #[test]
 fn req_req_cap_021_missing_result_file() {
-    for (removed, named) in [("", "sysStat.csv"), ("testinfo.yaml", "testinfo.yaml")] {
+    for (scenario, removed, named) in [
+        ("base_load", "", "sysStat.csv"),
+        ("base_load", "testinfo.yaml", "testinfo.yaml"),
+        ("top_compare", "top.txt", "top.txt"),
+    ] {
         // Given: a result directory, or one file of it, that disappears during the recording
         let dir = TempDir::new().expect("temporary directory");
-        let path = dir
-            .path()
-            .join("result/20260102030405_BASE_LOAD")
-            .join(removed);
+        let path = dir.path().join("result/20260102030405_IDLE").join(removed);
         let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
             let device = FakeDevice::new([sample()]);
             Ok(Box::new(Removing(device, path.clone())))
@@ -916,7 +917,7 @@ fn req_req_cap_021_missing_result_file() {
 
         // When: the recording is made
         let config = local_config(dir.path());
-        let args = ["test", "base_load", "-t", "1"];
+        let args = ["test", scenario, "-n", "IDLE", "-t", "1"];
         let outcome = run_config(dir.path(), &config, &args, &connect, &FakeClock::new());
 
         // Then: it fails and names the missing file
@@ -937,7 +938,7 @@ fn req_req_cap_022_result_directory_without_files() {
     let before = "trap '' XFSZ; ulimit -f 0; export LLVM_PROFILE_FILE=/dev/null;";
 
     // When: a recording is started
-    let output = Program::start(dir.path(), before, &["-t", "1"]).end();
+    let output = Program::start(dir.path(), before, "base_load", &["-t", "1"]).end();
 
     // Then: no result directory stays
     let parent = dir.path().join("result");
@@ -947,4 +948,335 @@ fn req_req_cap_022_result_directory_without_files() {
     assert_eq!(output.status.code(), Some(1), "{err}");
     assert!(err.contains("sysStat.csv"), "{err}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+}
+
+/// Records `args` after `test` from a fake device into `<dir>/result`.
+fn record_scenario(
+    dir: &std::path::Path,
+    args: &[&str],
+    device: &FakeDevice,
+    clock: &FakeClock,
+) -> support::Outcome {
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        Ok(Box::new(device.clone()))
+    };
+    let mut all = vec!["test"];
+    all.extend(args);
+    run_config(dir, &local_config(dir), &all, &connect, clock)
+}
+
+/// The messages of the warnings in `test.log`.
+fn warnings(outcome: &support::Outcome) -> Vec<String> {
+    lines_of(&outcome.result().join("test.log"))
+        .iter()
+        .filter_map(|line| line.split_once("WARNING  "))
+        .map(|(_, message)| message.to_owned())
+        .collect()
+}
+
+/// Fake `sync`, `tee` and `dd` in `<dir>/bin`: each appends its name and arguments to `<dir>/log`,
+/// `tee` also its input. Returns the shell text that puts them first in `PATH`, so that no test
+/// drops the cache of this machine.
+fn fake_read_programs(dir: &std::path::Path, tee: &str) -> String {
+    let log = dir.join("log");
+    let note = |name: &str| {
+        format!(
+            "{{ printf '%s' {name}; [ $# -eq 0 ] || printf ' [%s]' \"$@\"; }} >>'{}'",
+            log.display()
+        )
+    };
+    let end = format!("echo >>'{}'", log.display());
+    fake_program(dir, "sync", &format!("{}; {end}", note("sync")));
+    fake_program(dir, "dd", &format!("{}; {end}", note("dd")));
+    let input = format!("printf ' < %s' \"$(cat)\" >>'{}'", log.display());
+    first_in_path(&fake_program(
+        dir,
+        "tee",
+        &format!("{}; {input}; {end}\n{tee}", note("tee")),
+    ))
+}
+
+/// @verifies: REQ-CAP-024 -- trigger "file reads are requested", asserts response "repeatedly read
+/// the given file from the storage of the device"
+///
+/// STATEMENT: When file reads are requested, the capture session shall repeatedly read the given
+/// file from the storage of the device between the samples of the recording time.
+#[test]
+fn req_req_cap_024_file_reads() {
+    // Given: programs that note their calls, and a file name a shell could cut apart
+    let dir = TempDir::new().expect("temporary directory");
+    let before = fake_read_programs(dir.path(), "");
+    let args = ["--file", "/data/it's big", "-t", "1", "--no-memory"];
+
+    // When: fsread_stress records this machine
+    let output = Program::start(dir.path(), &before, "fsread_stress", &args).end();
+
+    // Then: again and again the cache is dropped and then the given file read
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{err}");
+    let calls = lines_of(&dir.path().join("log"));
+    let read = [
+        "sync",
+        "tee [/proc/sys/vm/drop_caches] < 1",
+        "dd [if=/data/it's big] [of=/dev/null] [bs=1048576]",
+    ];
+    assert!(calls.len() >= 2 * read.len(), "{calls:?}");
+    assert!(calls.chunks(read.len()).all(|one| one == read), "{calls:?}");
+}
+
+/// @verifies: REQ-CAP-024 -- trigger "file reads are requested", asserts response "repeatedly read
+/// the given file … between the samples of the recording time"
+///
+/// STATEMENT: When file reads are requested, the capture session shall repeatedly read the given
+/// file from the storage of the device between the samples of the recording time.
+#[test]
+fn req_req_cap_024_reads_until_the_next_sample() {
+    // Recording time and the commands of it: P a process sample, C a CPU sample, R a read
+    for (time, expected) in [
+        ("12", "PCRRRRCRRRRCRRPRRP"),
+        // The reads end with the recording time, before the sample due at 10 seconds.
+        ("9", "PCRRRRCRRRRCRP"),
+    ] {
+        // Given: a device on which a read takes a second
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+        let device =
+            FakeDevice::new([sample()]).delaying(&clock, "drop_caches", Duration::from_secs(1));
+        let args = ["fsread_stress", "--file", "/data/file", "-t", time];
+
+        // When: the recording is made
+        let outcome = record_scenario(dir.path(), &args, &device, &clock);
+
+        // Then: reads fill the time to the next sample of either kind
+        let order: String = device
+            .commands()
+            .iter()
+            .filter_map(|command| match command {
+                read if read.contains("drop_caches") => Some('R'),
+                processes if processes.contains("=== processes") => Some('P'),
+                cpu if cpu.contains("/proc/meminfo") => Some('C'),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(outcome.code, 0, "{}", outcome.err);
+        assert_eq!(order, expected, "{time}");
+    }
+}
+
+/// @verifies: REQ-CAP-025 -- trigger "a comparison with top is requested", asserts response "write
+/// the output of the device's top command after each CPU sample to top.txt"
+///
+/// STATEMENT: When a comparison with top is requested, the capture session shall write the output of
+/// the device's top command after each CPU sample to top.txt.
+#[test]
+fn req_req_cap_025_output_of_top() {
+    // Given: a device whose top answers differently each time, once without a last line break
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let device = FakeDevice::new([sample()])
+        .answering(
+            "top -b",
+            [
+                answer("top - first\n\n  PID\n    1\n"),
+                answer("top - second\n"),
+                answer("top - third"),
+            ],
+        )
+        .delaying(&clock, "/proc/meminfo", Duration::from_secs(1));
+
+    // When: 12 seconds are recorded, with a process sample after 10
+    let args = ["top_compare", "-t", "12"];
+    let outcome = record_scenario(dir.path(), &args, &device, &clock);
+
+    // Then: top.txt holds each output after the time of its CPU sample, and nothing else
+    let text = fs::read_to_string(outcome.result().join("top.txt")).expect("top.txt");
+    assert_eq!(
+        text,
+        "=== 03:04:05\ntop - first\n\n  PID\n    1\n=== 03:04:09\ntop - second\n\
+         === 03:04:13\ntop - third\n"
+    );
+    let times = column(&outcome, "sysStat.csv", 0);
+    assert_eq!(times, ["03:04:05", "03:04:09", "03:04:13"]);
+    // Two lists, 3 seconds apart, so that the second covers most of an interval.
+    let commands = device.commands();
+    let tops: Vec<&String> = commands
+        .iter()
+        .filter(|one| one.starts_with("top"))
+        .collect();
+    assert_eq!(tops, ["top -b -n 2 -d 3"; 3]);
+}
+
+/// @verifies: REQ-CAP-026 -- trigger "an output of top cannot be written completely", asserts
+/// response "remove that output from top.txt"
+///
+/// STATEMENT: If an output of top cannot be written completely, the capture session shall remove
+/// that output from top.txt.
+#[test]
+fn req_req_cap_026_incomplete_output_of_top() {
+    // Given: files that cannot grow beyond 64 KiB, and a top that prints 40000 bytes
+    let dir = TempDir::new().expect("temporary directory");
+    fake_program(
+        dir.path(),
+        "top",
+        "head -c 40000 /dev/zero | tr '\\0' x; echo",
+    );
+    let path = first_in_path(&fake_program(
+        dir.path(),
+        "cat",
+        "case $1 in\n\
+         /proc/[0-9]*) echo '1 (p) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 0 1';;\n\
+         *) exec /bin/cat \"$@\";;\n\
+         esac",
+    ));
+    // A cut-off coverage profile would fail the coverage run.
+    let before = format!("{path} trap '' XFSZ; ulimit -f 128; export LLVM_PROFILE_FILE=/dev/null;");
+
+    // When: two outputs are recorded
+    let args = ["-t", "5", "--no-memory"];
+    let output = Program::start(dir.path(), &before, "top_compare", &args).end();
+
+    // Then: top.txt holds the first output only
+    let result = directories(&dir.path().join("result")).remove(0);
+    let rows = lines_of(&result.join("sysStat.csv"));
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    let first = format!("=== {}\n{}\n", &rows[1][..8], "x".repeat(40000));
+    let text = fs::read_to_string(result.join("top.txt")).expect("top.txt");
+    assert!(
+        text == first,
+        "{} bytes, {} expected",
+        text.len(),
+        first.len()
+    );
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert!(err.contains("top.txt"), "{err}");
+}
+
+/// @verifies: REQ-CAP-011 -- trigger "a sample or an activity takes so long that sampling times
+/// pass", asserts response "state the number of skipped samples in test.log"
+///
+/// STATEMENT: If a sample or an activity takes so long that sampling times pass, the capture session
+/// shall state the number of skipped samples in test.log.
+#[test]
+fn req_req_cap_011_skipped_samples_by_reads() {
+    // Given: a device on which a read takes 9 seconds
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let device =
+        FakeDevice::new([sample()]).delaying(&clock, "drop_caches", Duration::from_secs(9));
+    let args = ["fsread_stress", "--file", "/data/file", "-t", "12"];
+
+    // When: 12 seconds are recorded
+    let outcome = record_scenario(dir.path(), &args, &device, &clock);
+
+    // Then: each kind of sample that the reads ran over is counted
+    assert_eq!(
+        warnings(&outcome),
+        [
+            "Samples skipped, their time had passed: 1 (sysStat.csv, sysMem.csv)",
+            "Samples skipped, their time had passed: 1 (sysProc.csv)",
+        ]
+    );
+    assert_eq!(column(&outcome, "sysStat.csv", 0), ["03:04:05", "03:04:14"]);
+}
+
+#[test]
+fn activities_of_5_and_9_seconds_keep_the_schedule() {
+    const CPU: &str = "Samples skipped, their time had passed: 1 (sysStat.csv, sysMem.csv)";
+    const PROCESS: &str = "Samples skipped, their time had passed: 1 (sysProc.csv)";
+    let read = ["fsread_stress", "--file", "/data/file", "-t", "12"];
+    let top = ["top_compare", "-t", "12"];
+    // Arguments, slow command, seconds it takes, CPU sample times, warnings, outputs of top
+    for (args, slow, seconds, times, expected, outputs) in [
+        (
+            &read[..],
+            "drop_caches",
+            5,
+            &["05", "10", "15"][..],
+            &[][..],
+            0,
+        ),
+        (
+            &top[..],
+            "top -b",
+            5,
+            &["05", "10", "15"][..],
+            &[PROCESS][..],
+            3,
+        ),
+        (
+            &top[..],
+            "top -b",
+            9,
+            &["05", "14"][..],
+            &[CPU, PROCESS][..],
+            2,
+        ),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = FakeClock::new();
+        let device =
+            FakeDevice::new([sample()]).delaying(&clock, slow, Duration::from_secs(seconds));
+
+        let outcome = record_scenario(dir.path(), args, &device, &clock);
+
+        let rows: Vec<String> = column(&outcome, "sysStat.csv", 0)
+            .iter()
+            .map(|time| time[6..].to_owned())
+            .collect();
+        assert_eq!(rows, times, "{slow} {seconds}");
+        assert_eq!(warnings(&outcome), expected, "{slow} {seconds}");
+        let processes = column(&outcome, "sysProc.csv", 0);
+        let sampled = processes.iter().any(|time| time == "03:04:15");
+        assert_eq!(sampled, slow == "drop_caches", "{slow} {seconds}");
+        let text = fs::read_to_string(outcome.result().join("top.txt")).unwrap_or_default();
+        assert_eq!(text.matches("=== ").count(), outputs, "{slow} {seconds}");
+    }
+}
+
+#[test]
+fn a_failing_read_or_top_ends_the_recording_and_keeps_the_rows() {
+    let denied = "tee: /proc/sys/vm/drop_caches: Permission denied";
+    // Scenario, arguments, cause
+    for (scenario, args, cause) in [
+        ("fsread_stress", &["--file", "/data/file"][..], denied),
+        ("top_compare", &[][..], "top: no terminal"),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        let before = fake_read_programs(dir.path(), &format!("echo '{denied}' >&2; exit 1"));
+        fake_program(dir.path(), "top", "echo 'top: no terminal' >&2; exit 1");
+        let mut all = vec!["-t", "1", "--no-memory"];
+        all.extend(args);
+
+        let output = Program::start(dir.path(), &before, scenario, &all).end();
+
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{scenario}: {err}");
+        assert!(err.contains(cause), "{scenario}: {err}");
+        let result = directories(&dir.path().join("result")).remove(0);
+        let last = lines_of(&result.join("test.log")).pop().expect("a line");
+        assert!(
+            last.contains("Recording failed: ") && last.contains(cause),
+            "{last}"
+        );
+        assert_eq!(lines_of(&result.join("sysStat.csv")).len(), 2, "{scenario}");
+    }
+}
+
+#[test]
+fn base_load_neither_reads_nor_runs_top() {
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()]);
+
+    let outcome = record(dir.path(), &["-t", "9"], &device, &FakeClock::new());
+
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    let commands = device.commands();
+    assert!(
+        !commands
+            .iter()
+            .any(|command| command.contains("drop_caches") || command.starts_with("top")),
+        "{commands:?}"
+    );
+    assert!(!outcome.result().join("top.txt").exists());
 }
