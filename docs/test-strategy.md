@@ -28,7 +28,8 @@ with its first test; planned folders are named relative to `tests/`.
 | Compat (optional) | planned: `compat/` | the reader of a format another tool owns | not planned until there is one |
 
 In `component/`, `property/` and `e2e/` the folder is one Cargo test target through its `main.rs`. The acceptance
-tests are one target, `tests/acceptance.rs`; each integration file has a target of its name, `tests/<name>.rs`. These
+tests are one target, `tests/acceptance.rs`, except `ssh_security_system`, which like each integration file has a
+target of its name, `tests/<name>.rs`. These
 root files only name the modules: a new file needs its line there, or it never runs. They lie beside `tests/support/`,
 which holds the shared fakes, and include it by one path, so that coverage does not count the support code once more.
 

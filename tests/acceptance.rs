@@ -1,4 +1,5 @@
-//! The acceptance tests, with their unlinked edge cases: one target, one module per file of `acceptance/`.
+//! The acceptance tests, with their unlinked edge cases: one target, one module per file of `acceptance/`,
+//! except `ssh_security_system.rs`, which has a root file of its own.
 //! It includes `support/` by the same path as the other root files, so that coverage does not count it once more.
 
 #[path = "support/program.rs"]
@@ -15,5 +16,3 @@ mod configuration_system;
 mod device_connection_system;
 #[path = "acceptance/kpi_summary_system.rs"]
 mod kpi_summary_system;
-#[path = "acceptance/ssh_security_system.rs"]
-mod ssh_security_system;
