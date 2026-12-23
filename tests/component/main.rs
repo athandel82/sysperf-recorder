@@ -26,6 +26,13 @@ mod device_connection {
     }
 
     #[test]
+    fn this_machine_has_no_connection_to_make_anew() {
+        let mut device = connect(&Host::Local, &ConnectOptions::default()).expect("this machine");
+
+        assert_eq!(device.reconnect(), Ok(false));
+    }
+
+    #[test]
     fn a_failing_command_is_an_error_with_status_and_text() {
         let mut device = connect(&Host::Local, &ConnectOptions::default()).expect("this machine");
 
@@ -158,13 +165,13 @@ mod device_connection {
 mod recorder {
     use std::cell::RefCell;
     use std::fs;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::rc::Rc;
     use std::time::Duration;
 
     use sysperf_recorder::{
-        Activity, Clock, ConnectOptions, ConnectionError, DltReceiver, Host, Interrupt, Recorder,
-        RecorderError, SystemClock, connect,
+        Activity, Clock, ConnectOptions, ConnectionError, DltReceiver, Host, Interrupt,
+        Interrupted, Recorder, RecorderError, SystemClock, connect,
     };
     use tempfile::TempDir;
 
@@ -246,6 +253,48 @@ mod recorder {
         clock.sleep(time).expect("no interrupt");
 
         assert!(clock.elapsed() - before >= time);
+    }
+
+    /// A clock by which 5 seconds pass when `file` is created, as on a storage that is slow.
+    struct SlowStorage {
+        clock: FakeClock,
+        file: PathBuf,
+    }
+
+    impl Clock for SlowStorage {
+        fn now(&self) -> jiff::civil::DateTime {
+            self.clock.now()
+        }
+
+        fn elapsed(&self) -> Duration {
+            let taken = if self.file.exists() { 5 } else { 0 };
+            self.clock.elapsed() + Duration::from_secs(taken)
+        }
+
+        fn sleep(&self, time: Duration) -> Result<(), Interrupted> {
+            self.clock.sleep(time)
+        }
+    }
+
+    #[test]
+    fn the_time_to_create_top_txt_is_not_part_of_the_recording_time() {
+        let dir = TempDir::new().expect("temporary directory");
+        let clock = SlowStorage {
+            clock: FakeClock::new(),
+            // The name of the recording's directory: its start time by `FakeClock` and its name.
+            file: dir.path().join("20260102030405_TOP/top.txt"),
+        };
+        let mut device = FakeDevice::new([sample()]);
+        let mut recorder = Recorder::create(dir.path(), "TOP", "a device", &mut device, &clock)
+            .expect("a new recording");
+
+        recorder
+            .record_cyclic(Duration::from_secs(1), &Activity::Top)
+            .expect("the recording");
+
+        assert!(clock.file.exists());
+        let rows = lines_of(&recorder.directory().join("sysStat.csv"));
+        assert_eq!(rows.len(), 2, "{rows:?}");
     }
 
     #[test]

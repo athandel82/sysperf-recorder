@@ -178,6 +178,8 @@ mod tests {
         let good = line(1, "a", 50);
         for (bad, count) in [
             (line(2, "broken\nname", 50), 2),
+            // Longer than any name, so no name broken by a line break
+            ("2 (abcdefghijklmno\n".to_owned(), 1),
             (line(2, "x\n1 (init", 50), 2),
             (line(2, "a)\n7 (b", 50), 2),
             (line(723_718, "abcdefg\n7 (b", 50), 2),

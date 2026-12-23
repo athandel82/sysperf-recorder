@@ -2,7 +2,8 @@
 
 use super::ProcDataError;
 
-/// The seconds since the device started, of a text that starts with `/proc/uptime`.
+/// The seconds since the device started, of a text that starts with the content of
+/// `/proc/uptime`.
 ///
 /// # Errors
 ///

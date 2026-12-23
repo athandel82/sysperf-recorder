@@ -81,20 +81,21 @@ STATEMENT: The recorder shall write each recording to a new directory named afte
 RATIONALE: Recordings would overwrite or mix with each other.
 COMMENT: <YYYYmmddHHMMSS>_<recording name> in local time, as the Python tool names it.
 
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: CPU Samples
-
 [REQUIREMENT]
 UID: REQ-REC-002
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
-TITLE: Column names of sysStat.csv
-STATEMENT: The recorder shall give sysStat.csv the column names of the Python tool perf_capture.
-RATIONALE: Existing evaluations of sysStat.csv would stop working.
+TITLE: Column names of the CSV files
+STATEMENT: The recorder shall use in its CSV files the column names of the Python tool perf_capture.
+RATIONALE: Existing evaluations of the CSV files would stop working.
+COMMENT: The CSV files are sysStat.csv, sysMem.csv, sysProc.csv and sysSmaps.csv.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: CPU Samples
 
 [REQUIREMENT]
 UID: REQ-REC-003
@@ -146,16 +147,6 @@ COMMENT: After a lost connection the command is repeated first; the sample fails
 TITLE: Memory Samples
 
 [REQUIREMENT]
-UID: REQ-REC-007
-STATUS: Approved
-FEATURE: FEAT-SYSPERF-RECORD-MEMORY
-VERIFICATION_METHOD: test
-TEST_LEVELS: integration
-TITLE: Column names of sysMem.csv
-STATEMENT: The recorder shall give sysMem.csv the column names of the Python tool perf_capture.
-RATIONALE: Existing evaluations of sysMem.csv would stop working.
-
-[REQUIREMENT]
 UID: REQ-REC-008
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-MEMORY
@@ -170,16 +161,6 @@ COMMENT: Values in kB. Active_anon, Inactive_anon, Active_file and Inactive_file
 
 [[SECTION]]
 TITLE: Process Samples
-
-[REQUIREMENT]
-UID: REQ-REC-012
-STATUS: Approved
-FEATURE: FEAT-SYSPERF-RECORD-PROCESS
-VERIFICATION_METHOD: test
-TEST_LEVELS: integration
-TITLE: Column names of sysProc.csv
-STATEMENT: The recorder shall give sysProc.csv the column names of the Python tool perf_capture.
-RATIONALE: Existing evaluations of sysProc.csv would stop working.
 
 [REQUIREMENT]
 UID: REQ-REC-013
@@ -207,16 +188,6 @@ COMMENT: The first one is taken after 10 seconds. A sample that takes too long s
 
 [[SECTION]]
 TITLE: Process Memory
-
-[REQUIREMENT]
-UID: REQ-REC-015
-STATUS: Approved
-FEATURE: FEAT-SYSPERF-RECORD-PROCESS
-VERIFICATION_METHOD: test
-TEST_LEVELS: integration
-TITLE: Column names of sysSmaps.csv
-STATEMENT: The recorder shall give sysSmaps.csv the column names of the Python tool perf_capture.
-RATIONALE: Existing evaluations of sysSmaps.csv would stop working.
 
 [REQUIREMENT]
 UID: REQ-REC-016

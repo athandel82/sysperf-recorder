@@ -94,13 +94,13 @@ fn req_req_rec_001_result_directory() {
     assert_eq!(second.results.len(), 1);
 }
 
-/// @verifies: REQ-REC-002 -- asserts response "give sysStat.csv the column names of the Python tool
-/// perf_capture"
+/// @verifies: REQ-REC-002 -- asserts response "use in its CSV files … the column names of the
+///     Python tool perf_capture" for sysStat.csv
 ///
-/// STATEMENT: The recorder shall give sysStat.csv the column names of the Python tool
+/// STATEMENT: The recorder shall use in its CSV files the column names of the Python tool
 /// perf_capture.
 #[test]
-fn req_req_rec_002_column_names() {
+fn req_req_rec_002_cpu_column_names() {
     // Given: a device that answers
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -254,13 +254,13 @@ fn req_req_rec_006_failed_sample() {
     }
 }
 
-/// @verifies: REQ-REC-007 -- asserts response "give sysMem.csv the column names of the Python tool
-/// perf_capture"
+/// @verifies: REQ-REC-002 -- asserts response "use in its CSV files … the column names of the
+///     Python tool perf_capture" for sysMem.csv
 ///
-/// STATEMENT: The recorder shall give sysMem.csv the column names of the Python tool
+/// STATEMENT: The recorder shall use in its CSV files the column names of the Python tool
 /// perf_capture.
 #[test]
-fn req_req_rec_007_memory_column_names() {
+fn req_req_rec_002_memory_column_names() {
     // Given: a device that answers
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -444,13 +444,13 @@ fn req_req_rec_011_skipped_samples() {
     }
 }
 
-/// @verifies: REQ-REC-012 -- asserts response "give sysProc.csv the column names of the Python tool
-/// perf_capture"
+/// @verifies: REQ-REC-002 -- asserts response "use in its CSV files … the column names of the
+///     Python tool perf_capture" for sysProc.csv
 ///
-/// STATEMENT: The recorder shall give sysProc.csv the column names of the Python tool
+/// STATEMENT: The recorder shall use in its CSV files the column names of the Python tool
 /// perf_capture.
 #[test]
-fn req_req_rec_012_process_column_names() {
+fn req_req_rec_002_process_column_names() {
     // Given: a device that answers
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -539,13 +539,13 @@ fn req_req_rec_014_process_sampling_interval() {
     assert_eq!(times, ["03:04:15", "03:04:35", "03:04:55"]);
 }
 
-/// @verifies: REQ-REC-015 -- asserts response "give sysSmaps.csv the column names of the Python tool
-/// perf_capture"
+/// @verifies: REQ-REC-002 -- asserts response "use in its CSV files … the column names of the
+///     Python tool perf_capture" for sysSmaps.csv
 ///
-/// STATEMENT: The recorder shall give sysSmaps.csv the column names of the Python tool
+/// STATEMENT: The recorder shall use in its CSV files the column names of the Python tool
 /// perf_capture.
 #[test]
-fn req_req_rec_015_memory_map_column_names() {
+fn req_req_rec_002_memory_map_column_names() {
     // Given: a device that answers
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -1053,7 +1053,9 @@ fn req_req_rec_024_reads_until_the_next_sample() {
             .commands()
             .iter()
             .filter_map(|command| match command {
-                read if read.contains("drop_caches") => Some('R'),
+                read if read.contains("drop_caches") && read.contains("dd if='/data/file' ") => {
+                    Some('R')
+                }
                 processes if processes.contains("=== processes") => Some('P'),
                 cpu if cpu.contains("/proc/meminfo") => Some('C'),
                 _ => None,

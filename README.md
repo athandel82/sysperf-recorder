@@ -133,8 +133,8 @@ exits with 1; the recording stays.
 | `host.reconnect` | ssh, adb | `true`: after a lost connection connect again for up to 300 seconds and go on with the recording; `false`: end it with an error at once | `true` |
 | `result_dir` | all | parent of the result directories, relative to the current directory; created if it is missing | `./result/` |
 
-A key without a value counts as left out, so `host` without one is an error; so is an empty `host.name` or `result_dir`
-(`""`).
+A key without a value counts as left out, so `host` without one is an error; so is an empty `host.name`, `host.serial` or
+`result_dir` (`""`).
 
 Keys of other connection types may stay in the file; they are not used. The section `host` is mandatory. An unknown key,
 a key given twice or an unsupported value ends the program before anything is recorded, with a line that names the file

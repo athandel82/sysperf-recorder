@@ -26,7 +26,7 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | An SSH server cannot be reached that offers only SHA-1 or NIST curve (`ecdh-sha2-nistp256`, `-nistp384`, `-nistp521`) key exchange, or only CBC or AES-128-GCM encryption, nor one with only SHA-1 or MD5 message authentication, unless it offers ChaCha20-Poly1305 or AES-256-GCM, which need none | SHA-1, MD5 and CBC are outdated; the NIST curves and AES-128-GCM are not among the defaults of the SSH library used here. Python accepts all of these, but SHA-1 key exchange only with an older version of its SSH library |
 | Commands run without a terminal | with Python's terminal, error messages mix with the values |
 | Connecting and logging in may take 20 s, a command 30 s, over SSH, ADB and locally | Python allows 10 s for the TCP connection and its library's own times for the login, and waits for a command forever |
-| A command that ends with another exit status than 0 or without one, or whose output is cut off, is an error | a cut-off answer would be recorded as a value |
+| A command that ends with another exit status than 0 or without one, or whose output is cut off, is an error; without one, over SSH and ADB, it is first repeated during a recording (see the reconnect row) | a cut-off answer would be recorded as a value |
 | The default configuration file is `config.yaml` in the current directory | the Python default lies inside its source tree and does not exist there; an installed program has none |
 | The file given with `--config` is read | Python accepts the option and ignores it |
 | Unknown configuration keys and keys given twice are refused | Python ignores a misspelt key silently and takes the last of two |

@@ -226,13 +226,13 @@ impl<'a> Recorder<'a> {
             created.push(path.clone());
             Ok::<_, RecorderError>((path, file))
         };
-        let stat = CsvFile::create(new_file("sysStat.csv")?, STAT_HEADER)?; // @satisfies: REQ-REC-002 -- response "give sysStat.csv the column names of the Python tool perf_capture" via STAT_HEADER
+        let stat = CsvFile::create(new_file("sysStat.csv")?, STAT_HEADER)?; // @satisfies: REQ-REC-002 -- response "use in its CSV files the column names of the Python tool perf_capture" via STAT_HEADER
 
-        let memory = CsvFile::create(new_file("sysMem.csv")?, MEMORY_HEADER)?; // @satisfies: REQ-REC-007 -- response "give sysMem.csv the column names of the Python tool perf_capture" via MEMORY_HEADER
+        let memory = CsvFile::create(new_file("sysMem.csv")?, MEMORY_HEADER)?; // @satisfies: REQ-REC-002 -- response "use in its CSV files the column names of the Python tool perf_capture" via MEMORY_HEADER
 
-        let processes = CsvFile::create(new_file("sysProc.csv")?, PROCESS_HEADER)?; // @satisfies: REQ-REC-012 -- response "give sysProc.csv the column names of the Python tool perf_capture" via PROCESS_HEADER
+        let processes = CsvFile::create(new_file("sysProc.csv")?, PROCESS_HEADER)?; // @satisfies: REQ-REC-002 -- response "use in its CSV files the column names of the Python tool perf_capture" via PROCESS_HEADER
 
-        let smaps = CsvFile::create(new_file("sysSmaps.csv")?, SMAPS_HEADER)?; // @satisfies: REQ-REC-015 -- response "give sysSmaps.csv the column names of the Python tool perf_capture" via SMAPS_HEADER
+        let smaps = CsvFile::create(new_file("sysSmaps.csv")?, SMAPS_HEADER)?; // @satisfies: REQ-REC-002 -- response "use in its CSV files the column names of the Python tool perf_capture" via SMAPS_HEADER
 
         let log = RecordingLog::new(new_file("test.log")?);
         let mut recorder = Self {
@@ -348,15 +348,16 @@ impl<'a> Recorder<'a> {
     ) -> Result<(), RecorderError> {
         const FILES: &str = "sysStat.csv, sysMem.csv";
         const PROCESS_FILES: &str = "sysProc.csv";
-        let start = self.clock.elapsed();
-        let passed = |clock: &dyn Clock| clock.elapsed().saturating_sub(start);
-        let mut samples = Schedule::new(Duration::ZERO, INTERVAL);
-        let mut processes = Schedule::new(PROCESS_OFFSET, PROCESS_INTERVAL);
+        // Before the recording time starts: a slow storage must not take from it.
         if *activity == Activity::Top {
             let path = self.directory.join("top.txt");
             let file = fs::File::create_new(&path).map_err(file_error(&path))?;
             self.top = Some(BlockFile::new((path, file)));
         }
+        let start = self.clock.elapsed();
+        let passed = |clock: &dyn Clock| clock.elapsed().saturating_sub(start);
+        let mut samples = Schedule::new(Duration::ZERO, INTERVAL);
+        let mut processes = Schedule::new(PROCESS_OFFSET, PROCESS_INTERVAL);
         while passed(self.clock) < time {
             // Never both at once: every process time lies between two times of the other samples.
             let due = samples.next().min(processes.next());

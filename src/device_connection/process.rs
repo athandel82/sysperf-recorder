@@ -93,3 +93,24 @@ pub(super) fn end(mut child: Child) {
     let _ = kill_process_group(Pid::from_child(&child), Signal::KILL);
     thread::spawn(move || child.wait());
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The command ends by itself, so that a limit that does not hold fails the test; the tests
+    /// with commands that never end would not come to an end then.
+    #[test]
+    fn a_command_over_the_limit_gives_no_output() {
+        let mut command = Command::new("sleep");
+        command.arg("5");
+
+        let output = run(
+            &mut command,
+            Duration::from_millis(100),
+            &Interrupt::default(),
+        );
+
+        assert!(matches!(output, Ok(None)), "{output:?}");
+    }
+}

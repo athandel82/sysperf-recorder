@@ -698,11 +698,25 @@ fn the_colours_and_the_axes_of_the_plots_are_named() {
     ];
     for (plot, rows, colours) in entries {
         for &colour in colours {
-            let y = rows
+            let (columns, rows): (Vec<u32>, Vec<u32>) = rows
                 .clone()
-                .find(|&y| (975..1007).any(|x| plot.at(x, y) == colour))
-                .unwrap_or_else(|| panic!("no square of {colour:06x}"));
-            assert!(holds_text(plot, 1007..1200, y..y + 14), "{colour:06x}");
+                .flat_map(|y| (971..1200).map(move |x| (x, y)))
+                .filter(|&(x, y)| plot.at(x, y) == colour)
+                .unzip();
+            let ends = |all: &[u32]| Some((*all.iter().min()?, *all.iter().max()?));
+            let (Some((left, right)), Some((top, bottom))) = (ends(&columns), ends(&rows)) else {
+                panic!("no square of {colour:06x}");
+            };
+            let sides = (right - left, bottom - top);
+            assert!(
+                (10..=16).contains(&sides.0) && (10..=16).contains(&sides.1),
+                "{colour:06x}: {sides:?}"
+            );
+            // The name stands close to the right of the square, level with its middle
+            assert!(
+                holds_text(plot, right + 1..right + 14, top + 5..bottom - 4),
+                "{colour:06x}"
+            );
         }
     }
     // The name of the value axis stands left of its numbers, that of the time axis below them
