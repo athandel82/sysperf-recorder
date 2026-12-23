@@ -6,8 +6,6 @@
 mod program;
 mod support;
 
-#[path = "acceptance/capture_session_system.rs"]
-mod capture_session_system;
 #[path = "acceptance/command_line_system.rs"]
 mod command_line_system;
 #[path = "acceptance/configuration_system.rs"]
@@ -16,3 +14,5 @@ mod configuration_system;
 mod device_connection_system;
 #[path = "acceptance/kpi_summary_system.rs"]
 mod kpi_summary_system;
+#[path = "acceptance/recorder_system.rs"]
+mod recorder_system;

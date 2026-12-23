@@ -364,11 +364,11 @@ fn the_program_reports_a_missing_configuration_file() {
     assert!(err.starts_with("error: config.yaml: "), "{err}");
 }
 
-/// @verifies: REQ-CLI-006 -- trigger "process memory is excluded", asserts response "skip the
-/// process memory samples of the scenario"
+/// @verifies: REQ-CLI-006 -- trigger "a recording without process memory is requested", asserts
+/// response "skip the process memory samples of the scenario"
 ///
-/// STATEMENT: When process memory is excluded, the command line shall skip the process memory
-/// samples of the scenario.
+/// STATEMENT: When a recording without process memory is requested, the command line shall skip the
+/// process memory samples of the scenario.
 #[test]
 fn req_req_cli_006_without_process_memory() {
     for (args, markers) in [

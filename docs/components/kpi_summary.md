@@ -20,6 +20,6 @@
   - The font of the plots is embedded — the picture is the same on every host and needs no system library.
   - The text file of a plot holds exactly what the plot shows; only `plot` knows `plotters` and `png`.
   - The notes are returned, not printed — only the command line talks to the user.
-  - The file names, the column names and the first and last line of `test.log` that `capture_session` writes are repeated
+  - The file names, the column names and the first and last line of `test.log` that `recorder` writes are repeated
     here as text, without an import — a result directory is the interface between the two; the integration tests summarise
     what a recording wrote.

@@ -1,5 +1,5 @@
 [DOCUMENT]
-TITLE: Capture session
+TITLE: Recorder
 
 [GRAMMAR]
 ELEMENTS:
@@ -63,20 +63,20 @@ Terms: see the glossary.
 
 Not specified here: how a command reaches the device.
 
-Owner: capture_session in the architecture document.
+Owner: recorder in the architecture document.
 <<<
 
 [[SECTION]]
 TITLE: Result Directory
 
 [REQUIREMENT]
-UID: REQ-CAP-001
+UID: REQ-REC-001
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Result directory
-STATEMENT: The capture session shall write each recording to a new directory named after its start time and its recording name.
+STATEMENT: The recorder shall write each recording to a new directory named after its start time and its recording name.
 RATIONALE: Recordings would overwrite or mix with each other.
 COMMENT: <YYYYmmddHHMMSS>_<recording name> in local time, as the Python tool names it.
 
@@ -86,56 +86,56 @@ COMMENT: <YYYYmmddHHMMSS>_<recording name> in local time, as the Python tool nam
 TITLE: CPU Samples
 
 [REQUIREMENT]
-UID: REQ-CAP-002
+UID: REQ-REC-002
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Column names of sysStat.csv
-STATEMENT: The capture session shall give sysStat.csv the column names of the Python tool perf_capture.
+STATEMENT: The recorder shall give sysStat.csv the column names of the Python tool perf_capture.
 RATIONALE: Existing evaluations of sysStat.csv would stop working.
 
 [REQUIREMENT]
-UID: REQ-CAP-003
+UID: REQ-REC-003
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: CPU sample row
-STATEMENT: The capture session shall write each CPU sample as one row of sysStat.csv that holds one field per column.
+STATEMENT: The recorder shall write each CPU sample as one row of sysStat.csv that holds one field per column.
 RATIONALE: A value under the wrong column name gives wrong results without any sign of it.
 COMMENT: A counter the kernel does not provide is an empty field.
 
 [REQUIREMENT]
-UID: REQ-CAP-004
+UID: REQ-REC-004
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Idle share
-STATEMENT: The capture session shall record in the column idle_proc of each CSV file the idle share of the device since the previous sample in that file.
+STATEMENT: The recorder shall record in the column idle_proc of each CSV file the idle share of the device since the previous sample in that file.
 RATIONALE: The tester could not trust the CPU load on a device with several cores.
 COMMENT: The term idle share is defined in the glossary; the first row has none. The Python tool does not divide by the number of cores and gives values such as -1824 % load.
 
 [REQUIREMENT]
-UID: REQ-CAP-005
+UID: REQ-REC-005
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Sampling interval
-STATEMENT: The capture session shall take a CPU sample and a memory sample every 4 seconds until the recording time has passed.
+STATEMENT: While the recording time has not passed, the recorder shall take a CPU sample and a memory sample every 4 seconds.
 RATIONALE: Short load peaks would be missed, or the recording would not cover the test.
 COMMENT: The first sample is taken at once. A CPU or process sample that takes too long delays the next CPU sample or skips the times that passed.
 
 [REQUIREMENT]
-UID: REQ-CAP-006
+UID: REQ-REC-006
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-CPU
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Failed sample
-STATEMENT: If a sample fails, the capture session shall end the recording with an error and keep the rows already written.
+STATEMENT: If a sample fails, the recorder shall end the recording with an error and keep the rows already written.
 RATIONALE: Hours of recording would be lost, or a gap would look like an idle device.
 
 [[/SECTION]]
@@ -144,23 +144,23 @@ RATIONALE: Hours of recording would be lost, or a gap would look like an idle de
 TITLE: Memory Samples
 
 [REQUIREMENT]
-UID: REQ-CAP-007
+UID: REQ-REC-007
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-MEMORY
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Column names of sysMem.csv
-STATEMENT: The capture session shall give sysMem.csv the column names of the Python tool perf_capture.
+STATEMENT: The recorder shall give sysMem.csv the column names of the Python tool perf_capture.
 RATIONALE: Existing evaluations of sysMem.csv would stop working.
 
 [REQUIREMENT]
-UID: REQ-CAP-008
+UID: REQ-REC-008
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-MEMORY
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Memory sample row
-STATEMENT: The capture session shall write each memory sample as one row of sysMem.csv whose columns hold the kernel fields they are named after.
+STATEMENT: The recorder shall write each memory sample as one row of sysMem.csv whose columns hold the kernel fields they are named after.
 RATIONALE: On a newer kernel the tester would read one memory value under the name of another.
 COMMENT: Values in kB. Active_anon, Inactive_anon, Active_file and Inactive_file hold the kernel fields Active(anon), Inactive(anon), Active(file) and Inactive(file). A field the kernel does not provide is empty, and so are Unknown_1 to Unknown_20. The Python tool fills the columns by position.
 
@@ -170,34 +170,34 @@ COMMENT: Values in kB. Active_anon, Inactive_anon, Active_file and Inactive_file
 TITLE: Process Samples
 
 [REQUIREMENT]
-UID: REQ-CAP-012
+UID: REQ-REC-012
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Column names of sysProc.csv
-STATEMENT: The capture session shall give sysProc.csv the column names of the Python tool perf_capture.
+STATEMENT: The recorder shall give sysProc.csv the column names of the Python tool perf_capture.
 RATIONALE: Existing evaluations of sysProc.csv would stop working.
 
 [REQUIREMENT]
-UID: REQ-CAP-013
+UID: REQ-REC-013
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Process rows
-STATEMENT: The capture session shall write each process of a process sample as one row of sysProc.csv whose columns hold the kernel fields they are named after.
+STATEMENT: The recorder shall write each process of a process sample as one row of sysProc.csv whose columns hold the kernel fields they are named after.
 RATIONALE: A process with a space in its name would show wrong CPU times.
 COMMENT: Fields and units of /proc/[pid]/stat, see proc(5). comm is the process name without the kernel's parentheses. A field the kernel does not provide is empty. The Python tool splits the line at spaces.
 
 [REQUIREMENT]
-UID: REQ-CAP-014
+UID: REQ-REC-014
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Process sampling interval
-STATEMENT: The capture session shall take a process sample every 20 seconds during the recording time.
+STATEMENT: While the recording time has not passed, the recorder shall take a process sample every 20 seconds.
 RATIONALE: The tester could not see which process caused a load in the middle of a recording.
 COMMENT: The first one is taken after 10 seconds. A sample that takes too long skips the times it missed.
 
@@ -207,45 +207,45 @@ COMMENT: The first one is taken after 10 seconds. A sample that takes too long s
 TITLE: Process Memory
 
 [REQUIREMENT]
-UID: REQ-CAP-015
+UID: REQ-REC-015
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Column names of sysSmaps.csv
-STATEMENT: The capture session shall give sysSmaps.csv the column names of the Python tool perf_capture.
+STATEMENT: The recorder shall give sysSmaps.csv the column names of the Python tool perf_capture.
 RATIONALE: Existing evaluations of sysSmaps.csv would stop working.
 
 [REQUIREMENT]
-UID: REQ-CAP-016
+UID: REQ-REC-016
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Process memory rows
-STATEMENT: The capture session shall write, for each process and library of a process memory sample, one row of sysSmaps.csv that holds the memory of all mappings of that library.
+STATEMENT: The recorder shall write, for each process and library of a process memory sample, one row of sysSmaps.csv that holds the memory of all mappings of that library.
 RATIONALE: The tester could not find the library that makes a process grow.
 COMMENT: Fields of /proc/[pid]/smaps in kB, added up; KernelPageSize and MMUPageSize hold the largest value. A field the kernel does not provide is empty. The term library is defined in the glossary. The Python tool shows proc_<pid> instead of the process name and one field more than the header.
 
 [REQUIREMENT]
-UID: REQ-CAP-017
+UID: REQ-REC-017
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Total memory of a library
-STATEMENT: The capture session shall record in the column Total of sysSmaps.csv the sum of the columns Rss and Swap.
+STATEMENT: The recorder shall record in the column Total of sysSmaps.csv the sum of the columns Rss and Swap.
 RATIONALE: The tester would take a number that counts the same memory several times for the memory in use.
 COMMENT: The Python tool adds up all columns, page sizes included.
 
 [REQUIREMENT]
-UID: REQ-CAP-018
+UID: REQ-REC-018
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Unreadable process memory
-STATEMENT: If the memory of running processes cannot be read, the capture session shall state the number of these processes in test.log.
+STATEMENT: If the memory of running processes cannot be read, the recorder shall state the number of these processes in test.log.
 RATIONALE: Without root rights most processes are missing from the file, and the tester would not notice.
 COMMENT: Kernel threads have no memory of their own and are not counted. The Python tool leaves the processes out silently.
 
@@ -255,24 +255,24 @@ COMMENT: Kernel threads have no memory of their own and are not counted. The Pyt
 TITLE: Activities
 
 [REQUIREMENT]
-UID: REQ-CAP-024
+UID: REQ-REC-024
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: File reads
-STATEMENT: When file reads are requested, the capture session shall repeatedly read the given file from the storage of the device between the samples of the recording time.
+STATEMENT: While no sample is due during the recording time of a recording with file reads, the recorder shall repeatedly read the given file from the storage of the device.
 RATIONALE: The tester could not see what reading from a slow storage costs the device.
 COMMENT: Scenario fsread_stress. The page cache of the device is dropped before each read, which needs root; a failed read ends the recording like a failed sample. The Python tool reads one fixed file 200 times.
 
 [REQUIREMENT]
-UID: REQ-CAP-025
+UID: REQ-REC-025
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Output of top
-STATEMENT: When a comparison with top is requested, the capture session shall write the output of the device's top command after each CPU sample to top.txt.
+STATEMENT: When a CPU sample has been taken during a comparison with top, the recorder shall write the output of the device's top command to top.txt.
 RATIONALE: The tester could not check the recorded load against a tool that is known to be right.
 COMMENT: Scenario top_compare. Each output starts with a line that holds the host_time of the CPU sample. The Python tool writes one output to test.log.
 
@@ -282,35 +282,35 @@ COMMENT: Scenario top_compare. Each output starts with a line that holds the hos
 TITLE: Recording Description
 
 [REQUIREMENT]
-UID: REQ-CAP-009
+UID: REQ-REC-009
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Test info
-STATEMENT: The capture session shall write the recording name, the start time and the baseline of the device to testinfo.yaml.
+STATEMENT: The recorder shall write the recording name, the start time and the baseline of the device to testinfo.yaml.
 RATIONALE: The tester could not tell which software was recorded once the result directory is copied or renamed.
 COMMENT: Keys test_name, test_id (the start time as in the directory name) and baseline, as in the Python tool. The term baseline is defined in the glossary.
 
 [REQUIREMENT]
-UID: REQ-CAP-010
+UID: REQ-REC-010
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Recording log
-STATEMENT: The capture session shall write the recorded device, each marker and the outcome of the recording to test.log, each with its time.
+STATEMENT: The recorder shall write the recorded device, each marker and the outcome of the recording to test.log, each with its time.
 RATIONALE: The tester could not tell later which device was recorded, or a failed recording from a complete one.
 COMMENT: The outcome is the end of the recording or the cause of its failure.
 
 [REQUIREMENT]
-UID: REQ-CAP-011
+UID: REQ-REC-011
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Skipped samples
-STATEMENT: If a sample or an activity takes so long that sampling times pass, the capture session shall state the number of skipped samples in test.log.
+STATEMENT: If a sample or an activity takes so long that sampling times pass, the recorder shall state the number of skipped samples in test.log.
 RATIONALE: The tester would see a gap in the rows without a cause.
 
 [[/SECTION]]
@@ -319,68 +319,68 @@ RATIONALE: The tester would see a gap in the rows without a cause.
 TITLE: Failed Recordings
 
 [REQUIREMENT]
-UID: REQ-CAP-019
+UID: REQ-REC-019
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Interrupted recording
-STATEMENT: If an interrupt signal arrives during a recording, the capture session shall end the recording with an error naming the signal and keep the rows already written.
+STATEMENT: If an interrupt signal arrives during a recording, the recorder shall end the recording with an error naming the signal and keep the rows already written.
 RATIONALE: The tester would take the files of a stopped recording for a complete one, or lose the rows recorded so far.
 COMMENT: The term interrupt signal is defined in the glossary. A signal after the last sample changes nothing: the recording is complete. The Python tool records no outcome.
 
 [REQUIREMENT]
-UID: REQ-CAP-020
+UID: REQ-REC-020
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Incomplete row
-STATEMENT: If a row cannot be written completely, the capture session shall remove the incomplete row from its CSV file.
+STATEMENT: If a row cannot be written completely, the recorder shall remove the incomplete row from its CSV file.
 RATIONALE: An evaluation would read a cut-off number as a measured value.
 COMMENT: For example on a full disk. The recording ends with an error, as after a failed sample.
 
 [REQUIREMENT]
-UID: REQ-CAP-023
+UID: REQ-REC-023
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Incomplete process memory
-STATEMENT: If the rows of a process in a process memory sample cannot all be written, the capture session shall remove all of them from sysSmaps.csv.
+STATEMENT: If the rows of a process in a process memory sample cannot all be written, the recorder shall remove all of them from sysSmaps.csv.
 RATIONALE: The sum over the remaining libraries would be read as the memory of the process.
 COMMENT: For example on a full disk. The processes written before stay.
 
 [REQUIREMENT]
-UID: REQ-CAP-026
+UID: REQ-REC-026
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Incomplete output of top
-STATEMENT: If an output of top cannot be written completely, the capture session shall remove that output from top.txt.
+STATEMENT: If an output of top cannot be written completely, the recorder shall remove that output from top.txt.
 RATIONALE: The tester would compare the recorded load with a list from which processes are missing.
 COMMENT: For example on a full disk. The outputs written before stay, and the recording ends with an error.
 
 [REQUIREMENT]
-UID: REQ-CAP-021
+UID: REQ-REC-021
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Missing result file
-STATEMENT: If a result file is missing at the end of a recording, the capture session shall fail with an error naming the file.
+STATEMENT: If a result file is missing at the end of a recording, the recorder shall fail with an error naming the file.
 RATIONALE: Test automation would report a good recording whose files do not exist.
 COMMENT: The term result file is defined in the glossary. For example when the result directory was deleted or renamed during the recording. If the recording failed before, that failure is reported instead.
 
 [REQUIREMENT]
-UID: REQ-CAP-022
+UID: REQ-REC-022
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Result directory without files
-STATEMENT: If a CSV file or test.log cannot be created, the capture session shall remove the new result directory.
+STATEMENT: If a CSV file or test.log cannot be created, the recorder shall remove the new result directory.
 RATIONALE: The tester would find a directory that looks like a recording and holds nothing.
 COMMENT: Creating a file includes its column names or first lines. A directory in which another program has put a file stays.
 

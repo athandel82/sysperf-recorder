@@ -154,7 +154,7 @@ mod device_connection {
     }
 }
 
-mod capture_session {
+mod recorder {
     use std::cell::RefCell;
     use std::fs;
     use std::path::Path;
@@ -162,8 +162,8 @@ mod capture_session {
     use std::time::Duration;
 
     use sysperf_recorder::{
-        Activity, CaptureError, CaptureSession, Clock, ConnectOptions, ConnectionError,
-        DltReceiver, Host, Interrupt, SystemClock, connect,
+        Activity, Clock, ConnectOptions, ConnectionError, DltReceiver, Host, Interrupt, Recorder,
+        RecorderError, SystemClock, connect,
     };
     use tempfile::TempDir;
 
@@ -220,17 +220,16 @@ mod capture_session {
                 calls: calls.clone(),
                 start_fails,
             };
-            let mut session =
-                CaptureSession::create(dir.path(), "DLT", "a device", &mut device, &clock)
-                    .expect("a new recording");
+            let mut recorder = Recorder::create(dir.path(), "DLT", "a device", &mut device, &clock)
+                .expect("a new recording");
 
-            let recorded = session
+            let recorded = recorder
                 .receive_dlt(Box::new(receiver))
-                .and_then(|()| session.record_cyclic(Duration::from_secs(5), &Activity::None));
-            let result = session.close(recorded);
+                .and_then(|()| recorder.record_cyclic(Duration::from_secs(5), &Activity::None));
+            let result = recorder.close(recorded);
 
             assert!(
-                matches!(&result, Err(CaptureError::Connection(found)) if *found == error),
+                matches!(&result, Err(RecorderError::Connection(found)) if *found == error),
                 "{result:?}"
             );
             assert_eq!(*calls.borrow(), expected);
@@ -265,21 +264,21 @@ mod capture_session {
                 "=== processes",
                 Duration::from_secs(9),
             );
-            let mut session =
-                CaptureSession::create(dir.path(), "SLOW", "a device", &mut device, &clock)
+            let mut recorder =
+                Recorder::create(dir.path(), "SLOW", "a device", &mut device, &clock)
                     .expect("a new recording");
 
-            session
+            recorder
                 .record_cyclic(Duration::from_secs(time), &Activity::None)
                 .expect("the recording");
 
-            let times: Vec<String> = lines_of(&session.directory().join("sysStat.csv"))
+            let times: Vec<String> = lines_of(&recorder.directory().join("sysStat.csv"))
                 .iter()
                 .skip(1)
                 .map(|row| row[6..8].to_owned())
                 .collect();
             assert_eq!(times, rows, "{time}");
-            let log = lines_of(&session.directory().join("test.log"));
+            let log = lines_of(&recorder.directory().join("test.log"));
             let warnings: Vec<&str> = log
                 .iter()
                 .filter_map(|line| line.split_once("WARNING  "))
@@ -309,19 +308,19 @@ mod capture_session {
                     (sample(), Duration::ZERO),
                 ],
             );
-            let mut session =
-                CaptureSession::create(dir.path(), "SLOW", "a device", &mut device, &clock)
+            let mut recorder =
+                Recorder::create(dir.path(), "SLOW", "a device", &mut device, &clock)
                     .expect("a new recording");
 
-            session
+            recorder
                 .record_cyclic(Duration::from_secs(time), &Activity::None)
                 .expect("the recording");
 
-            let log = fs::read_to_string(session.directory().join("test.log")).expect("test.log");
+            let log = fs::read_to_string(recorder.directory().join("test.log")).expect("test.log");
             let warning = format!("had passed: {skipped} (sysProc.csv)\n");
             assert_eq!(log.matches(&warning).count(), 1, "{time}: {log}");
             assert_eq!(log.matches("(sysProc.csv)").count(), 1, "{time}: {log}");
-            let processes = lines_of(&session.directory().join("sysProc.csv"));
+            let processes = lines_of(&recorder.directory().join("sysProc.csv"));
             assert_eq!(processes.len(), rows + 1, "{time}: {processes:?}");
         }
     }
@@ -387,14 +386,14 @@ mod capture_session {
         let dir = TempDir::new().expect("temporary directory");
         let clock = FakeClock::new();
         let mut device = connect(&Host::Local, &ConnectOptions::default()).expect("this machine");
-        let mut session =
-            CaptureSession::create(dir.path(), "HERE", "this machine", device.as_mut(), &clock)
+        let mut recorder =
+            Recorder::create(dir.path(), "HERE", "this machine", device.as_mut(), &clock)
                 .expect("a new recording");
 
-        session.record_snapshot(false).expect("a process sample");
+        recorder.record_snapshot(false).expect("a process sample");
 
         let own = std::process::id().to_string();
-        let lines = lines_of(&session.directory().join("sysProc.csv"));
+        let lines = lines_of(&recorder.directory().join("sysProc.csv"));
         assert!(
             lines
                 .iter()
@@ -417,13 +416,12 @@ mod capture_session {
         let clock = FakeClock::new();
         let mut device =
             FakeDevice::new([sample()]).answering("=== processes", [many_processes(45)]);
-        let mut session =
-            CaptureSession::create(dir.path(), "MANY", "a device", &mut device, &clock)
-                .expect("a new recording");
+        let mut recorder = Recorder::create(dir.path(), "MANY", "a device", &mut device, &clock)
+            .expect("a new recording");
 
-        session.record_snapshot(true).expect("a snapshot");
+        recorder.record_snapshot(true).expect("a snapshot");
 
-        let rows = lines_of(&session.directory().join("sysSmaps.csv"));
+        let rows = lines_of(&recorder.directory().join("sysSmaps.csv"));
         let pids: Vec<String> = rows
             .iter()
             .skip(1)
@@ -464,15 +462,14 @@ mod capture_session {
         let clock = TickingClock(FakeClock::new());
         let mut device =
             FakeDevice::new([sample()]).answering("=== processes", [many_processes(1)]);
-        let mut session =
-            CaptureSession::create(dir.path(), "TIME", "a device", &mut device, &clock)
-                .expect("a new recording");
+        let mut recorder = Recorder::create(dir.path(), "TIME", "a device", &mut device, &clock)
+            .expect("a new recording");
 
-        session.record_snapshot(true).expect("a snapshot");
+        recorder.record_snapshot(true).expect("a snapshot");
 
         // `host_time`, `marker`, `uptime` and `idle`
         let leading = |file: &str| {
-            let row = lines_of(&session.directory().join(file)).remove(1);
+            let row = lines_of(&recorder.directory().join(file)).remove(1);
             row.split(';').take(4).collect::<Vec<_>>().join(";")
         };
         assert_eq!(leading("sysSmaps.csv"), leading("sysProc.csv"));
@@ -500,13 +497,12 @@ mod capture_session {
                 "/smaps",
                 [group(1, 20, 3), group(21, 40, 0), group(41, 45, 42)],
             );
-        let mut session =
-            CaptureSession::create(dir.path(), "HIDDEN", "a device", &mut device, &clock)
-                .expect("a new recording");
+        let mut recorder = Recorder::create(dir.path(), "HIDDEN", "a device", &mut device, &clock)
+            .expect("a new recording");
 
-        session.record_snapshot(true).expect("a snapshot");
+        recorder.record_snapshot(true).expect("a snapshot");
 
-        let log = fs::read_to_string(session.directory().join("test.log")).expect("test.log");
+        let log = fs::read_to_string(recorder.directory().join("test.log")).expect("test.log");
         assert!(
             log.contains("WARNING  Process memory not readable: 2 of 45 processes\n"),
             "{log}"
@@ -585,14 +581,14 @@ mod capture_session {
         let dir = TempDir::new().expect("temporary directory");
         let clock = FakeClock::new();
         let mut device = connect(&Host::Local, &ConnectOptions::default()).expect("this machine");
-        let mut session =
-            CaptureSession::create(dir.path(), "HERE", "this machine", device.as_mut(), &clock)
+        let mut recorder =
+            Recorder::create(dir.path(), "HERE", "this machine", device.as_mut(), &clock)
                 .expect("a new recording");
 
-        session.record_snapshot(true).expect("a snapshot");
+        recorder.record_snapshot(true).expect("a snapshot");
 
         let own = std::process::id().to_string();
-        let total: u64 = lines_of(&session.directory().join("sysSmaps.csv"))
+        let total: u64 = lines_of(&recorder.directory().join("sysSmaps.csv"))
             .iter()
             .skip(1)
             .map(|row| row.split(';').collect::<Vec<_>>())
@@ -613,15 +609,14 @@ mod capture_session {
                 (sample(), Duration::ZERO),
             ],
         );
-        let mut session =
-            CaptureSession::create(dir.path(), "SLOW", "a device", &mut device, &clock)
-                .expect("a new recording");
+        let mut recorder = Recorder::create(dir.path(), "SLOW", "a device", &mut device, &clock)
+            .expect("a new recording");
 
-        session
+        recorder
             .record_cyclic(Duration::from_secs(13), &Activity::None)
             .expect("the recording");
 
-        let times: Vec<String> = lines_of(&session.directory().join("sysStat.csv"))
+        let times: Vec<String> = lines_of(&recorder.directory().join("sysStat.csv"))
             .iter()
             .skip(1)
             .map(|row| row[..8].to_owned())
@@ -638,12 +633,12 @@ mod capture_session {
         let dir = TempDir::new().expect("temporary directory");
         let clock = FakeClock::new();
         let mut device = FakeDevice::new([sample()]).answering("/etc/issue", [Ok(String::new())]);
-        let mut session = CaptureSession::create(dir.path(), "X", "a device", &mut device, &clock)
+        let mut recorder = Recorder::create(dir.path(), "X", "a device", &mut device, &clock)
             .expect("a new recording");
 
-        session.record_test_info().expect("the description");
+        recorder.record_test_info().expect("the description");
 
-        let text = fs::read_to_string(session.directory().join("testinfo.yaml"));
+        let text = fs::read_to_string(recorder.directory().join("testinfo.yaml"));
         let text = text.expect("testinfo.yaml");
         assert!(text.starts_with("baseline: unknown\n"), "{text}");
     }
@@ -675,10 +670,10 @@ mod capture_session {
             let mut device = FakeDevice::new([sample()]);
             let clock = FakeClock::new();
 
-            let result = CaptureSession::create(dir.path(), name, "a device", &mut device, &clock);
+            let result = Recorder::create(dir.path(), name, "a device", &mut device, &clock);
 
             assert!(
-                matches!(&result, Err(CaptureError::Name(rejected)) if rejected == name),
+                matches!(&result, Err(RecorderError::Name(rejected)) if rejected == name),
                 "{name}"
             );
         }
@@ -694,9 +689,9 @@ mod capture_session {
         let mut device = FakeDevice::new([sample()]);
         let clock = FakeClock::new();
 
-        let result = CaptureSession::create(&parent, "X", "a device", &mut device, &clock);
+        let result = Recorder::create(&parent, "X", "a device", &mut device, &clock);
 
-        assert!(matches!(&result, Err(CaptureError::File { path, .. }) if *path == parent));
+        assert!(matches!(&result, Err(RecorderError::File { path, .. }) if *path == parent));
     }
 
     #[test]
@@ -712,7 +707,7 @@ mod capture_session {
             assert_eq!(left, 0, "{length}");
             let mut device = FakeDevice::new([]);
             let clock = FakeClock::new();
-            let created = CaptureSession::create(dir.path(), &name, "a", &mut device, &clock);
+            let created = Recorder::create(dir.path(), &name, "a", &mut device, &clock);
             assert_eq!(checked.is_ok(), created.is_ok(), "{length}");
         }
     }

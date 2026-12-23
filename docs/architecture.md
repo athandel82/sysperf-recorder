@@ -5,7 +5,7 @@ Component cards are in [components/](components/). A component imports only laye
 | Layer (top to bottom) | Components | Role |
 |---|---|---|
 | Entry | [command_line](components/command_line.md) | Arguments, messages, exit code |
-| Recording and summary | [capture_session](components/capture_session.md), [kpi_summary](components/kpi_summary.md) | One recording: files and timing; KPI files of a recording |
+| Recording and summary | [recorder](components/recorder.md), [kpi_summary](components/kpi_summary.md) | One recording: files and timing; KPI files of a recording |
 | Device | [device_connection](components/device_connection.md) | The one seam to the device |
 | Time | [clock](components/clock.md) | Date, monotonic time and waiting |
 | Foundation | [configuration](components/configuration.md), [proc_data](components/proc_data.md), [interrupt](components/interrupt.md) | Settings; parsing and calculation of `/proc` text; signals |

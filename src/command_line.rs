@@ -8,11 +8,11 @@ use std::time::Duration;
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum, value_parser};
 
-use crate::capture_session::{Activity, CaptureError, CaptureSession, check_target};
 use crate::clock::Clock;
 use crate::configuration::{Configuration, ConfigurationError, Host};
 use crate::device_connection::{ConnectionError, DeviceConnection, DltReceiver, restart};
 use crate::kpi_summary::{SummaryError, summarise};
+use crate::recorder::{Activity, Recorder, RecorderError, check_target};
 
 /// Connects to a device; [`crate::connect`] is the real one.
 pub type Connect<'a> = &'a dyn Fn(&Host) -> Result<Box<dyn DeviceConnection>, ConnectionError>;
@@ -217,7 +217,7 @@ enum Failure {
     #[error(transparent)]
     Connection(#[from] ConnectionError),
     #[error(transparent)]
-    Capture(#[from] CaptureError),
+    Recorder(#[from] RecorderError),
     #[error(transparent)]
     Summary(#[from] SummaryError),
     #[error("cannot write the output: {0}")]
@@ -245,23 +245,23 @@ struct Test {
 ///
 /// @satisfies: REQ-CLI-004 -- response "record every scenario as a snapshot marked Test_Start, the
 ///     recording time marked Test_Main and a snapshot marked Test_End"
-/// @satisfies: REQ-CLI-006 -- trigger "process memory is excluded", response "skip the process
-///     memory samples of the scenario" via `record_snapshot(false)`
-fn record_phases(session: &mut CaptureSession, test: &Test) -> Result<(), CaptureError> {
-    session.mark("Test_Start")?;
+/// @satisfies: REQ-CLI-006 -- trigger "a recording without process memory is requested",
+///     response "skip the process memory samples of the scenario" via `record_snapshot(false)`
+fn record_phases(recorder: &mut Recorder, test: &Test) -> Result<(), RecorderError> {
+    recorder.mark("Test_Start")?;
     // Reading the memory takes seconds on a starting device and would slow its startup.
-    session.record_snapshot(test.process_memory && test.scenario != Scenario::Startup)?;
-    session.mark("Test_Main")?;
-    session.record_cyclic(test.time, &test.activity)?;
-    session.mark("Test_End")?;
-    session.record_snapshot(test.process_memory)
+    recorder.record_snapshot(test.process_memory && test.scenario != Scenario::Startup)?;
+    recorder.mark("Test_Main")?;
+    recorder.record_cyclic(test.time, &test.activity)?;
+    recorder.mark("Test_End")?;
+    recorder.record_snapshot(test.process_memory)
 }
 
 /// Records a scenario, for `startup` after a restart of the device, prints where the result is and
 /// writes the KPI files of a successful recording.
 ///
 /// @satisfies: REQ-CLI-001 -- response "record the named scenario under the given recording name
-///     and for the given recording time" via `CaptureSession::create` and `record_cyclic`
+///     and for the given recording time" via `Recorder::create` and `record_cyclic`
 /// @satisfies: REQ-CLI-008 -- trigger "the scenario startup is given for an SSH or ADB device",
 ///     response "restart the device before the recording" via `restart`
 /// @satisfies: REQ-CLI-009 -- trigger "the scenario startup is given for the machine the program
@@ -292,19 +292,19 @@ fn run_scenario(test: &Test, config: &Path, system: &mut System) -> Result<(), F
         }
     }
     let device = configuration.host.to_string();
-    let mut session = CaptureSession::create(
+    let mut recorder = Recorder::create(
         &configuration.result_dir,
         &test.name,
         &device,
         connection.as_mut(),
         clock,
     )?;
-    let directory = session.directory().to_owned();
-    let receiving = receiver.map_or(Ok(()), |receiver| session.receive_dlt(receiver));
+    let directory = recorder.directory().to_owned();
+    let receiving = receiver.map_or(Ok(()), |receiver| recorder.receive_dlt(receiver));
     let recorded = receiving
-        .and_then(|()| session.record_test_info())
-        .and_then(|()| record_phases(&mut session, test));
-    let recorded = session.close(recorded);
+        .and_then(|()| recorder.record_test_info())
+        .and_then(|()| record_phases(&mut recorder, test));
+    let recorded = recorder.close(recorded);
     // Printed after a failed recording too: the rows written so far are there.
     let printed = writeln!(system.out, "{}", directory.display()); // @satisfies: REQ-CLI-002 -- response "print the path of its result directory"
 

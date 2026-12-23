@@ -34,7 +34,7 @@ impl LibraryMemory {
 
     /// `Rss` plus `Swap`, the memory in use in RAM or swapped out; none without `Rss`.
     ///
-    /// @satisfies: REQ-CAP-017 -- response "the sum of the columns Rss and Swap"
+    /// @satisfies: REQ-REC-017 -- response "the sum of the columns Rss and Swap"
     pub fn total(&self) -> Option<u64> {
         let rss = self.value("Rss")?;
         Some(rss.saturating_add(self.value("Swap").unwrap_or(0)))

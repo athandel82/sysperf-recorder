@@ -103,7 +103,7 @@ FEATURE: FEAT-SYSPERF-RECORD-PROCESS
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: Recording without process memory
-STATEMENT: When process memory is excluded, the command line shall skip the process memory samples of the scenario.
+STATEMENT: When a recording without process memory is requested, the command line shall skip the process memory samples of the scenario.
 RATIONALE: Reading the memory of all processes takes long and adds load on a small device.
 COMMENT: Option --no-memory. sysSmaps.csv then holds only its column names.
 

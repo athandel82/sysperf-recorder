@@ -66,13 +66,13 @@ fn answer(text: &str) -> Result<String, ConnectionError> {
     Ok(text.to_owned())
 }
 
-/// @verifies: REQ-CAP-001 -- asserts response "a new directory named after its start time and its
+/// @verifies: REQ-REC-001 -- asserts response "a new directory named after its start time and its
 /// recording name"
 ///
-/// STATEMENT: The capture session shall write each recording to a new directory named after its
+/// STATEMENT: The recorder shall write each recording to a new directory named after its
 /// start time and its recording name.
 #[test]
-fn req_req_cap_001_result_directory() {
+fn req_req_rec_001_result_directory() {
     // Given: a clock at 2026-01-02 03:04:05
     let dir = TempDir::new().expect("temporary directory");
     let args = ["-n", "IDLE", "-t", "1"];
@@ -92,13 +92,13 @@ fn req_req_cap_001_result_directory() {
     assert_eq!(second.results.len(), 1);
 }
 
-/// @verifies: REQ-CAP-002 -- asserts response "give sysStat.csv the column names of the Python tool
+/// @verifies: REQ-REC-002 -- asserts response "give sysStat.csv the column names of the Python tool
 /// perf_capture"
 ///
-/// STATEMENT: The capture session shall give sysStat.csv the column names of the Python tool
+/// STATEMENT: The recorder shall give sysStat.csv the column names of the Python tool
 /// perf_capture.
 #[test]
-fn req_req_cap_002_column_names() {
+fn req_req_rec_002_column_names() {
     // Given: a device that answers
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -111,13 +111,13 @@ fn req_req_cap_002_column_names() {
     assert_eq!(header, PYTHON_STAT_HEADER);
 }
 
-/// @verifies: REQ-CAP-003 -- asserts response "one row of sysStat.csv that holds one field per
+/// @verifies: REQ-REC-003 -- asserts response "one row of sysStat.csv that holds one field per
 /// column"
 ///
-/// STATEMENT: The capture session shall write each CPU sample as one row of sysStat.csv that holds
+/// STATEMENT: The recorder shall write each CPU sample as one row of sysStat.csv that holds
 /// one field per column.
 #[test]
-fn req_req_cap_003_cpu_sample_row() {
+fn req_req_rec_003_cpu_sample_row() {
     // Given: a kernel with ten counters, then one with seven
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([
@@ -145,13 +145,13 @@ fn req_req_cap_003_cpu_sample_row() {
     );
 }
 
-/// @verifies: REQ-CAP-004 -- asserts response "record in the column idle_proc of each CSV file the
+/// @verifies: REQ-REC-004 -- asserts response "record in the column idle_proc of each CSV file the
 /// idle share of the device since the previous sample in that file"
 ///
-/// STATEMENT: The capture session shall record in the column idle_proc of each CSV file the idle
+/// STATEMENT: The recorder shall record in the column idle_proc of each CSV file the idle
 /// share of the device since the previous sample in that file.
 #[test]
-fn req_req_cap_004_idle_share() {
+fn req_req_rec_004_idle_share() {
     // Given: four cores that were idle for 12 of their 16 seconds
     let dir = TempDir::new().expect("temporary directory");
     let cores = "cpu 1 2 3 4\ncpu0 1\ncpu1 1\ncpu2 1\ncpu3 1\nMemTotal: 1 kB\n";
@@ -192,13 +192,13 @@ fn req_req_cap_004_idle_share() {
     assert_eq!(maps, ["", "75"]);
 }
 
-/// @verifies: REQ-CAP-005 -- asserts response "take a CPU sample and a memory sample every 4
-/// seconds until the recording time has passed"
+/// @verifies: REQ-REC-005 -- precondition "the recording time has not passed", asserts response
+/// "take a CPU sample and a memory sample every 4 seconds"
 ///
-/// STATEMENT: The capture session shall take a CPU sample and a memory sample every 4 seconds until
-/// the recording time has passed.
+/// STATEMENT: While the recording time has not passed, the recorder shall take a CPU sample and a
+/// memory sample every 4 seconds.
 #[test]
-fn req_req_cap_005_sampling_interval() {
+fn req_req_rec_005_sampling_interval() {
     // Given: a device that answers at once
     let dir = TempDir::new().expect("temporary directory");
     let clock = FakeClock::new();
@@ -215,13 +215,13 @@ fn req_req_cap_005_sampling_interval() {
     assert_eq!(clock.elapsed(), Duration::from_secs(10));
 }
 
-/// @verifies: REQ-CAP-006 -- trigger "a sample fails", asserts response "end the recording with an
+/// @verifies: REQ-REC-006 -- trigger "a sample fails", asserts response "end the recording with an
 /// error and keep the rows already written"
 ///
-/// STATEMENT: If a sample fails, the capture session shall end the recording with an error and keep
+/// STATEMENT: If a sample fails, the recorder shall end the recording with an error and keep
 /// the rows already written.
 #[test]
-fn req_req_cap_006_failed_sample() {
+fn req_req_rec_006_failed_sample() {
     let failure = Err(ConnectionError::CommandFailed {
         host: "this machine".to_owned(),
         status: "exit status: 1".to_owned(),
@@ -252,13 +252,13 @@ fn req_req_cap_006_failed_sample() {
     }
 }
 
-/// @verifies: REQ-CAP-007 -- asserts response "give sysMem.csv the column names of the Python tool
+/// @verifies: REQ-REC-007 -- asserts response "give sysMem.csv the column names of the Python tool
 /// perf_capture"
 ///
-/// STATEMENT: The capture session shall give sysMem.csv the column names of the Python tool
+/// STATEMENT: The recorder shall give sysMem.csv the column names of the Python tool
 /// perf_capture.
 #[test]
-fn req_req_cap_007_memory_column_names() {
+fn req_req_rec_007_memory_column_names() {
     // Given: a device that answers
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -271,13 +271,13 @@ fn req_req_cap_007_memory_column_names() {
     assert_eq!(header, PYTHON_MEMORY_HEADER);
 }
 
-/// @verifies: REQ-CAP-008 -- asserts response "one row of sysMem.csv whose columns hold the kernel
+/// @verifies: REQ-REC-008 -- asserts response "one row of sysMem.csv whose columns hold the kernel
 /// fields they are named after"
 ///
-/// STATEMENT: The capture session shall write each memory sample as one row of sysMem.csv whose
+/// STATEMENT: The recorder shall write each memory sample as one row of sysMem.csv whose
 /// columns hold the kernel fields they are named after.
 #[test]
-fn req_req_cap_008_memory_sample_row() {
+fn req_req_rec_008_memory_sample_row() {
     // Given: a new kernel with fields that have no column, then an old one without MemAvailable
     let new_kernel = "MemTotal: 101 kB\nMemFree: 102 kB\nMemAvailable: 103 kB\nBuffers: 104 kB\n\
         Cached: 105 kB\nSwapCached: 106 kB\nActive: 107 kB\nInactive: 108 kB\nActive(anon): 109 kB\n\
@@ -326,13 +326,13 @@ fn req_req_cap_008_memory_sample_row() {
     );
 }
 
-/// @verifies: REQ-CAP-009 -- asserts response "write the recording name, the start time and the
+/// @verifies: REQ-REC-009 -- asserts response "write the recording name, the start time and the
 /// baseline of the device to testinfo.yaml"
 ///
-/// STATEMENT: The capture session shall write the recording name, the start time and the baseline
+/// STATEMENT: The recorder shall write the recording name, the start time and the baseline
 /// of the device to testinfo.yaml.
 #[test]
-fn req_req_cap_009_test_info() {
+fn req_req_rec_009_test_info() {
     // Given: a Debian device, and a recording name that YAML would read as something else
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -349,13 +349,13 @@ fn req_req_cap_009_test_info() {
     );
 }
 
-/// @verifies: REQ-CAP-010 -- asserts response "write the recorded device, each marker and the
+/// @verifies: REQ-REC-010 -- asserts response "write the recorded device, each marker and the
 /// outcome of the recording to test.log, each with its time"
 ///
-/// STATEMENT: The capture session shall write the recorded device, each marker and the outcome of
+/// STATEMENT: The recorder shall write the recorded device, each marker and the outcome of
 /// the recording to test.log, each with its time.
 #[test]
-fn req_req_cap_010_recording_log() {
+fn req_req_rec_010_recording_log() {
     let failure = Err(ConnectionError::CommandFailed {
         host: "this machine".to_owned(),
         status: "exit status: 1".to_owned(),
@@ -401,13 +401,13 @@ fn req_req_cap_010_recording_log() {
     }
 }
 
-/// @verifies: REQ-CAP-011 -- trigger "a sample or an activity takes so long that sampling times
+/// @verifies: REQ-REC-011 -- trigger "a sample or an activity takes so long that sampling times
 /// pass", asserts response "state the number of skipped samples in test.log"
 ///
-/// STATEMENT: If a sample or an activity takes so long that sampling times pass, the capture session
+/// STATEMENT: If a sample or an activity takes so long that sampling times pass, the recorder
 /// shall state the number of skipped samples in test.log.
 #[test]
-fn req_req_cap_011_skipped_samples() {
+fn req_req_rec_011_skipped_samples() {
     // Recording time, number of skipped samples, times of the rows
     for (time, skipped, rows) in [
         ("13", 2, &["03:04:05", "03:04:17"][..]),
@@ -442,13 +442,13 @@ fn req_req_cap_011_skipped_samples() {
     }
 }
 
-/// @verifies: REQ-CAP-012 -- asserts response "give sysProc.csv the column names of the Python tool
+/// @verifies: REQ-REC-012 -- asserts response "give sysProc.csv the column names of the Python tool
 /// perf_capture"
 ///
-/// STATEMENT: The capture session shall give sysProc.csv the column names of the Python tool
+/// STATEMENT: The recorder shall give sysProc.csv the column names of the Python tool
 /// perf_capture.
 #[test]
-fn req_req_cap_012_process_column_names() {
+fn req_req_rec_012_process_column_names() {
     // Given: a device that answers
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -461,13 +461,13 @@ fn req_req_cap_012_process_column_names() {
     assert_eq!(header, PYTHON_PROCESS_HEADER);
 }
 
-/// @verifies: REQ-CAP-013 -- asserts response "one row of sysProc.csv whose columns hold the kernel
+/// @verifies: REQ-REC-013 -- asserts response "one row of sysProc.csv whose columns hold the kernel
 /// fields they are named after"
 ///
-/// STATEMENT: The capture session shall write each process of a process sample as one row of
+/// STATEMENT: The recorder shall write each process of a process sample as one row of
 /// sysProc.csv whose columns hold the kernel fields they are named after.
 #[test]
-fn req_req_cap_013_process_rows() {
+fn req_req_rec_013_process_rows() {
     // Given: three processes: every value distinct, a name with spaces, parentheses and ';', and the
     // line of an old kernel, which ends after its 44th field
     let numbers = |from: u32, to: u32| {
@@ -511,13 +511,13 @@ fn req_req_cap_013_process_rows() {
     );
 }
 
-/// @verifies: REQ-CAP-014 -- asserts response "take a process sample every 20 seconds during the
-/// recording time"
+/// @verifies: REQ-REC-014 -- precondition "the recording time has not passed", asserts response
+/// "take a process sample every 20 seconds"
 ///
-/// STATEMENT: The capture session shall take a process sample every 20 seconds during the recording
-/// time.
+/// STATEMENT: While the recording time has not passed, the recorder shall take a process sample
+/// every 20 seconds.
 #[test]
-fn req_req_cap_014_process_sampling_interval() {
+fn req_req_rec_014_process_sampling_interval() {
     // Given: a device that answers at once
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -537,13 +537,13 @@ fn req_req_cap_014_process_sampling_interval() {
     assert_eq!(times, ["03:04:15", "03:04:35", "03:04:55"]);
 }
 
-/// @verifies: REQ-CAP-015 -- asserts response "give sysSmaps.csv the column names of the Python tool
+/// @verifies: REQ-REC-015 -- asserts response "give sysSmaps.csv the column names of the Python tool
 /// perf_capture"
 ///
-/// STATEMENT: The capture session shall give sysSmaps.csv the column names of the Python tool
+/// STATEMENT: The recorder shall give sysSmaps.csv the column names of the Python tool
 /// perf_capture.
 #[test]
-fn req_req_cap_015_memory_map_column_names() {
+fn req_req_rec_015_memory_map_column_names() {
     // Given: a device that answers
     let dir = TempDir::new().expect("temporary directory");
     let device = FakeDevice::new([sample()]);
@@ -556,13 +556,13 @@ fn req_req_cap_015_memory_map_column_names() {
     assert_eq!(header, PYTHON_SMAPS_HEADER);
 }
 
-/// @verifies: REQ-CAP-016 -- asserts response "for each process and library of a process memory
+/// @verifies: REQ-REC-016 -- asserts response "for each process and library of a process memory
 /// sample, one row of sysSmaps.csv that holds the memory of all mappings of that library"
 ///
-/// STATEMENT: The capture session shall write, for each process and library of a process memory
+/// STATEMENT: The recorder shall write, for each process and library of a process memory
 /// sample, one row of sysSmaps.csv that holds the memory of all mappings of that library.
 #[test]
-fn req_req_cap_016_memory_map_rows() {
+fn req_req_rec_016_memory_map_rows() {
     // Given: a process with a library mapped three times, a heap, a mapping without a path and a
     // deleted file with a space and ';' in its path; and one process on an old kernel
     let memory = [
@@ -627,13 +627,13 @@ fn req_req_cap_016_memory_map_rows() {
     );
 }
 
-/// @verifies: REQ-CAP-017 -- asserts response "record in the column Total of sysSmaps.csv the sum
+/// @verifies: REQ-REC-017 -- asserts response "record in the column Total of sysSmaps.csv the sum
 /// of the columns Rss and Swap"
 ///
-/// STATEMENT: The capture session shall record in the column Total of sysSmaps.csv the sum of the
+/// STATEMENT: The recorder shall record in the column Total of sysSmaps.csv the sum of the
 /// columns Rss and Swap.
 #[test]
-fn req_req_cap_017_total_memory_of_a_library() {
+fn req_req_rec_017_total_memory_of_a_library() {
     // Given: a library with 30 kB in RAM and 12 kB swapped out, beside other sizes
     let memory = "=== 1\n7f00-7f01 rw-p 00000000 00:00 0 [heap]\nSize: 500 kB\n\
                   KernelPageSize: 4 kB\nRss: 30 kB\nPss: 20 kB\nSwap: 12 kB\nSwapPss: 6 kB\n";
@@ -653,13 +653,13 @@ fn req_req_cap_017_total_memory_of_a_library() {
     assert_eq!(total, ["42", "42"]);
 }
 
-/// @verifies: REQ-CAP-018 -- trigger "the memory of running processes cannot be read", asserts
+/// @verifies: REQ-REC-018 -- trigger "the memory of running processes cannot be read", asserts
 /// response "state the number of these processes in test.log"
 ///
-/// STATEMENT: If the memory of running processes cannot be read, the capture session shall state
+/// STATEMENT: If the memory of running processes cannot be read, the recorder shall state
 /// the number of these processes in test.log.
 #[test]
-fn req_req_cap_018_unreadable_process_memory() {
+fn req_req_rec_018_unreadable_process_memory() {
     // Given: two readable processes, an unreadable one, one that has ended and a kernel thread;
     // then the same with every process readable
     let readable = |pid: u32| format!("=== {pid}\n{}", support::MAPPING);
@@ -713,13 +713,13 @@ fn req_req_cap_018_unreadable_process_memory() {
     }
 }
 
-/// @verifies: REQ-CAP-019 -- trigger "an interrupt signal arrives during a recording", asserts
+/// @verifies: REQ-REC-019 -- trigger "an interrupt signal arrives during a recording", asserts
 /// response "end the recording with an error naming the signal and keep the rows already written"
 ///
-/// STATEMENT: If an interrupt signal arrives during a recording, the capture session shall end the
+/// STATEMENT: If an interrupt signal arrives during a recording, the recorder shall end the
 /// recording with an error naming the signal and keep the rows already written.
 #[test]
-fn req_req_cap_019_interrupted_recording() {
+fn req_req_rec_019_interrupted_recording() {
     for (signal, name) in [
         (Signal::INT, "SIGINT"),
         (Signal::TERM, "SIGTERM"),
@@ -765,13 +765,13 @@ fn req_req_cap_019_interrupted_recording() {
     }
 }
 
-/// @verifies: REQ-CAP-020 -- trigger "a row cannot be written completely", asserts response
+/// @verifies: REQ-REC-020 -- trigger "a row cannot be written completely", asserts response
 /// "remove the incomplete row from its CSV file"
 ///
-/// STATEMENT: If a row cannot be written completely, the capture session shall remove the
+/// STATEMENT: If a row cannot be written completely, the recorder shall remove the
 /// incomplete row from its CSV file.
 #[test]
-fn req_req_cap_020_incomplete_row() {
+fn req_req_rec_020_incomplete_row() {
     // Given: files that cannot grow beyond a few kilobytes, and more processes than fit
     let dir = TempDir::new().expect("temporary directory");
     let path = first_in_path(&fake_program(
@@ -801,13 +801,13 @@ fn req_req_cap_020_incomplete_row() {
     assert!(err.contains("sysProc.csv"), "{err}");
 }
 
-/// @verifies: REQ-CAP-023 -- trigger "the rows of a process in a process memory sample cannot all
+/// @verifies: REQ-REC-023 -- trigger "the rows of a process in a process memory sample cannot all
 /// be written", asserts response "remove all of them from sysSmaps.csv"
 ///
 /// STATEMENT: If the rows of a process in a process memory sample cannot all be written, the
-/// capture session shall remove all of them from sysSmaps.csv.
+/// recorder shall remove all of them from sysSmaps.csv.
 #[test]
-fn req_req_cap_023_incomplete_process_memory() {
+fn req_req_rec_023_incomplete_process_memory() {
     // Given: files that cannot grow beyond a few kilobytes, and a process whose libraries no
     // longer fit in the second snapshot. Both processes are real ones of this user.
     let dir = TempDir::new().expect("temporary directory");
@@ -894,13 +894,13 @@ impl DeviceConnection for Removing {
     }
 }
 
-/// @verifies: REQ-CAP-021 -- trigger "a result file is missing at the end of a recording", asserts
+/// @verifies: REQ-REC-021 -- trigger "a result file is missing at the end of a recording", asserts
 /// response "fail with an error naming the file"
 ///
-/// STATEMENT: If a result file is missing at the end of a recording, the capture session shall fail
+/// STATEMENT: If a result file is missing at the end of a recording, the recorder shall fail
 /// with an error naming the file.
 #[test]
-fn req_req_cap_021_missing_result_file() {
+fn req_req_rec_021_missing_result_file() {
     for (scenario, removed, named) in [
         ("base_load", "", "sysStat.csv"),
         ("base_load", "testinfo.yaml", "testinfo.yaml"),
@@ -925,13 +925,13 @@ fn req_req_cap_021_missing_result_file() {
     }
 }
 
-/// @verifies: REQ-CAP-022 -- trigger "a CSV file or test.log cannot be created", asserts response
+/// @verifies: REQ-REC-022 -- trigger "a CSV file or test.log cannot be created", asserts response
 /// "remove the new result directory"
 ///
-/// STATEMENT: If a CSV file or test.log cannot be created, the capture session shall remove the new
+/// STATEMENT: If a CSV file or test.log cannot be created, the recorder shall remove the new
 /// result directory.
 #[test]
-fn req_req_cap_022_result_directory_without_files() {
+fn req_req_rec_022_result_directory_without_files() {
     // Given: no file can hold a byte
     let dir = TempDir::new().expect("temporary directory");
     let before = "trap '' XFSZ; ulimit -f 0; export LLVM_PROFILE_FILE=/dev/null;";
@@ -995,13 +995,13 @@ fn fake_read_programs(dir: &std::path::Path, tee: &str) -> String {
     ))
 }
 
-/// @verifies: REQ-CAP-024 -- trigger "file reads are requested", asserts response "repeatedly read
-/// the given file from the storage of the device"
+/// @verifies: REQ-REC-024 -- precondition "a recording with file reads", asserts response
+/// "repeatedly read the given file from the storage of the device"
 ///
-/// STATEMENT: When file reads are requested, the capture session shall repeatedly read the given
-/// file from the storage of the device between the samples of the recording time.
+/// STATEMENT: While no sample is due during the recording time of a recording with file reads, the
+/// recorder shall repeatedly read the given file from the storage of the device.
 #[test]
-fn req_req_cap_024_file_reads() {
+fn req_req_rec_024_file_reads() {
     // Given: programs that note their calls, and a file name a shell could cut apart
     let dir = TempDir::new().expect("temporary directory");
     let before = fake_read_programs(dir.path(), "");
@@ -1023,13 +1023,13 @@ fn req_req_cap_024_file_reads() {
     assert!(calls.chunks(read.len()).all(|one| one == read), "{calls:?}");
 }
 
-/// @verifies: REQ-CAP-024 -- trigger "file reads are requested", asserts response "repeatedly read
-/// the given file … between the samples of the recording time"
+/// @verifies: REQ-REC-024 -- precondition "no sample is due during the recording time of a
+/// recording with file reads", asserts response "repeatedly read the given file"
 ///
-/// STATEMENT: When file reads are requested, the capture session shall repeatedly read the given
-/// file from the storage of the device between the samples of the recording time.
+/// STATEMENT: While no sample is due during the recording time of a recording with file reads, the
+/// recorder shall repeatedly read the given file from the storage of the device.
 #[test]
-fn req_req_cap_024_reads_until_the_next_sample() {
+fn req_req_rec_024_reads_until_the_next_sample() {
     // Recording time and the commands of it: P a process sample, C a CPU sample, R a read
     for (time, expected) in [
         ("12", "PCRRRRCRRRRCRRPRRP"),
@@ -1062,13 +1062,13 @@ fn req_req_cap_024_reads_until_the_next_sample() {
     }
 }
 
-/// @verifies: REQ-CAP-025 -- trigger "a comparison with top is requested", asserts response "write
-/// the output of the device's top command after each CPU sample to top.txt"
+/// @verifies: REQ-REC-025 -- trigger "a CPU sample has been taken during a comparison with top",
+/// asserts response "write the output of the device's top command to top.txt"
 ///
-/// STATEMENT: When a comparison with top is requested, the capture session shall write the output of
-/// the device's top command after each CPU sample to top.txt.
+/// STATEMENT: When a CPU sample has been taken during a comparison with top, the recorder shall
+/// write the output of the device's top command to top.txt.
 #[test]
-fn req_req_cap_025_output_of_top() {
+fn req_req_rec_025_output_of_top() {
     // Given: a device whose top answers differently each time, once without a last line break
     let dir = TempDir::new().expect("temporary directory");
     let clock = FakeClock::new();
@@ -1105,13 +1105,13 @@ fn req_req_cap_025_output_of_top() {
     assert_eq!(tops, ["top -b -n 2 -d 3"; 3]);
 }
 
-/// @verifies: REQ-CAP-026 -- trigger "an output of top cannot be written completely", asserts
+/// @verifies: REQ-REC-026 -- trigger "an output of top cannot be written completely", asserts
 /// response "remove that output from top.txt"
 ///
-/// STATEMENT: If an output of top cannot be written completely, the capture session shall remove
+/// STATEMENT: If an output of top cannot be written completely, the recorder shall remove
 /// that output from top.txt.
 #[test]
-fn req_req_cap_026_incomplete_output_of_top() {
+fn req_req_rec_026_incomplete_output_of_top() {
     // Given: files that cannot grow beyond 64 KiB, and a top that prints 40000 bytes
     let dir = TempDir::new().expect("temporary directory");
     fake_program(
@@ -1151,13 +1151,13 @@ fn req_req_cap_026_incomplete_output_of_top() {
     assert!(err.contains("top.txt"), "{err}");
 }
 
-/// @verifies: REQ-CAP-011 -- trigger "a sample or an activity takes so long that sampling times
+/// @verifies: REQ-REC-011 -- trigger "a sample or an activity takes so long that sampling times
 /// pass", asserts response "state the number of skipped samples in test.log"
 ///
-/// STATEMENT: If a sample or an activity takes so long that sampling times pass, the capture session
+/// STATEMENT: If a sample or an activity takes so long that sampling times pass, the recorder
 /// shall state the number of skipped samples in test.log.
 #[test]
-fn req_req_cap_011_skipped_samples_by_reads() {
+fn req_req_rec_011_skipped_samples_by_reads() {
     // Given: a device on which a read takes 9 seconds
     let dir = TempDir::new().expect("temporary directory");
     let clock = FakeClock::new();

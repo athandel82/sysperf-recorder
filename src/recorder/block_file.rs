@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use super::{CaptureError, file_error};
+use super::{RecorderError, file_error};
 
 /// A new file that is written block by block.
 pub(super) struct BlockFile {
@@ -26,11 +26,11 @@ impl BlockFile {
 
     /// Appends `block`; on a failure nothing of it stays.
     ///
-    /// @satisfies: REQ-CAP-020 -- trigger "a row cannot be written completely", response "remove
+    /// @satisfies: REQ-REC-020 -- trigger "a row cannot be written completely", response "remove
     ///     the incomplete row from its CSV file" via `File::set_len`
-    /// @satisfies: REQ-CAP-026 -- trigger "an output of top cannot be written completely", response
+    /// @satisfies: REQ-REC-026 -- trigger "an output of top cannot be written completely", response
     ///     "remove that output from top.txt" via `File::set_len`
-    pub(super) fn write(&mut self, block: &str) -> Result<(), CaptureError> {
+    pub(super) fn write(&mut self, block: &str) -> Result<(), RecorderError> {
         // Unbuffered: a crash loses at most the sample being written.
         if let Err(error) = self.file.write_all(block.as_bytes()) {
             // The first error says more than one of the clean-up.

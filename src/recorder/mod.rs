@@ -97,7 +97,7 @@ const LEADING_COLUMNS: usize = 5;
 
 /// A recording failed; rows written before are kept.
 #[derive(Debug, thiserror::Error)]
-pub enum CaptureError {
+pub enum RecorderError {
     /// The recording name is empty or contains `/`.
     #[error("invalid recording name '{0}': it must not be empty or contain '/'")]
     Name(String),
@@ -122,7 +122,7 @@ pub enum CaptureError {
 }
 
 /// One recording in its own result directory.
-pub struct CaptureSession<'a> {
+pub struct Recorder<'a> {
     directory: PathBuf,
     name: String,
     /// The start time, as in the name of the result directory.
@@ -154,19 +154,19 @@ struct TestInfo<'a> {
     test_id: &'a str,
 }
 
-impl<'a> CaptureSession<'a> {
+impl<'a> Recorder<'a> {
     /// Creates the result directory `<result_dir>/<YYYYmmddHHMMSS>_<name>` with `sysStat.csv`,
     /// `sysMem.csv`, `sysProc.csv` and `sysSmaps.csv`, which hold their column names, and
     /// `test.log`, which names `device`.
     ///
-    /// @satisfies: REQ-CAP-001 -- response "a new directory named after its start time and its
+    /// @satisfies: REQ-REC-001 -- response "a new directory named after its start time and its
     ///     recording name"
-    /// @satisfies: REQ-CAP-022 -- trigger "a CSV file or test.log cannot be created", response
+    /// @satisfies: REQ-REC-022 -- trigger "a CSV file or test.log cannot be created", response
     ///     "remove the new result directory" via `remove_new`
     ///
     /// # Errors
     ///
-    /// [`CaptureError::Name`] for an empty name or one with `/`; [`CaptureError::File`] when the
+    /// [`RecorderError::Name`] for an empty name or one with `/`; [`RecorderError::File`] when the
     /// directory exists already or cannot be created, or a file cannot be written; no new
     /// directory stays then.
     pub fn create(
@@ -175,7 +175,7 @@ impl<'a> CaptureSession<'a> {
         device: &str,
         connection: &'a mut dyn DeviceConnection,
         clock: &'a dyn Clock,
-    ) -> Result<Self, CaptureError> {
+    ) -> Result<Self, RecorderError> {
         check_name(name)?;
         let start = clock.now().strftime("%Y%m%d%H%M%S").to_string();
         let directory = result_dir.join(format!("{start}_{name}"));
@@ -204,23 +204,23 @@ impl<'a> CaptureSession<'a> {
         device: &str,
         connection: &'a mut dyn DeviceConnection,
         clock: &'a dyn Clock,
-    ) -> Result<Self, CaptureError> {
+    ) -> Result<Self, RecorderError> {
         let mut new_file = |name: &str| {
             let path = directory.join(name);
             let file = fs::File::create_new(&path).map_err(file_error(&path))?;
             created.push(path.clone());
-            Ok::<_, CaptureError>((path, file))
+            Ok::<_, RecorderError>((path, file))
         };
-        let stat = CsvFile::create(new_file("sysStat.csv")?, STAT_HEADER)?; // @satisfies: REQ-CAP-002 -- response "give sysStat.csv the column names of the Python tool perf_capture" via STAT_HEADER
+        let stat = CsvFile::create(new_file("sysStat.csv")?, STAT_HEADER)?; // @satisfies: REQ-REC-002 -- response "give sysStat.csv the column names of the Python tool perf_capture" via STAT_HEADER
 
-        let memory = CsvFile::create(new_file("sysMem.csv")?, MEMORY_HEADER)?; // @satisfies: REQ-CAP-007 -- response "give sysMem.csv the column names of the Python tool perf_capture" via MEMORY_HEADER
+        let memory = CsvFile::create(new_file("sysMem.csv")?, MEMORY_HEADER)?; // @satisfies: REQ-REC-007 -- response "give sysMem.csv the column names of the Python tool perf_capture" via MEMORY_HEADER
 
-        let processes = CsvFile::create(new_file("sysProc.csv")?, PROCESS_HEADER)?; // @satisfies: REQ-CAP-012 -- response "give sysProc.csv the column names of the Python tool perf_capture" via PROCESS_HEADER
+        let processes = CsvFile::create(new_file("sysProc.csv")?, PROCESS_HEADER)?; // @satisfies: REQ-REC-012 -- response "give sysProc.csv the column names of the Python tool perf_capture" via PROCESS_HEADER
 
-        let smaps = CsvFile::create(new_file("sysSmaps.csv")?, SMAPS_HEADER)?; // @satisfies: REQ-CAP-015 -- response "give sysSmaps.csv the column names of the Python tool perf_capture" via SMAPS_HEADER
+        let smaps = CsvFile::create(new_file("sysSmaps.csv")?, SMAPS_HEADER)?; // @satisfies: REQ-REC-015 -- response "give sysSmaps.csv the column names of the Python tool perf_capture" via SMAPS_HEADER
 
         let log = RecordingLog::new(new_file("test.log")?);
-        let mut session = Self {
+        let mut recorder = Self {
             directory,
             name: name.to_owned(),
             start,
@@ -239,10 +239,10 @@ impl<'a> CaptureSession<'a> {
             previous_memory: None,
         };
         let version = env!("CARGO_PKG_VERSION");
-        session.note(Level::Info, &format!("sysperf-recorder {version}"))?;
-        session.note(Level::Info, &format!("Recording: {name}"))?;
-        session.note(Level::Info, &format!("Device: {device}"))?; // @satisfies: REQ-CAP-010 -- response "write the recorded device … to test.log, each with its time" via `note`
-        Ok(session)
+        recorder.note(Level::Info, &format!("sysperf-recorder {version}"))?;
+        recorder.note(Level::Info, &format!("Recording: {name}"))?;
+        recorder.note(Level::Info, &format!("Device: {device}"))?; // @satisfies: REQ-REC-010 -- response "write the recorded device … to test.log, each with its time" via `note`
+        Ok(recorder)
     }
 
     /// The result directory of this recording.
@@ -252,26 +252,26 @@ impl<'a> CaptureSession<'a> {
 
     /// Sets the marker of the following rows and logs it.
     ///
-    /// @satisfies: REQ-CAP-010 -- response "write … each marker … to test.log, each with its
+    /// @satisfies: REQ-REC-010 -- response "write … each marker … to test.log, each with its
     ///     time" via `note`
     ///
     /// # Errors
     ///
-    /// [`CaptureError::File`] when the log cannot be written.
-    pub fn mark(&mut self, marker: &str) -> Result<(), CaptureError> {
+    /// [`RecorderError::File`] when the log cannot be written.
+    pub fn mark(&mut self, marker: &str) -> Result<(), RecorderError> {
         marker.clone_into(&mut self.marker);
         self.note(Level::Info, &format!("Marker: {marker}"))
     }
 
     /// Writes `testinfo.yaml`: the baseline of the device, the recording name and the start time.
     ///
-    /// @satisfies: REQ-CAP-009 -- response "write the recording name, the start time and the
+    /// @satisfies: REQ-REC-009 -- response "write the recording name, the start time and the
     ///     baseline of the device to testinfo.yaml"
     ///
     /// # Errors
     ///
-    /// [`CaptureError`] when the device cannot be asked or the file cannot be written.
-    pub fn record_test_info(&mut self) -> Result<(), CaptureError> {
+    /// [`RecorderError`] when the device cannot be asked or the file cannot be written.
+    pub fn record_test_info(&mut self) -> Result<(), RecorderError> {
         let issue = self.connection.execute(ISSUE_COMMAND)?;
         let info = TestInfo {
             baseline: issue.split_whitespace().next().unwrap_or("unknown"),
@@ -285,12 +285,12 @@ impl<'a> CaptureSession<'a> {
     }
 
     /// Receives the DLT messages of the device with `receiver` into `Startup_Log.dlt` until
-    /// [`CaptureSession::close`].
+    /// [`Recorder::close`].
     ///
     /// # Errors
     ///
-    /// [`CaptureError::Connection`] when that cannot be started.
-    pub fn receive_dlt(&mut self, mut receiver: Box<dyn DltReceiver>) -> Result<(), CaptureError> {
+    /// [`RecorderError::Connection`] when that cannot be started.
+    pub fn receive_dlt(&mut self, mut receiver: Box<dyn DltReceiver>) -> Result<(), RecorderError> {
         let started = receiver.start(&self.directory.join(DLT_FILE));
         self.dlt = Some(receiver);
         Ok(started?)
@@ -302,30 +302,32 @@ impl<'a> CaptureSession<'a> {
     /// meanwhile, and the log says how many. A comparison with top creates `top.txt`, so a
     /// recording has at most one.
     ///
-    /// @satisfies: REQ-CAP-005 -- response "take a CPU sample and a memory sample every 4 seconds
-    ///     until the recording time has passed"
-    /// @satisfies: REQ-CAP-014 -- response "take a process sample every 20 seconds during the
-    ///     recording time"
-    /// @satisfies: REQ-CAP-006 -- trigger "a sample fails", response "end the recording with an
+    /// @satisfies: REQ-REC-005 -- precondition "the recording time has not passed", response "take a
+    ///     CPU sample and a memory sample every 4 seconds"
+    /// @satisfies: REQ-REC-014 -- precondition "the recording time has not passed", response "take a
+    ///     process sample every 20 seconds"
+    /// @satisfies: REQ-REC-006 -- trigger "a sample fails", response "end the recording with an
     ///     error and keep the rows already written"
-    /// @satisfies: REQ-CAP-011 -- trigger "a sample or an activity takes so long that sampling times
+    /// @satisfies: REQ-REC-011 -- trigger "a sample or an activity takes so long that sampling times
     ///     pass", response "state the number of skipped samples in test.log" via `note_skipped`
-    /// @satisfies: REQ-CAP-024 -- trigger "file reads are requested", response "repeatedly read the
-    ///     given file from the storage of the device between the samples of the recording time" via
-    ///     `activity::read_command`
-    /// @satisfies: REQ-CAP-019 -- trigger "an interrupt signal arrives during a recording",
+    /// @satisfies: REQ-REC-024 -- precondition "no sample is due during the recording time of a
+    ///     recording with file reads", response "repeatedly read the given file from the storage of
+    ///     the device" via `activity::read_command`
+    /// @satisfies: REQ-REC-025 -- trigger "a CPU sample has been taken during a comparison with top"
+    ///     via `record_top`
+    /// @satisfies: REQ-REC-019 -- trigger "an interrupt signal arrives during a recording",
     ///     response "end the recording with an error naming the signal and keep the rows already
     ///     written" via `Clock::sleep` and `DeviceConnection::execute`
     ///
     /// # Errors
     ///
-    /// [`CaptureError`] when a sample or the activity fails, or the DLT connection is lost after a
+    /// [`RecorderError`] when a sample or the activity fails, or the DLT connection is lost after a
     /// message or cannot be made again; the recording ends there and keeps its rows.
     pub fn record_cyclic(
         &mut self,
         time: Duration,
         activity: &Activity,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<(), RecorderError> {
         const FILES: &str = "sysStat.csv, sysMem.csv";
         const PROCESS_FILES: &str = "sysProc.csv";
         let start = self.clock.elapsed();
@@ -392,9 +394,8 @@ impl<'a> CaptureSession<'a> {
     /// Runs `top` and appends its output to `top.txt`, after a line with the `host_time` of the CPU
     /// sample taken at `sample_time`.
     ///
-    /// @satisfies: REQ-CAP-025 -- response "write the output of the device's top command after each CPU
-    ///     sample to top.txt"
-    fn record_top(&mut self, sample_time: jiff::civil::DateTime) -> Result<(), CaptureError> {
+    /// @satisfies: REQ-REC-025 -- response "write the output of the device's top command to top.txt"
+    fn record_top(&mut self, sample_time: jiff::civil::DateTime) -> Result<(), RecorderError> {
         let output = self.connection.execute(activity::TOP_COMMAND)?;
         let mut block = format!("=== {}\n{output}", sample_time.strftime("%H:%M:%S"));
         // The next heading needs a line of its own.
@@ -413,8 +414,8 @@ impl<'a> CaptureSession<'a> {
     ///
     /// # Errors
     ///
-    /// [`CaptureError`] when a sample fails or cannot be written.
-    pub fn record_snapshot(&mut self, process_memory: bool) -> Result<(), CaptureError> {
+    /// [`RecorderError`] when a sample fails or cannot be written.
+    pub fn record_snapshot(&mut self, process_memory: bool) -> Result<(), RecorderError> {
         let time = self.clock.now();
         let sample = self.record_process_sample(time)?;
         if process_memory {
@@ -426,13 +427,13 @@ impl<'a> CaptureSession<'a> {
     /// Takes one process sample and writes a row for each process, with `time` as its
     /// `host_time`.
     ///
-    /// @satisfies: REQ-CAP-004 -- response "record in the column idle_proc of each CSV file the
+    /// @satisfies: REQ-REC-004 -- response "record in the column idle_proc of each CSV file the
     ///     idle share of the device since the previous sample in that file" via
     ///     `CpuSample::idle_share_since`
     fn record_process_sample(
         &mut self,
         time: jiff::civil::DateTime,
-    ) -> Result<ProcessSample, CaptureError> {
+    ) -> Result<ProcessSample, RecorderError> {
         let output = self.connection.execute(PROCESS_COMMAND)?;
         let sample = ProcessSample::parse(&output)?;
         let idle_share = self
@@ -454,16 +455,16 @@ impl<'a> CaptureSession<'a> {
     /// Reads the memory of the processes of `sample`, a group at a time, and writes its rows,
     /// which start as the rows of that sample do.
     ///
-    /// @satisfies: REQ-CAP-018 -- trigger "the memory of running processes cannot be read",
+    /// @satisfies: REQ-REC-018 -- trigger "the memory of running processes cannot be read",
     ///     response "state the number of these processes in test.log"
-    /// @satisfies: REQ-CAP-004 -- response "record in the column idle_proc of each CSV file the
+    /// @satisfies: REQ-REC-004 -- response "record in the column idle_proc of each CSV file the
     ///     idle share of the device since the previous sample in that file" via
     ///     `CpuSample::idle_share_since`
     fn record_process_memory(
         &mut self,
         time: jiff::civil::DateTime,
         sample: &ProcessSample,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<(), RecorderError> {
         let idle_share = self
             .previous_memory
             .as_ref()
@@ -499,15 +500,15 @@ impl<'a> CaptureSession<'a> {
 
     /// Ends the recording: logs its outcome and returns it.
     ///
-    /// @satisfies: REQ-CAP-010 -- response "write … the outcome of the recording to test.log,
+    /// @satisfies: REQ-REC-010 -- response "write … the outcome of the recording to test.log,
     ///     each with its time" via `note`
     ///
     /// # Errors
     ///
-    /// The error of `outcome`; else [`CaptureError::Connection`] when receiving the DLT messages
-    /// failed or cannot be ended; else [`CaptureError::File`] when a result file is missing or the
+    /// The error of `outcome`; else [`RecorderError::Connection`] when receiving the DLT messages
+    /// failed or cannot be ended; else [`RecorderError::File`] when a result file is missing or the
     /// log cannot be written.
-    pub fn close(mut self, outcome: Result<(), CaptureError>) -> Result<(), CaptureError> {
+    pub fn close(mut self, outcome: Result<(), RecorderError>) -> Result<(), RecorderError> {
         let stopped = self.dlt.as_mut().map_or(Ok(()), |dlt| dlt.stop());
         let outcome = outcome
             .and(stopped.map_err(Into::into))
@@ -522,9 +523,9 @@ impl<'a> CaptureSession<'a> {
 
     /// Whether every file is still in the result directory.
     ///
-    /// @satisfies: REQ-CAP-021 -- trigger "a result file is missing at the end of a recording",
+    /// @satisfies: REQ-REC-021 -- trigger "a result file is missing at the end of a recording",
     ///     response "fail with an error naming the file"
-    fn check_files(&self) -> Result<(), CaptureError> {
+    fn check_files(&self) -> Result<(), RecorderError> {
         for name in RESULT_FILES {
             let path = self.directory.join(name);
             fs::metadata(&path).map_err(file_error(&path))?;
@@ -537,7 +538,7 @@ impl<'a> CaptureSession<'a> {
     }
 
     /// Logs that `skipped` samples of `files` were not taken, if any.
-    fn note_skipped(&mut self, skipped: u128, files: &str) -> Result<(), CaptureError> {
+    fn note_skipped(&mut self, skipped: u128, files: &str) -> Result<(), RecorderError> {
         if skipped == 0 {
             return Ok(());
         }
@@ -545,16 +546,16 @@ impl<'a> CaptureSession<'a> {
         self.note(Level::Warning, &text)
     }
 
-    fn note(&mut self, level: Level, message: &str) -> Result<(), CaptureError> {
+    fn note(&mut self, level: Level, message: &str) -> Result<(), RecorderError> {
         self.log.write(self.clock.now(), level, message)
     }
 
     /// Takes one CPU sample and one memory sample, writes their rows and returns their time.
     ///
-    /// @satisfies: REQ-CAP-004 -- response "record in the column idle_proc of each CSV file the
+    /// @satisfies: REQ-REC-004 -- response "record in the column idle_proc of each CSV file the
     ///     idle share of the device since the previous sample in that file" via
     ///     `CpuSample::idle_share_since`
-    fn record_sample(&mut self) -> Result<jiff::civil::DateTime, CaptureError> {
+    fn record_sample(&mut self) -> Result<jiff::civil::DateTime, RecorderError> {
         let time = self.clock.now();
         let output = self.connection.execute(SAMPLE_COMMAND)?;
         // Both are read before either row is written, so that the files stay in step.
@@ -573,25 +574,25 @@ impl<'a> CaptureSession<'a> {
 
     /// Writes a CPU sample as one row; a value the device did not give is an empty field.
     ///
-    /// @satisfies: REQ-CAP-003 -- response "one row of sysStat.csv that holds one field per column"
+    /// @satisfies: REQ-REC-003 -- response "one row of sysStat.csv that holds one field per column"
     fn write_cpu_row(
         &mut self,
         mut fields: Vec<String>,
         sample: &CpuSample,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<(), RecorderError> {
         fields.extend(sample.counters.map(field));
         self.stat.write_row(&fields)
     }
 
     /// Writes a process as one row of `sysProc.csv`; a field the kernel lacks is empty.
     ///
-    /// @satisfies: REQ-CAP-013 -- response "one row of sysProc.csv whose columns hold the kernel
+    /// @satisfies: REQ-REC-013 -- response "one row of sysProc.csv whose columns hold the kernel
     ///     fields they are named after"
     fn write_process_row(
         &mut self,
         mut fields: Vec<String>,
         process: &ProcessStat,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<(), RecorderError> {
         fields.push(process.pid.to_string());
         fields.push(process.name.clone());
         fields.extend_from_slice(process.fields());
@@ -601,7 +602,7 @@ impl<'a> CaptureSession<'a> {
     /// Writes one row of `sysSmaps.csv` for each library of a process; a field no mapping of the
     /// library has is empty.
     ///
-    /// @satisfies: REQ-CAP-016 -- response "for each process and library of a process memory
+    /// @satisfies: REQ-REC-016 -- response "for each process and library of a process memory
     ///     sample, one row of sysSmaps.csv that holds the memory of all mappings of that library"
     ///     via `ProcessMemory::parse`
     fn write_memory_map_rows(
@@ -609,7 +610,7 @@ impl<'a> CaptureSession<'a> {
         leading: &[String],
         name: &str,
         memory: &ProcessMemory,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<(), RecorderError> {
         let row = |library: &LibraryMemory| {
             let mut fields = leading.to_vec();
             fields.push(memory.pid.to_string());
@@ -631,35 +632,35 @@ impl<'a> CaptureSession<'a> {
 
     /// Writes a memory sample as one row; a column whose field the kernel lacks is empty.
     ///
-    /// @satisfies: REQ-CAP-008 -- response "one row of sysMem.csv whose columns hold the kernel
+    /// @satisfies: REQ-REC-008 -- response "one row of sysMem.csv whose columns hold the kernel
     ///     fields they are named after"
     fn write_memory_row(
         &mut self,
         mut fields: Vec<String>,
         sample: &MemorySample,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<(), RecorderError> {
         let columns = MEMORY_HEADER.split_terminator(';').skip(LEADING_COLUMNS);
         fields.extend(columns.map(|column| field(sample.value(kernel_field(column)))));
         self.memory.write_row(&fields)
     }
 }
 
-fn check_name(name: &str) -> Result<(), CaptureError> {
+fn check_name(name: &str) -> Result<(), RecorderError> {
     if name.is_empty() || name.contains('/') {
-        return Err(CaptureError::Name(name.to_owned()));
+        return Err(RecorderError::Name(name.to_owned()));
     }
     Ok(())
 }
 
-/// Checks, before a recording, what would make [`CaptureSession::create`] fail: the recording name,
+/// Checks, before a recording, what would make [`Recorder::create`] fail: the recording name,
 /// and whether a directory with a name of that length can be created in `result_dir`, which is
 /// created if it is missing.
 ///
 /// # Errors
 ///
-/// [`CaptureError::Name`] for an empty name or one with `/`; [`CaptureError::File`] when
+/// [`RecorderError::Name`] for an empty name or one with `/`; [`RecorderError::File`] when
 /// `result_dir` or a directory in it cannot be created, for example because the name is too long.
-pub fn check_target(result_dir: &Path, name: &str) -> Result<(), CaptureError> {
+pub fn check_target(result_dir: &Path, name: &str) -> Result<(), RecorderError> {
     check_name(name)?;
     fs::create_dir_all(result_dir).map_err(file_error(result_dir))?;
     // Only an attempt tells: permission bits say nothing about root or a read-only file system, and
@@ -742,9 +743,9 @@ fn remove_new(directory: &Path, created: &[PathBuf]) {
     let _ = fs::remove_dir(directory);
 }
 
-fn file_error(path: &Path) -> impl FnOnce(io::Error) -> CaptureError {
+fn file_error(path: &Path) -> impl FnOnce(io::Error) -> RecorderError {
     let path = path.to_owned();
-    |source| CaptureError::File { path, source }
+    |source| RecorderError::File { path, source }
 }
 
 #[cfg(test)]

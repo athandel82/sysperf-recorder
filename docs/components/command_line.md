@@ -15,7 +15,7 @@
   - configuration — settings
   - device_connection — error and connection type; restarts the device; gives the DLT receiver
   - clock — the time source it hands on
-  - capture_session — records; checks the target before a restart
+  - recorder — records; checks the target before a restart
   - kpi_summary — calculates the KPI files
 - **External packages** — `clap`, `thiserror`
 - **Decisions**

@@ -764,11 +764,11 @@ fn startup_with_dlt(dir: &Path, config: &str, body: &str, hold: Hold, time: &str
 /// Shell text that notes the process ID of a fake, for [`Hold::Ended`].
 const NOTE_PID: &str = "echo $$ > \"$here/pid.new\"; mv \"$here/pid.new\" \"$here/pid\"";
 
-/// @verifies: REQ-CON-015 -- trigger "DLT recording is requested", asserts response "write the DLT
-/// messages of the device to the DLT file until the recording ends"
+/// @verifies: REQ-CON-015 -- precondition "a recording with DLT messages runs", asserts response
+/// "write the DLT messages of the device to the DLT file"
 ///
-/// STATEMENT: When DLT recording is requested, the device connection shall write the DLT messages
-/// of the device to the DLT file until the recording ends.
+/// STATEMENT: While a recording with DLT messages runs, the device connection shall write the DLT
+/// messages of the device to the DLT file.
 #[test]
 fn req_req_con_015_dlt_messages() {
     for number in 0..3 {

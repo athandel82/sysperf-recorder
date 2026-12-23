@@ -15,7 +15,7 @@ const LISTED: usize = 20;
 /// One snapshot: the rows that a process sample wrote, and those of the memory read with it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct Snapshot {
-    /// The text of the column, which the capture writes alike into both files.
+    /// The text of the column, which the recorder writes alike into both files.
     uptime: String,
     marker: String,
 }

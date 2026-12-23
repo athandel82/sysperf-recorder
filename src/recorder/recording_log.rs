@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use super::{CaptureError, file_error};
+use super::{RecorderError, file_error};
 
 /// How much a line of the log matters.
 #[derive(Debug, Clone, Copy)]
@@ -42,7 +42,7 @@ impl RecordingLog {
         time: jiff::civil::DateTime,
         level: Level,
         message: &str,
-    ) -> Result<(), CaptureError> {
+    ) -> Result<(), RecorderError> {
         let time = time.strftime("%Y-%m-%d %H:%M:%S");
         let message = message.replace(['\r', '\n'], " ");
         let line = format!("{time} {:<8} {message}\n", level.name());
@@ -74,6 +74,6 @@ mod tests {
 
         let result = log.write(time, Level::Info, "lost");
 
-        assert!(matches!(&result, Err(CaptureError::File { path: named, .. }) if *named == path));
+        assert!(matches!(&result, Err(RecorderError::File { path: named, .. }) if *named == path));
     }
 }

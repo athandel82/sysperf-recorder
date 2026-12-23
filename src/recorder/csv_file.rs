@@ -3,7 +3,7 @@
 use std::fs::File;
 use std::path::PathBuf;
 
-use super::CaptureError;
+use super::RecorderError;
 use super::block_file::BlockFile;
 
 /// A new CSV file that holds its header.
@@ -11,7 +11,7 @@ pub(super) struct CsvFile(BlockFile);
 
 impl CsvFile {
     /// Writes `header` as the first line of the new, empty file.
-    pub(super) fn create(file: (PathBuf, File), header: &str) -> Result<Self, CaptureError> {
+    pub(super) fn create(file: (PathBuf, File), header: &str) -> Result<Self, RecorderError> {
         let mut file = BlockFile::new(file);
         file.write(&format!("{header}\n"))?;
         Ok(Self(file))
@@ -19,15 +19,15 @@ impl CsvFile {
 
     /// Writes one row; every field, the last one too, ends with a separator, as in the header.
     /// A `;` or control character in a field becomes `_`.
-    pub(super) fn write_row(&mut self, fields: &[String]) -> Result<(), CaptureError> {
+    pub(super) fn write_row(&mut self, fields: &[String]) -> Result<(), RecorderError> {
         self.0.write(&row(fields))
     }
 
     /// Writes rows that belong together, as [`CsvFile::write_row`] does: all of them or none.
     ///
-    /// @satisfies: REQ-CAP-023 -- trigger "the rows of a process in a process memory sample cannot
+    /// @satisfies: REQ-REC-023 -- trigger "the rows of a process in a process memory sample cannot
     ///     all be written", response "remove all of them from sysSmaps.csv" via `BlockFile::write`
-    pub(super) fn write_rows(&mut self, rows: &[Vec<String>]) -> Result<(), CaptureError> {
+    pub(super) fn write_rows(&mut self, rows: &[Vec<String>]) -> Result<(), RecorderError> {
         self.0
             .write(&rows.iter().map(|fields| row(fields)).collect::<String>())
     }

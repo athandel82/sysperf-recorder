@@ -211,7 +211,7 @@ impl DltReceiver for DltReceive {
         self.spawn()
     }
 
-    /// @satisfies: REQ-CON-015 -- response "until the recording ends" via SIGTERM
+    /// @satisfies: REQ-CON-015 -- precondition "a recording with DLT messages runs" via SIGTERM
     /// @satisfies: REQ-CON-018 -- trigger "no DLT message has been received when the recording
     ///     ends", response "fail with an error naming the device"
     fn stop(&mut self) -> Result<(), ConnectionError> {

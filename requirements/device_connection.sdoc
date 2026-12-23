@@ -47,7 +47,7 @@ Overview (informative; not a requirement).
 
 Purpose: the one way from the program to the device.
 
-Used by: the capture session.
+Used by: the recorder.
 
 Main features:
 - Local Connection: recording the machine the program runs on.
@@ -199,7 +199,7 @@ FEATURE: FEAT-SYSPERF-RECORD-DLT
 VERIFICATION_METHOD: test
 TEST_LEVELS: integration
 TITLE: DLT messages
-STATEMENT: When DLT recording is requested, the device connection shall write the DLT messages of the device to the DLT file until the recording ends.
+STATEMENT: While a recording with DLT messages runs, the device connection shall write the DLT messages of the device to the DLT file.
 RATIONALE: The tester could not see what the software of the device did while a load was recorded.
 COMMENT: Option --dlt of the scenario startup; the DLT file is Startup_Log.dlt in the result directory, as in the Python tool. Uses the program dlt-receive of the machine the program runs on. An SSH device is asked at port 3490 of host.name, an ADB device through a port that adb forwards.
 
