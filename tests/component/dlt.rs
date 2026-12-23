@@ -45,6 +45,18 @@ fn options(dir: &Path, body: &str) -> ConnectOptions {
     fake_dlt(dir, fake_adb(dir, HEALTHY), body)
 }
 
+/// A program that notes its process in `pid`, for [`wait_for_end`].
+const NOTE_PID: &str = "echo $$ > \"$here/pid.new\"; mv \"$here/pid.new\" \"$here/pid\"";
+
+/// Waits until the program that ran [`NOTE_PID`] has ended and is not yet reaped: a zombie.
+fn wait_for_end(dir: &Path) {
+    wait("an end", || {
+        let pid = fs::read_to_string(dir.join("pid")).unwrap_or_default();
+        fs::read_to_string(format!("/proc/{}/stat", pid.trim()))
+            .is_ok_and(|stat| stat.contains(") Z "))
+    });
+}
+
 /// Calls `check` until it fails.
 fn failure(receiver: &mut dyn DltReceiver) -> ConnectionError {
     let mut result = Ok(());
@@ -61,7 +73,8 @@ fn a_connection_that_ends_without_a_message_is_made_again_and_the_forwarding_sta
         let dir = TempDir::new().expect("temporary directory");
         let dir = dir.path();
         let body = format!(
-            "if [ $(wc -l < \"$here/dlt.log\") -lt 3 ]; then echo refused >&2; exit 0; fi\n{RECEIVING}"
+            // A refused try leaves its file behind, still empty.
+            "if [ $(wc -l < \"$here/dlt.log\") -lt 3 ]; then : > \"$3\"; echo refused >&2; exit 0; fi\n{RECEIVING}"
         );
         let mut receiver = dlt_receiver(&host, &options(dir, &body)).expect("a program");
         let file = dir.join("a.dlt");
@@ -118,15 +131,10 @@ fn a_connection_that_ends_after_a_message_is_an_error() {
 fn a_device_that_never_accepts_is_an_error_at_the_end() {
     for (host, _) in hosts() {
         let dir = TempDir::new().expect("temporary directory");
-        let body = "echo refused >&2; echo $$ > \"$here/pid.new\"; mv \"$here/pid.new\" \"$here/pid\"; exit 3";
-        let mut receiver = dlt_receiver(&host, &options(dir.path(), body)).expect("a program");
+        let body = format!(": > \"$3\"; echo refused >&2; {NOTE_PID}; exit 3");
+        let mut receiver = dlt_receiver(&host, &options(dir.path(), &body)).expect("a program");
         receiver.start(&dir.path().join("a.dlt")).expect("a start");
-        wait("an end", || {
-            let pid = fs::read_to_string(dir.path().join("pid")).unwrap_or_default();
-            // Not yet reaped: a zombie.
-            fs::read_to_string(format!("/proc/{}/stat", pid.trim()))
-                .is_ok_and(|stat| stat.contains(") Z "))
-        });
+        wait_for_end(dir.path());
 
         let error = receiver.stop().expect_err("no message");
 
@@ -137,6 +145,22 @@ fn a_device_that_never_accepts_is_an_error_at_the_end() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn a_connection_lost_after_a_message_and_noticed_only_at_the_end_is_an_error() {
+    let dir = TempDir::new().expect("temporary directory");
+    let body = format!("printf first > \"$3\"; echo 'lost it' >&2; {NOTE_PID}; exit 0");
+    let mut receiver = dlt_receiver(&Host::Local, &options(dir.path(), &body)).expect("a program");
+    receiver.start(&dir.path().join("a.dlt")).expect("a start");
+    wait_for_end(dir.path());
+
+    let error = receiver.stop().expect_err("a lost connection");
+
+    assert_eq!(
+        error.to_string(),
+        "this machine: no DLT recording: dlt-receive ended (exit status: 0): lost it"
+    );
 }
 
 #[test]

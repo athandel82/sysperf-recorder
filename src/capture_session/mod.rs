@@ -338,13 +338,15 @@ impl<'a> CaptureSession<'a> {
             self.top = Some(BlockFile::new((path, file)));
         }
         while passed(self.clock) < time {
-            // Both due at the same time: the CPU sample first.
-            let of_processes = processes.next() < samples.next();
+            // Never both at once: every process time lies between two times of the other samples.
+            let due = samples.next().min(processes.next());
+            let of_processes = due == processes.next();
             let (schedule, files) = if of_processes {
                 (&mut processes, PROCESS_FILES)
             } else {
                 (&mut samples, FILES)
             };
+            // The chosen schedule's time, so that the loop ends even if the choice above is wrong
             if schedule.next() >= time {
                 break;
             }
