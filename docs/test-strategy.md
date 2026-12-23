@@ -7,7 +7,9 @@ and lie in `tests/acceptance/`; unlinked edge cases of the same entry point stay
 `tests/integration/` run whole recordings: `parity_system.rs` checks one against the Python tool's file names and column
 names, with a new and an old kernel; `scenarios_system.rs` runs the built program with each scenario over a local, an
 SSH and an ADB connection; `kpi_system.rs` compares every line of every KPI file of two recordings, with a new kernel on
-4 cores and an old one on 2, with values calculated by hand. `tests/e2e/` records this machine with the built program
+4 cores and an old one on 2, with values calculated by hand; `examples_system.rs` checks that the reports in
+`examples/` are what `summary` writes from their recordings, in their file names and text files (not in the content of
+the pictures). `tests/e2e/` records this machine with the built program
 over a local connection, keeps one core busy meanwhile and checks the KPI files against its own readings of `/proc`. It
 needs only this machine, about 15 seconds, and touches nothing outside it. A folder or file marked "planned" is created
 with its first test; planned folders are named relative to `tests/`.

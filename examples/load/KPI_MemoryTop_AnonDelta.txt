@@ -1,0 +1,10 @@
+ProcId      ProcName  AnonDelta_Start  AnonDelta_End  AnonDelta_Delta
+     1       systemd              900            855              -45
+   212      journald             1100           1045              -55
+   418      netlinkd             1800           1710              -90
+   533  media_server            72000          99750            27750
+   561    nav_engine            54000          62700             8700
+   602     hmi_shell            40000          38000            -2000
+   640    sensor_hub             2600           2470             -130
+   702     ota_agent             9000           8550             -450
+   755  diag_service             1500           1425              -75

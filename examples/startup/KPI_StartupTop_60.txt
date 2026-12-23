@@ -1,0 +1,9 @@
+PID       Command  Age_Seconds  StartTime_Ticks  CPU_%  TotalTime_Ticks  Uptime_Seconds
+602     hmi_shell         8.00             1600  58.80             2587           44.00
+533  media_server         3.00             2100  42.39             1865           44.00
+561    nav_engine        10.00             3400  38.36             1688           44.00
+  1       systemd        13.20               80  22.61              995           44.00
+418      netlinkd         5.00              900  17.18              756           44.00
+245         udevd        10.60              340  17.16              755           44.00
+212      journald        11.00              300  15.09              664           44.00
+640    sensor_hub         3.00             1100  13.66              601           44.00

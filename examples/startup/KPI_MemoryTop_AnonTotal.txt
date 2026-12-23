@@ -1,0 +1,11 @@
+ProcId      ProcName  AnonTotal_Start  AnonTotal_End  AnonTotal_Delta
+     1       systemd              900            NaN              NaN
+   212      journald             1100            NaN              NaN
+   245         udevd              700            NaN              NaN
+   418      netlinkd             1800            NaN              NaN
+   533  media_server            68000            NaN              NaN
+   561    nav_engine            50000            NaN              NaN
+   602     hmi_shell            38000            NaN              NaN
+   640    sensor_hub             2600            NaN              NaN
+   702     ota_agent             9000            NaN              NaN
+   755  diag_service             1500            NaN              NaN

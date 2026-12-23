@@ -10,6 +10,8 @@ After a successful recording `test` calculates the **CPU load, the memory usage,
 command `summary` does so for an older recording. Both also draw the CPU load and the memory over time as **plots**, with
 their values as text. Nothing of the summary of the Python tool is missing but its DLT files, which hold no data.
 
+[`examples/`](examples/README.md) shows what the reports look like, made from synthetic data.
+
 ## Use
 
 Write a `config.yaml`:
@@ -466,6 +468,7 @@ recording (the uptime falls), the plots and their values end before that, and a 
 
 ## Documentation
 
+- [Example reports](examples/README.md), from synthetic data
 - [Differences from the Python tool](docs/python-differences.md)
 - [Features](docs/features.md)
 - [Glossary](docs/glossary.md)
