@@ -21,7 +21,8 @@ pub struct ProcessSample {
     pub cpu: CpuSample,
     /// The processes whose lines were understood, in the order of the text.
     pub processes: Vec<ProcessStat>,
-    /// Number of lines that are no `stat` line.
+    /// Number of lines skipped: those that are no `stat` line, and all lines of a process whose
+    /// name holds a line break.
     pub not_understood: usize,
 }
 

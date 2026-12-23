@@ -60,7 +60,7 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | `idle_proc` of the first process sample is empty | there is no earlier sample to compare with |
 | `ProcName` of `sysSmaps.csv` is the process name, empty if the process sample lists the ID under two names | Python writes `proc_<pid>` |
 | `Library` is the file name without ` (deleted)`; `[heap]`, `[stack]` and the like stay; only memory without a name is `[anonymous]` | Python takes the last word of the line, so a deleted file and a name without `/` (such as `anon_inode:[perf_event]`) became `[anonymous]`, and `[anon:dalvik-/system/x.art]` became `x.art]` |
-| Mappings without access (`---p`) count for their own library | Python books their sizes on the previous one |
+| Mappings that cannot be read (`---p`, `--xp`) count for their own library | Python books their sizes on the previous one |
 | `KernelPageSize` and `MMUPageSize` hold the largest value of the mappings of a library | a sum of page sizes means nothing |
 | `Total` is `Rss` + `Swap` | Python adds page sizes, `Size`, `Rss` and `Pss`, which counts the same memory several times |
 | A row of `sysSmaps.csv` has the 29 fields of its header | Python writes one more, so every value is shifted |
@@ -87,7 +87,8 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | The KPI files have no row numbers and two decimals | the row number means nothing |
 | The `KPI_MemoryTop` files have one line of column names | Python writes `ProcId` and `ProcName` in a second line |
 | Recordings of the Python tool are refused | its `sysMem.csv` is filled by position and its `idle_proc` is not divided by the cores; neither can be repaired |
-| An unreadable row, or a missing or unreadable file, is an error with exit status 1, and no KPI file is written or changed | Python logs most of it and writes the other files, and takes a row that is too short without a sign |
+| A last CSV row without its line break is left out | the recording ended while it was written; Python reads half a number as a value |
+| An unreadable row other than that, or a missing or unreadable file, is an error with exit status 1, and no KPI file is written or changed | Python logs most of it and writes the other files, and takes a row that is too short without a sign |
 | A CSV file without a sample costs only its own KPI files, with a note; only without any sample does the summary fail | a recording that failed early still has values |
 | `summary` prints the path of each KPI file | the tester need not search for them |
 | `CPU_%` of `KPI_ProcTop.txt` is in percent of one core, with 100 clock ticks per second | Python divides ticks by seconds without the tick rate, which is 100 times too high |

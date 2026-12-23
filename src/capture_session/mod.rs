@@ -361,7 +361,9 @@ impl<'a> CaptureSession<'a> {
             if let Some(dlt) = &mut self.dlt {
                 dlt.check()?;
             }
-            // Before the activity: a time that the activity runs over is still due, and taken late.
+            // Before the activity: the first time of a kind that it runs over stays due. It is
+            // taken late, or counted by `finish` if the recording time has passed by then. The
+            // times after it are counted after the late sample, or by `finish`.
             let skipped = schedule.advance(passed(self.clock), time);
             self.note_skipped(skipped, files)?;
             match activity {
