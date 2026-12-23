@@ -37,7 +37,8 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | A recording name that is empty or holds `/` is refused | it would not name one directory; Python makes nested directories of it, and takes the scenario name for an empty one |
 | `test` prints the path of the result directory | its name holds the start time; Python does not print it |
 | CPU and memory samples are taken at 0, 4, 8 … seconds of the recording time, which ends after the given time | Python rounds the time down to a multiple of 20 s and adds 5 s |
-| A failed sample ends the recording with an error; the rows written stay | a gap would look like an idle device |
+| A sample that fails other than by a lost connection ends the recording with an error; the rows written stay | a gap would look like an idle device |
+| After a lost connection the program connects again for up to 300 s, repeats the command and states the gap in `test.log`; a device that restarted meanwhile ends the recording. `host.reconnect: false` switches this off | over SSH Python never reconnects during a recording and records nothing more; over ADB it goes on when the device is back, and only its log tells of the failed samples |
 | An interrupted recording (Ctrl-C, SIGTERM, closed terminal) ends with an error and says so in `test.log`, with the signal | it must not be taken for a complete one |
 | A row that cannot be written completely is removed | half a number would be read as a value |
 | When the rows of a process cannot all be written to `sysSmaps.csv`, none of them stays | the sum over the others would be read as the memory of the process |
@@ -132,7 +133,7 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | The file is given with `--file` | Python has the path of one product built in |
 | The file is read in blocks of 1 MiB | Python reads 512 bytes at a time, which loads the CPU with system calls instead of the storage |
 | `fsread_stress` fails when it has no right to drop the page cache | Python goes on, and the file comes from memory |
-| One read may take 30 s, else the recording fails | the time limit of every command ends a hanging device; Python waits forever |
+| One read may take 30 s and is tried once more over SSH and ADB, else the recording fails | the time limit of every command ends a hanging device; Python waits forever |
 | `top_compare` and `fsread_stress` have the phases and snapshots of `base_load` | every KPI file then means the same; Python has one marker (`Top_Compare`, `FsRead_Stress`), two process samples and no process memory |
 | Their default recording names are `TOP_COMPARE` and `FSREAD_STRESS`, the default time 360 s | the scenario name in capitals; Python uses `BASE_LOAD_IDLE_FSREAD_STRESS` |
 | `startup` waits until the uptime shows that the device has restarted, at most 300 s, and fails if it does not | Python waits a fixed 60 s and does not check, so it can record a device that kept running |

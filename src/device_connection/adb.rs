@@ -20,6 +20,9 @@ pub(super) struct AdbConnection {
     serial: Option<String>,
     /// The device as messages name it.
     host: String,
+    /// Whether a lost device is looked for again.
+    reconnect: bool,
+    connect_limit: Duration,
     command_limit: Duration,
     interrupt: Interrupt,
 }
@@ -28,23 +31,28 @@ impl AdbConnection {
     /// Runs a first command within `connect_limit`, so that a device that cannot be used is noticed
     /// before anything is recorded.
     pub(super) fn open(host: &AdbHost, options: &ConnectOptions) -> Result<Self, ConnectionError> {
-        let mut connection = Self {
+        let connection = Self {
             program: options.adb.clone(),
             serial: host.serial.clone(),
             host: Host::Adb(host.clone()).to_string(),
-            command_limit: options.connect_limit,
+            reconnect: host.reconnect,
+            connect_limit: options.connect_limit,
+            command_limit: options.command_limit,
             interrupt: options.interrupt.clone(),
         };
-        connection.execute("true")?;
-        connection.command_limit = options.command_limit;
+        connection.look_for_device()?;
         Ok(connection)
     }
-}
 
-impl DeviceConnection for AdbConnection {
+    fn look_for_device(&self) -> Result<(), ConnectionError> {
+        self.run("true", self.connect_limit).map(|_| ())
+    }
+
+    /// Runs a device command within `limit` and returns its standard output.
+    ///
     /// @satisfies: REQ-CON-011 -- precondition "the connection type is adb", response "run device
     ///     commands on the configured ADB device" via `adb -s <serial> shell`
-    fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
+    fn run(&self, command: &str, limit: Duration) -> Result<String, ConnectionError> {
         self.interrupt.check()?;
         let mut adb = Command::new(&self.program);
         if let Some(serial) = &self.serial {
@@ -53,21 +61,37 @@ impl DeviceConnection for AdbConnection {
         // A subshell: a command may use `exit`.
         adb.arg("shell")
             .arg(format!("(\n{command}\n)\necho \"{END}$?\""));
-        let output =
-            process::run(&mut adb, self.command_limit, &self.interrupt).map_err(|error| {
-                ConnectionError::Start {
-                    host: self.host.clone(),
-                    cause: format!("adb: {error}"),
-                }
-            })?;
+        let output = process::run(&mut adb, limit, &self.interrupt).map_err(|error| {
+            ConnectionError::Start {
+                host: self.host.clone(),
+                cause: format!("adb: {error}"),
+            }
+        })?;
         let Some(output) = output else {
             self.interrupt.check()?;
             return Err(ConnectionError::TimeLimit {
                 host: self.host.clone(),
-                limit: self.command_limit,
+                limit,
             });
         };
         answer(&self.host, &output, &self.interrupt)
+    }
+}
+
+impl DeviceConnection for AdbConnection {
+    fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
+        self.run(command, self.command_limit)
+    }
+
+    /// `adb` keeps no connection, so this only finds out whether the device answers again.
+    ///
+    /// @satisfies: REQ-REC-031 -- trigger "reconnecting is switched off"
+    fn reconnect(&mut self) -> Result<bool, ConnectionError> {
+        if !self.reconnect {
+            return Ok(false);
+        }
+        self.look_for_device()?;
+        Ok(true)
     }
 }
 

@@ -186,6 +186,41 @@ fn a_connection_lost_for_good_keeps_a_recording_to_summarise() {
 }
 
 #[test]
+fn a_recording_goes_on_after_a_short_loss_of_the_connection() {
+    let server = SshServer::start(Setup {
+        reply: Box::new(|command, number| {
+            if command.contains("/proc/meminfo") && number == 3 {
+                Reply::Disconnect
+            } else {
+                Reply::healthy(command)
+            }
+        }),
+        ..Setup::default()
+    });
+    let dir = TempDir::new().expect("temporary directory");
+    server.trust(dir.path());
+
+    let outcome = server.record(dir.path(), "", &["-t", "60"], &options(dir.path()));
+
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    assert_eq!(server.logins().len(), 2);
+    // The names of the columns and a sample every 4 seconds: the loss took no time on this clock.
+    assert_eq!(outcome.stat_lines().len(), 1 + 15);
+    let result = outcome.result();
+    let log = fs::read_to_string(result.join("test.log")).expect("test.log");
+    for text in [
+        "WARNING  Connection lost, connecting again: 127.0.0.1",
+        "WARNING  Connected again after 0 s\n",
+        "Recording ended\n",
+    ] {
+        assert!(log.contains(text), "{text}: {log}");
+    }
+    for file in ["KPI_CpuLoad.txt", "KPI_MemoryUsage.txt"] {
+        assert!(result.join(file).is_file(), "{file}");
+    }
+}
+
+#[test]
 fn an_interrupted_recording_can_be_summarised() {
     let dir = TempDir::new().expect("temporary directory");
     let parent = dir.path().join("result");

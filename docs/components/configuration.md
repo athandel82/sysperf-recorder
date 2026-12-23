@@ -7,7 +7,7 @@
   - Type: SshHost, Password — where an SSH device is and how to log in
   - Type: AdbHost — which ADB device
   - Error: ConfigurationError — configuration error; raised when the file is missing or invalid
-  - Setting: host.connection, host.name, host.port, host.username, host.password, host.accept_new_host_key, host.serial, result_dir — the keys of the configuration file
+  - Setting: host.connection, host.name, host.port, host.username, host.password, host.accept_new_host_key, host.serial, host.reconnect, result_dir — the keys of the configuration file
 - **Collaborators** — none
 - **External packages** — `serde`, `serde-saphyr`, `thiserror`
 - **Decisions**

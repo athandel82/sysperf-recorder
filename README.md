@@ -88,6 +88,18 @@ Reading the memory of all processes takes as long as the device needs to print i
 snapshot can take long. If it takes too long, or a command passes its time limit of 30 seconds, leave the
 process memory out with `--no-memory`.
 
+When the connection to an SSH or ADB device is lost during a recording, the program tries to connect again: at once and
+then 5 seconds after each failed attempt, for up to 300 seconds. When the device answers, the command is repeated, the
+recording goes on and `test.log` states the gap; sampling times that passed are skipped as after a slow sample, and the
+exit status is 0 as without a gap. The recording ends as failed, with the rows written so far, when the device stays away
+for 300 seconds (an attempt that is running then is waited for), when it has restarted meanwhile, because its counters
+start again, or when its host key is not trusted. After a gap, an output of `top` and the process memory of a snapshot can
+be younger than the time in their rows, which is that of their sample. With `host.reconnect: false` a lost connection ends
+the recording at once.
+
+With `--dlt` the DLT connection is not part of this: when it is lost too, the recording can still fail, over ADB because
+the port forwarding is not set up again, and after a gap `Startup_Log.dlt` can miss messages.
+
 To stop a recording early, press Ctrl-C, send SIGTERM or close the terminal (SIGHUP). The recording then ends as failed:
 the error names the signal, `test.log` says so, the path of the result directory is printed, the exit status is 1 and
 the rows written stay. A signal that the program was started to ignore stays ignored, so a recording started with
@@ -118,6 +130,7 @@ exits with 1; the recording stays.
 | `host.password` | ssh | password; `""` is an empty one, which works only if the SSH server accepts it (OpenSSH: `PermitEmptyPasswords yes`; Dropbear never does). It stands in the file as plain text, so let only yourself read the file | none: only key files are tried |
 | `host.accept_new_host_key` | ssh | `true`: accept and record the key of an unknown host, see [SSH](#ssh) | `false` |
 | `host.serial` | adb | serial number as `adb devices` prints it, needed when several devices are attached | none: the only device |
+| `host.reconnect` | ssh, adb | `true`: after a lost connection connect again for up to 300 seconds and go on with the recording; `false`: end it with an error at once | `true` |
 | `result_dir` | all | parent of the result directories, relative to the current directory; created if it is missing | `./result/` |
 
 A key without a value counts as left out, so `host` without one is an error; so is an empty `host.name` or `result_dir`
@@ -215,7 +228,8 @@ cache needs **root**; without it the file would come from memory, so the recordi
 `connection: local` this drops the cache of this machine, which slows it for a moment and harms nothing.
 
 Choose a file that is read in well under 4 seconds. A longer read delays samples or makes them be skipped, and one that
-takes more than 30 seconds, the time limit of a command, ends the recording as failed.
+takes more than 30 seconds, the time limit of a command, is tried once more over SSH and ADB (unless `host.reconnect` is
+`false`), then ends the recording as failed.
 
 ## SSH
 
@@ -234,8 +248,10 @@ key certificates, an SSH agent and keyboard-interactive login are not supported.
 and `!`, an upper-case host name, tabs or repeated spaces are not evaluated; while `accept_new_host_key` is set, such a
 line is an error for a host without a recorded key.
 
-**Time limits:** 20 seconds for connecting and logging in, 30 seconds for each command on the device. The limit for a command also
-holds for a local connection, where the command and the processes it started are then ended.
+**Time limits:** 20 seconds for connecting and logging in, 30 seconds for each command on the device. The limit for a
+command also holds for a local connection, where the command and the processes it started are then ended. Over SSH a
+command that passes its limit during a recording counts as a lost connection: unless `host.reconnect` is `false`, the
+program connects again and repeats it once, and a second time over the limit ends the recording.
 
 **Old or restricted devices:** a server that offers only SHA-1 or NIST curve (`ecdh-sha2-nistp*`) key exchange, or only
 CBC or AES-128-GCM encryption, cannot be reached, nor one with only SHA-1 or MD5 message authentication, unless it
@@ -252,7 +268,8 @@ itself.
 - *Process memory:* reading that of processes of other users needs root, for example after `adb root`.
 
 **Time limits:** 20 seconds for the first command, which checks that the device answers, and 30 seconds for each later
-one. A command that passes its limit, or is running when a signal arrives, may go on on the device.
+one. A command that passes its limit, or is running when a signal arrives, may go on on the device. During a recording
+the recorder repeats a command over its limit once, as over [SSH](#ssh), unless `host.reconnect` is `false`.
 
 ## Result
 
@@ -321,7 +338,8 @@ Each line is `<YYYY-mm-dd HH:MM:SS> <level> <message>`, the level (`INFO`, `WARN
 the program version, the recording name, the device (`this machine`, `<user>@<address>` for SSH, or `adb device` with
 `host.serial` when it is set; the password is never written), each marker, a warning when samples were skipped, process
 lines were not understood or the memory of processes could not be read
-(`Process memory not readable: <n> of <m> processes`), and at the end `Recording ended` or `Recording failed: <cause>`;
+(`Process memory not readable: <n> of <m> processes`), two warnings for a gap (`Connection lost, connecting again: <cause>`
+and `Connected again after <n> s`), and at the end `Recording ended` or `Recording failed: <cause>`;
 the cause can be an interrupt signal. A log without either line belongs to an incomplete recording (the program was
 ended by force, or the power was lost).
 

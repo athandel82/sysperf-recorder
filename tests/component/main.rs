@@ -5,6 +5,7 @@ mod support;
 
 mod adb_connection;
 mod dlt;
+mod reconnect;
 mod restart;
 mod ssh_connection;
 
@@ -787,6 +788,7 @@ mod configuration {
             "  name:\n",
             "  port:\n",
             "  accept_new_host_key:\n",
+            "  reconnect:\n",
             "result_dir:\n",
         ] {
             let configuration = load_file(&format!("{file}{line}"));
@@ -819,7 +821,11 @@ mod configuration {
             let host = configuration.expect("a valid file").host;
 
             let serial = serial.map(str::to_owned);
-            assert_eq!(host, Host::Adb(AdbHost { serial }), "{settings}");
+            let expected = AdbHost {
+                serial,
+                reconnect: true,
+            };
+            assert_eq!(host, Host::Adb(expected), "{settings}");
             assert_eq!(host.to_string(), text);
         }
     }
@@ -857,8 +863,31 @@ mod configuration {
                 username: "tester".to_owned(),
                 password: None,
                 accept_new_host_key: false,
+                reconnect: true,
             }
         );
+    }
+
+    #[test]
+    fn a_lost_connection_is_made_anew_unless_that_is_switched_off() {
+        for (line, expected) in [
+            ("", true),
+            ("  reconnect:\n", true),
+            ("  reconnect: true\n", true),
+            ("  reconnect: false\n", false),
+        ] {
+            let ssh = load_ssh(line).expect("a valid file");
+            let adb = load(&format!("  connection: adb\n{line}")).expect("a valid file");
+            let local = load(&format!("  connection: local\n{line}")).expect("a valid file");
+
+            assert_eq!(ssh.reconnect, expected, "{line}");
+            let expected = AdbHost {
+                serial: None,
+                reconnect: expected,
+            };
+            assert_eq!(adb.host, Host::Adb(expected), "{line}");
+            assert_eq!(local.host, Host::Local, "{line}");
+        }
     }
 
     #[test]

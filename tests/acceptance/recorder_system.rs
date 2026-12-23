@@ -5,13 +5,15 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use rustix::process::Signal;
-use sysperf_recorder::{Clock, ConnectionError, DeviceConnection, Host};
+use sysperf_recorder::{Clock, ConnectionError, DeviceConnection, Host, connect};
 use tempfile::TempDir;
 
 use crate::program;
 use crate::support;
 
 use program::{Program, first_in_path, until};
+use support::adb::{HEALTHY, fake_adb};
+use support::ssh_server::{Reply, Setup, SshServer, options};
 use support::{
     FakeClock, FakeDevice, directories, fake_program, lines_of, local_config, process_sample,
     record, run_args, run_config, sample,
@@ -1278,4 +1280,218 @@ fn base_load_neither_reads_nor_runs_top() {
         "{commands:?}"
     );
     assert!(!outcome.result().join("top.txt").exists());
+}
+
+fn lost() -> ConnectionError {
+    ConnectionError::Lost {
+        host: "192.0.2.1".to_owned(),
+    }
+}
+
+/// A device that loses the connection at its third CPU sample, due at 8 seconds, answers from then
+/// on, and answers the attempts to connect again from `attempts`.
+fn device_with_a_gap(
+    clock: &FakeClock,
+    attempts: impl IntoIterator<Item = Result<bool, ConnectionError>>,
+) -> FakeDevice {
+    FakeDevice::new([sample(), sample(), Err(lost()), sample()])
+        .running(clock, 1000.0)
+        .reconnecting(attempts)
+}
+
+/// The number of commands that ask for a CPU sample.
+fn sample_commands(device: &FakeDevice) -> usize {
+    let commands = device.commands();
+    let samples = commands.iter().filter(|one| one.contains("/proc/meminfo"));
+    samples.count()
+}
+
+/// @verifies: REQ-REC-027 -- trigger "the device answers again after a lost connection", asserts
+/// response "continue the recording"
+///
+/// STATEMENT: When the device answers again after a lost connection, the recorder shall continue
+/// the recording.
+#[test]
+fn req_req_rec_027_recording_after_a_lost_connection() {
+    // Given: a device that loses the connection at 8 seconds and answers the third attempt
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let device = device_with_a_gap(&clock, [Err(lost()), Err(lost()), Ok(true)]);
+
+    // When: a longer recording is made
+    let outcome = record(dir.path(), &["-t", "60"], &device, &clock);
+
+    // Then: it succeeds, with rows before the gap, from the answer on and of the last snapshot
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    let times = column(&outcome, "sysStat.csv", 0);
+    assert_eq!(
+        times[..5],
+        ["03:04:05", "03:04:09", "03:04:23", "03:04:25", "03:04:29"]
+    );
+    assert_eq!(times.last().expect("a row"), "03:05:01");
+    let markers = column(&outcome, "sysProc.csv", 1);
+    assert_eq!(markers.last().expect("a row"), "Test_End");
+}
+
+/// @verifies: REQ-REC-028 -- trigger "the device answers again after a lost connection", asserts
+/// response "state the length of the gap in test.log"
+///
+/// STATEMENT: When the device answers again after a lost connection, the recorder shall state the
+/// length of the gap in test.log.
+#[test]
+fn req_req_rec_028_gap_in_the_log() {
+    // Given: a device that loses the connection at 8 seconds and answers 10 seconds later
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let device = device_with_a_gap(&clock, [Err(lost()), Err(lost()), Ok(true)]);
+
+    // When: a longer recording is made
+    let outcome = record(dir.path(), &["-t", "60"], &device, &clock);
+
+    // Then: the log states the loss at its time, the length of the gap and the samples it cost
+    let log = lines_of(&outcome.result().join("test.log"));
+    let warnings: Vec<&str> = log
+        .iter()
+        .filter(|line| line.contains(" WARNING "))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        warnings,
+        [
+            "2026-01-02 03:04:13 WARNING  Connection lost, connecting again: 192.0.2.1: connection lost",
+            "2026-01-02 03:04:23 WARNING  Connected again after 10 s",
+            "2026-01-02 03:04:23 WARNING  Samples skipped, their time had passed: 2 (sysStat.csv, sysMem.csv)",
+        ]
+    );
+}
+
+/// @verifies: REQ-REC-029 -- trigger "the device does not answer again in time", asserts response
+/// "end the recording with an error naming the device and the cause"
+///
+/// STATEMENT: If the device does not answer again in time, the recorder shall end the recording
+/// with an error naming the device and the cause.
+#[test]
+fn req_req_rec_029_connection_lost_for_good() {
+    // Given: a device that loses the connection at 8 seconds and cannot be reached any more
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let unreachable = ConnectionError::Unreachable {
+        host: "192.0.2.1".to_owned(),
+        cause: "no route".to_owned(),
+    };
+    let device = device_with_a_gap(&clock, [Err(lost()), Err(unreachable)]);
+
+    // When: a longer recording is made
+    let outcome = record(dir.path(), &["-t", "600"], &device, &clock);
+
+    // Then: it fails 300 seconds after the loss with the device and the last cause, and the rows
+    // before the loss stay
+    assert_eq!(outcome.code, 1);
+    assert_eq!(clock.elapsed(), Duration::from_secs(308));
+    let error = "no answer from the device for 300s: 192.0.2.1: cannot connect: no route";
+    assert_eq!(outcome.err, format!("error: {error}\n"));
+    assert_eq!(outcome.stat_lines().len(), 3);
+    let log = lines_of(&outcome.result().join("test.log"));
+    let last = log.last().expect("a line");
+    assert!(
+        last.ends_with(&format!("ERROR    Recording failed: {error}")),
+        "{last}"
+    );
+}
+
+/// @verifies: REQ-REC-030 -- trigger "the device has restarted while the connection was lost",
+/// asserts response "end the recording with an error naming the restart"
+///
+/// STATEMENT: If the device has restarted while the connection was lost, the recorder shall end the
+/// recording with an error naming the restart.
+#[test]
+fn req_req_rec_030_restart_during_a_gap() {
+    // Given: a device that loses the connection at 8 seconds and has just started when it answers
+    let dir = TempDir::new().expect("temporary directory");
+    let clock = FakeClock::new();
+    let device = FakeDevice::new([sample(), sample(), Err(lost()), sample()])
+        .with_uptimes([answer("3.00 1.00\n")])
+        .reconnecting([Err(lost()), Ok(true)]);
+
+    // When: a longer recording is made
+    let outcome = record(dir.path(), &["-t", "60"], &device, &clock);
+
+    // Then: it fails with the restart, takes no further sample and keeps the rows before the loss
+    assert_eq!(outcome.code, 1);
+    assert!(
+        outcome.err.contains("the device restarted"),
+        "{}",
+        outcome.err
+    );
+    assert_eq!(sample_commands(&device), 3);
+    assert_eq!(outcome.stat_lines().len(), 3);
+}
+
+/// @verifies: REQ-REC-031 -- trigger "the connection to the device is lost while reconnecting is
+/// switched off", asserts response "end the recording with an error naming the device"
+///
+/// STATEMENT: If the connection to the device is lost while reconnecting is switched off, the
+/// recorder shall end the recording with an error naming the device.
+#[test]
+fn req_req_rec_031_reconnecting_switched_off() {
+    // Given: an SSH host that drops the connection at its third sample and an ADB device that is
+    // gone at its second one, both only once, and configurations that switch reconnecting off
+    const NO_RECONNECT: &str = "  reconnect: false\n";
+    let ssh_dir = TempDir::new().expect("temporary directory");
+    let server = SshServer::start(Setup {
+        reply: Box::new(|command, number| {
+            if command.contains("/proc/meminfo") && number == 3 {
+                Reply::Disconnect
+            } else {
+                Reply::healthy(command)
+            }
+        }),
+        ..Setup::default()
+    });
+    server.trust(ssh_dir.path());
+    let adb_dir = TempDir::new().expect("temporary directory");
+    let count = adb_dir.path().join("samples");
+    let body = format!(
+        "case $command in *meminfo*)\n\
+         echo >> '{0}'\n\
+         if [ \"$(wc -l < '{0}')\" -eq 2 ]; then echo 'error: closed' >&2; exit 1; fi;;\n\
+         esac\n{HEALTHY}",
+        count.display()
+    );
+    let adb = fake_adb(adb_dir.path(), &body);
+    let adb_config = format!(
+        "host:\n  connection: adb\n{NO_RECONNECT}result_dir: {}\n",
+        adb_dir.path().join("result").display()
+    );
+
+    // When: longer recordings are made
+    let time = ["-t", "60"];
+    let ssh_outcome = server.record(
+        ssh_dir.path(),
+        NO_RECONNECT,
+        &time,
+        &options(ssh_dir.path()),
+    );
+    let adb_outcome = run_config(
+        adb_dir.path(),
+        &adb_config,
+        &["test", "base_load", "-t", "60"],
+        &|host: &Host| connect(host, &adb),
+        &FakeClock::new(),
+    );
+
+    // Then: each fails with the device and the cause, without an attempt to connect again, and
+    // holds only the rows before the loss
+    for (outcome, device, cause, rows) in [
+        (&ssh_outcome, "127.0.0.1", "connection lost", 2),
+        (&adb_outcome, "adb device", "error: closed", 1),
+    ] {
+        assert_eq!(outcome.code, 1, "{device}");
+        assert!(outcome.err.contains(device), "{}", outcome.err);
+        assert!(outcome.err.contains(cause), "{}", outcome.err);
+        assert_eq!(outcome.stat_lines().len(), rows + 1, "{device}");
+        let log = fs::read_to_string(outcome.result().join("test.log")).expect("test.log");
+        assert!(!log.contains("connecting again"), "{log}");
+    }
+    assert_eq!(server.logins().len(), 1);
 }

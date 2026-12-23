@@ -12,7 +12,10 @@ use crate::support::adb::{HEALTHY, calls, fake_adb};
 use crate::support::{FakeClock, run_config};
 
 fn device() -> Host {
-    Host::Adb(AdbHost { serial: None })
+    Host::Adb(AdbHost {
+        serial: None,
+        reconnect: true,
+    })
 }
 
 #[test]
@@ -160,4 +163,66 @@ fn connecting_has_a_time_limit_of_its_own() {
     let error = connect(&device(), &options).err().expect("no answer");
 
     assert_eq!(error.to_string(), "adb device: no answer within 200ms");
+}
+
+#[test]
+fn a_device_that_comes_back_is_found_by_an_attempt_to_reconnect() {
+    let dir = TempDir::new().expect("temporary directory");
+    let gone = dir.path().join("gone");
+    let body = format!(
+        "if [ -e '{}' ]; then echo 'error: closed' >&2; exit 1; fi\n{HEALTHY}",
+        gone.display()
+    );
+    let mut device = connect(&device(), &fake_adb(dir.path(), &body)).expect("a device");
+    fs::write(&gone, "").expect("writable test directory");
+
+    let while_gone = device.reconnect();
+    fs::remove_file(&gone).expect("the file");
+    let after = device.reconnect();
+
+    assert!(
+        matches!(&while_gone, Err(ConnectionError::Unreachable { cause, .. })
+            if cause == "error: closed"),
+        "{while_gone:?}"
+    );
+    assert_eq!(after, Ok(true));
+    assert_eq!(device.execute("echo one"), Ok("one\n".to_owned()));
+}
+
+#[test]
+fn an_attempt_to_reconnect_has_the_time_limit_of_connecting() {
+    let dir = TempDir::new().expect("temporary directory");
+    let options = ConnectOptions {
+        // Shorter than any command takes.
+        command_limit: Duration::from_millis(10),
+        ..fake_adb(dir.path(), &format!("sleep 0.1\n{HEALTHY}"))
+    };
+    let mut device = connect(&device(), &options).expect("a device");
+
+    let reconnected = device.reconnect();
+
+    assert_eq!(reconnected, Ok(true));
+    assert_eq!(
+        device.execute("true"),
+        Err(ConnectionError::TimeLimit {
+            host: "adb device".to_owned(),
+            limit: options.command_limit,
+        })
+    );
+}
+
+#[test]
+fn a_device_is_not_asked_when_reconnecting_is_switched_off() {
+    let dir = TempDir::new().expect("temporary directory");
+    let options = fake_adb(dir.path(), HEALTHY);
+    let host = Host::Adb(AdbHost {
+        serial: None,
+        reconnect: false,
+    });
+    let mut device = connect(&host, &options).expect("a device");
+
+    let reconnected = device.reconnect();
+
+    assert_eq!(reconnected, Ok(false));
+    assert_eq!(calls(dir.path()).len(), 1, "only the first command");
 }

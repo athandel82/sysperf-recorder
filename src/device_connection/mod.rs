@@ -15,6 +15,7 @@ use crate::configuration::Host;
 use crate::interrupt::{Interrupt, Interrupted};
 use crate::proc_data::ProcDataError;
 pub use dlt::{DltReceiver, dlt_receiver};
+pub(crate) use restart::has_restarted;
 pub use restart::restart;
 
 /// The one seam to the device.
@@ -26,6 +27,16 @@ pub trait DeviceConnection {
     ///
     /// [`ConnectionError`] when the command cannot be started or does not exit with status 0.
     fn execute(&mut self, command: &str) -> Result<String, ConnectionError>;
+
+    /// Makes a lost connection anew, in one attempt. `false`: that is switched off, or there is
+    /// none that could be lost, as on this machine.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectionError`] when the device cannot be reached; the lost connection stays then.
+    fn reconnect(&mut self) -> Result<bool, ConnectionError> {
+        Ok(false)
+    }
 }
 
 /// The device cannot be reached or a command on it failed.
@@ -152,6 +163,32 @@ pub enum ConnectionError {
     /// The answer to the question for the uptime is none.
     #[error("unexpected uptime of the device: {0}")]
     Uptime(#[from] ProcDataError),
+}
+
+impl ConnectionError {
+    /// Whether this is what a connection that ends does to a device command. A cut network shows
+    /// as a time limit that passed.
+    pub(crate) fn is_loss(&self) -> bool {
+        matches!(
+            self,
+            Self::Lost { .. }
+                | Self::Unreachable { .. }
+                | Self::NoExitStatus { .. }
+                | Self::TimeLimit { .. }
+        )
+    }
+
+    /// Whether waiting for the device cannot heal this. A refused login is not among them: a
+    /// device that is starting refuses logins.
+    pub(crate) fn is_final(&self) -> bool {
+        matches!(
+            self,
+            Self::Interrupted(_)
+                | Self::ChangedHostKey { .. }
+                | Self::UnknownHostKey { .. }
+                | Self::KnownHosts { .. }
+        )
+    }
 }
 
 fn skipped_note(keys: &[PathBuf]) -> String {

@@ -43,6 +43,8 @@
 | host key | the key with which an SSH host proves who it is |
 | known_hosts | the file `~/.ssh/known_hosts`, which records the host keys the user trusts |
 | unknown SSH host | an SSH host for which known_hosts records no key |
+| lost connection | the state after a device command over SSH or ADB that ended without a complete answer: the connection ended, the device cannot be reached, or a time limit passed |
+| gap | the time from a lost connection to the next answer of the device |
 | DLT recording | writing the DLT messages of the device to the DLT file during a recording |
 | DLT message | a log message that the device's DLT daemon (Diagnostic Log and Trace) hands out |
 | DLT connection | the connection of `dlt-receive` to the DLT daemon; it is lost when `dlt-receive` ends before the program ends it, also when the daemon refused it |

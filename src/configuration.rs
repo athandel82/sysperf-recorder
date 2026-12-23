@@ -32,6 +32,8 @@ pub enum Host {
 pub struct AdbHost {
     /// Serial number, never empty; `None`: the only attached device.
     pub serial: Option<String>,
+    /// Whether a connection lost during a recording is made anew.
+    pub reconnect: bool,
 }
 
 /// Where an SSH device is and how to log in to it.
@@ -47,6 +49,8 @@ pub struct SshHost {
     pub password: Option<Password>,
     /// Whether the key of an unknown host is accepted and recorded.
     pub accept_new_host_key: bool,
+    /// Whether a connection lost during a recording is made anew.
+    pub reconnect: bool,
 }
 
 /// `this machine`, `<user>@<address>` for SSH, or `adb device` with the serial number if one is
@@ -56,9 +60,10 @@ impl fmt::Display for Host {
         match self {
             Self::Local => formatter.write_str("this machine"),
             Self::Ssh(host) => write!(formatter, "{}@{}", host.username, host.address()),
-            Self::Adb(AdbHost { serial: None }) => formatter.write_str("adb device"),
+            Self::Adb(AdbHost { serial: None, .. }) => formatter.write_str("adb device"),
             Self::Adb(AdbHost {
                 serial: Some(serial),
+                ..
             }) => write!(formatter, "adb device {serial}"),
         }
     }
@@ -156,6 +161,7 @@ struct HostSection {
     port: Option<String>,
     accept_new_host_key: Option<bool>,
     serial: Option<String>,
+    reconnect: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
@@ -169,9 +175,10 @@ enum ConnectionType {
 
 impl HostSection {
     /// The device these settings describe, or why they are invalid. For `local` and `adb` the SSH
-    /// settings are not looked at, nor `serial` for another type than `adb`, so that one line of
-    /// the file switches the device.
+    /// settings are not looked at, nor `serial` for another type than `adb`, nor `reconnect` for
+    /// `local`, so that one line of the file switches the device.
     fn check(self) -> Result<Host, String> {
+        let reconnect = self.reconnect.unwrap_or(true);
         match self.connection.unwrap_or_default() {
             ConnectionType::Local => return Ok(Host::Local),
             ConnectionType::Adb => {
@@ -181,6 +188,7 @@ impl HostSection {
                 }
                 return Ok(Host::Adb(AdbHost {
                     serial: self.serial,
+                    reconnect,
                 }));
             }
             ConnectionType::Ssh => {}
@@ -204,6 +212,7 @@ impl HostSection {
                 .ok_or("host.username is missing, it is mandatory for ssh")?,
             password: self.password,
             accept_new_host_key: self.accept_new_host_key.unwrap_or_default(),
+            reconnect,
         }))
     }
 }

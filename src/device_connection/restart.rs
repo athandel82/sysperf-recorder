@@ -47,14 +47,9 @@ pub fn restart(
     let answered = clock.elapsed();
     let refusal = match connection.execute(REBOOT_COMMAND) {
         Err(error @ ConnectionError::Interrupted(_)) => return Err(error),
+        Ok(_) => None,
         // What a device that goes down does to the command.
-        Ok(_)
-        | Err(
-            ConnectionError::Lost { .. }
-            | ConnectionError::NoExitStatus { .. }
-            | ConnectionError::Unreachable { .. }
-            | ConnectionError::TimeLimit { .. },
-        ) => None,
+        Err(error) if error.is_loss() => None,
         Err(error) => Some(error.to_string()),
     };
     drop(connection);
@@ -62,8 +57,8 @@ pub fn restart(
         clock.sleep(PAUSE)?;
         let attempt = reconnect().and_then(|mut connection| {
             let passed = clock.elapsed().saturating_sub(answered);
-            let now = uptime(&connection.execute(UPTIME_COMMAND)?)?;
-            Ok((connection, restarted(before, passed, now)))
+            let restarted = has_restarted(connection.as_mut(), before, passed)?;
+            Ok((connection, restarted))
         });
         let waited = clock.elapsed().saturating_sub(answered);
         let cause = match attempt {
@@ -77,13 +72,7 @@ pub fn restart(
                 }
                 _ => "it still runs".to_owned(),
             },
-            // Waiting heals none of these.
-            Err(
-                error @ (ConnectionError::Interrupted(_)
-                | ConnectionError::ChangedHostKey { .. }
-                | ConnectionError::UnknownHostKey { .. }
-                | ConnectionError::KnownHosts { .. }),
-            ) => return Err(error),
+            Err(error) if error.is_final() => return Err(error),
             Err(error) => error.to_string(),
         };
         if waited >= LIMIT {
@@ -93,6 +82,21 @@ pub fn restart(
             });
         }
     }
+}
+
+/// Asks a device for its uptime and says whether it has restarted since it had the uptime `before`,
+/// `passed` ago. Take `passed` before the call: the time the answer takes would look like a restart.
+///
+/// # Errors
+///
+/// [`ConnectionError`] when the device does not answer with an uptime.
+pub(crate) fn has_restarted(
+    connection: &mut dyn DeviceConnection,
+    before: f64,
+    passed: Duration,
+) -> Result<bool, ConnectionError> {
+    let now = uptime(&connection.execute(UPTIME_COMMAND)?)?;
+    Ok(restarted(before, passed, now))
 }
 
 /// Whether a device has restarted that had the uptime `before` and, `passed` later, has the uptime

@@ -73,6 +73,8 @@ struct DeviceState {
     uptimes: VecDeque<Answer>,
     /// The clock the uptime follows, and its value when that clock starts.
     started: Option<(FakeClock, f64)>,
+    /// The answers to `reconnect`, the last one again and again; none: `false`.
+    reconnects: VecDeque<Result<bool, ConnectionError>>,
 }
 
 /// A device that answers the sample command from a list and repeats the last answer; every other
@@ -132,6 +134,16 @@ impl FakeDevice {
         self
     }
 
+    /// Answers the attempts to connect again from `answers`, the last one again and again; without
+    /// this there is no connection to lose.
+    pub fn reconnecting(
+        self,
+        answers: impl IntoIterator<Item = Result<bool, ConnectionError>>,
+    ) -> Self {
+        self.state.borrow_mut().reconnects = answers.into_iter().collect();
+        self
+    }
+
     pub fn commands(&self) -> Vec<String> {
         self.state.borrow().commands.clone()
     }
@@ -168,6 +180,10 @@ impl DeviceConnection for FakeDevice {
             clock.advance(time);
         }
         answer
+    }
+
+    fn reconnect(&mut self) -> Result<bool, ConnectionError> {
+        next_of(&mut self.state.borrow_mut().reconnects).unwrap_or(Ok(false))
     }
 }
 
@@ -231,6 +247,10 @@ pub fn device_output(command: &str) -> String {
         pids.split_whitespace()
             .map(|pid| format!("=== {pid}\n{MAPPING}"))
             .collect()
+    } else if command == UPTIME_COMMAND {
+        // Far more than in the samples: the constant value there would look like a restart as soon
+        // as a test's clock has moved.
+        "100000.00 1.00\n".to_owned()
     } else if command.contains("/etc/issue") {
         "Debian GNU/Linux 12 \\n \\l\n\n".to_owned()
     } else if command.contains("=== processes") {

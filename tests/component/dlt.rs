@@ -13,6 +13,13 @@ use tempfile::TempDir;
 use crate::support::adb::{HEALTHY, calls as adb_calls, fake_adb};
 use crate::support::dlt::{RECEIVING, calls, fake_dlt};
 
+fn adb(serial: Option<String>) -> Host {
+    Host::Adb(AdbHost {
+        serial,
+        reconnect: true,
+    })
+}
+
 /// Each kind of device and the address its messages come from.
 fn hosts() -> [(Host, &'static str); 3] {
     let ssh = SshHost {
@@ -21,12 +28,13 @@ fn hosts() -> [(Host, &'static str); 3] {
         username: "root".to_owned(),
         password: None,
         accept_new_host_key: false,
+        reconnect: true,
     };
     let serial = Some("emulator-5554".to_owned());
     [
         (Host::Local, "localhost"),
         (Host::Ssh(ssh), "192.0.2.1"),
-        (Host::Adb(AdbHost { serial }), "localhost"),
+        (adb(serial), "localhost"),
     ]
 }
 
@@ -205,7 +213,7 @@ fn a_refused_forwarding_is_an_error_and_not_removed() {
     let dir = TempDir::new().expect("temporary directory");
     let options = options(dir.path(), RECEIVING);
     fs::write(dir.path().join("no-forward"), "").expect("writable test directory");
-    let host = Host::Adb(AdbHost { serial: None });
+    let host = adb(None);
     let mut receiver = dlt_receiver(&host, &options).expect("a program");
 
     let error = receiver
@@ -232,7 +240,7 @@ fn the_end_is_clean_after_an_interrupt() {
         interrupt: interrupt.clone(),
         ..options(dir.path(), RECEIVING)
     };
-    let host = Host::Adb(AdbHost { serial: None });
+    let host = adb(None);
     let mut receiver = dlt_receiver(&host, &options).expect("a program");
     let file = dir.path().join("a.dlt");
     receiver.start(&file).expect("a start");
@@ -258,8 +266,7 @@ fn a_forwarding_made_while_an_interrupt_arrives_is_removed() {
     let hold = dir.path().join("hold-forward");
     fs::write(&hold, "").expect("writable test directory");
     let forwarding = dir.path().join("forwarding");
-    let mut receiver =
-        dlt_receiver(&Host::Adb(AdbHost { serial: None }), &options).expect("a program");
+    let mut receiver = dlt_receiver(&adb(None), &options).expect("a program");
     let watcher = thread::spawn(move || {
         wait("adb", || forwarding.exists());
         interrupt.trigger();
@@ -305,7 +312,7 @@ fn a_forwarding_without_an_answer_is_an_error_and_is_not_removed() {
         ..options(dir.path(), RECEIVING)
     };
     fs::write(dir.path().join("hold-forward"), "").expect("writable test directory");
-    let host = Host::Adb(AdbHost { serial: None });
+    let host = adb(None);
     let mut receiver = dlt_receiver(&host, &options).expect("a program");
 
     let error = receiver
@@ -327,7 +334,7 @@ fn a_forwarding_without_an_answer_is_an_error_and_is_not_removed() {
 #[test]
 fn a_forwarding_that_cannot_be_removed_is_an_error_after_a_good_recording() {
     let dir = TempDir::new().expect("temporary directory");
-    let host = Host::Adb(AdbHost { serial: None });
+    let host = adb(None);
     let mut receiver = dlt_receiver(&host, &options(dir.path(), RECEIVING)).expect("a program");
     let file = dir.path().join("a.dlt");
     receiver.start(&file).expect("a start");

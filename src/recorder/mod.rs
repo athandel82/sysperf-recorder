@@ -3,6 +3,7 @@
 mod activity;
 mod block_file;
 mod csv_file;
+mod link;
 mod recording_log;
 mod schedule;
 
@@ -115,6 +116,17 @@ pub enum RecorderError {
     /// A device command failed.
     #[error(transparent)]
     Connection(#[from] ConnectionError),
+    /// The device did not answer again after a lost connection.
+    #[error("no answer from the device for {limit:?}: {cause}")]
+    Gone {
+        /// The time allowed.
+        limit: Duration,
+        /// What the last attempt found; its text starts with the device.
+        cause: ConnectionError,
+    },
+    /// The device has started anew, and its counters with it.
+    #[error("the device restarted while the connection was lost")]
+    Restarted,
     /// The device answered with something that is no CPU, memory or process
     /// sample.
     #[error("unexpected /proc data: {0}")]
@@ -144,6 +156,9 @@ pub struct Recorder<'a> {
     previous_process: Option<CpuSample>,
     /// The CPU sample of the previous process memory sample.
     previous_memory: Option<CpuSample>,
+    /// The uptime in the last CPU or process sample, and the time on `clock` right after its
+    /// answer.
+    last_uptime: Option<(f64, Duration)>,
 }
 
 /// The content of `testinfo.yaml`, in the order of the Python tool.
@@ -237,6 +252,7 @@ impl<'a> Recorder<'a> {
             previous: None,
             previous_process: None,
             previous_memory: None,
+            last_uptime: None,
         };
         let version = env!("CARGO_PKG_VERSION");
         recorder.note(Level::Info, &format!("sysperf-recorder {version}"))?;
@@ -272,7 +288,7 @@ impl<'a> Recorder<'a> {
     ///
     /// [`RecorderError`] when the device cannot be asked or the file cannot be written.
     pub fn record_test_info(&mut self) -> Result<(), RecorderError> {
-        let issue = self.connection.execute(ISSUE_COMMAND)?;
+        let (_, issue) = self.execute(ISSUE_COMMAND)?;
         let info = TestInfo {
             baseline: issue.split_whitespace().next().unwrap_or("unknown"),
             test_name: &self.name,
@@ -299,8 +315,9 @@ impl<'a> Recorder<'a> {
     /// Takes a CPU sample and a memory sample every 4 seconds, and a process sample every 20
     /// seconds from the tenth on, until `time` has passed, and runs `activity` in between. Samples
     /// and activity run one after the other; a sample that is late skips the times that passed
-    /// meanwhile, and the log says how many. A comparison with top creates `top.txt`, so a
-    /// recording has at most one.
+    /// meanwhile, and the log says how many. A lost connection delays a sample in the same way,
+    /// until the device answers again. A comparison with top creates `top.txt`, so a recording has
+    /// at most one.
     ///
     /// @satisfies: REQ-REC-005 -- precondition "the recording time has not passed", response "take a
     ///     CPU sample and a memory sample every 4 seconds"
@@ -321,8 +338,9 @@ impl<'a> Recorder<'a> {
     ///
     /// # Errors
     ///
-    /// [`RecorderError`] when a sample or the activity fails, or the DLT connection is lost after a
-    /// message or cannot be made again; the recording ends there and keeps its rows.
+    /// [`RecorderError`] when a sample or the activity fails, the device stays away or has restarted
+    /// after a lost connection, or the DLT connection is lost after a message or cannot be made
+    /// again; the recording ends there and keeps its rows.
     pub fn record_cyclic(
         &mut self,
         time: Duration,
@@ -355,7 +373,7 @@ impl<'a> Recorder<'a> {
             self.clock
                 .sleep(schedule.next().saturating_sub(passed(self.clock)))?;
             let cpu_sample_time = if of_processes {
-                self.record_process_sample(self.clock.now())?;
+                self.record_process_sample()?;
                 None
             } else {
                 Some(self.record_sample()?)
@@ -374,7 +392,7 @@ impl<'a> Recorder<'a> {
                     let command = activity::read_command(path);
                     let next_sample = samples.next().min(processes.next()).min(time);
                     while passed(self.clock) < next_sample {
-                        self.connection.execute(&command)?;
+                        self.execute(&command)?;
                     }
                 }
                 Activity::Top => {
@@ -396,7 +414,7 @@ impl<'a> Recorder<'a> {
     ///
     /// @satisfies: REQ-REC-025 -- response "write the output of the device's top command to top.txt"
     fn record_top(&mut self, sample_time: jiff::civil::DateTime) -> Result<(), RecorderError> {
-        let output = self.connection.execute(activity::TOP_COMMAND)?;
+        let (_, output) = self.execute(activity::TOP_COMMAND)?;
         let mut block = format!("=== {}\n{output}", sample_time.strftime("%H:%M:%S"));
         // The next heading needs a line of its own.
         if !block.ends_with('\n') {
@@ -410,32 +428,32 @@ impl<'a> Recorder<'a> {
     }
 
     /// Takes a snapshot: one process sample and then, if `process_memory` is set, one process
-    /// memory sample, both marked with the current marker.
+    /// memory sample, both marked with the current marker and the time of the process sample, also
+    /// when a lost connection lies between them.
     ///
     /// # Errors
     ///
     /// [`RecorderError`] when a sample fails or cannot be written.
     pub fn record_snapshot(&mut self, process_memory: bool) -> Result<(), RecorderError> {
-        let time = self.clock.now();
-        let sample = self.record_process_sample(time)?;
+        let (time, sample) = self.record_process_sample()?;
         if process_memory {
             self.record_process_memory(time, &sample)?;
         }
         Ok(())
     }
 
-    /// Takes one process sample and writes a row for each process, with `time` as its
-    /// `host_time`.
+    /// Takes one process sample, writes a row for each process and returns the sample and its time.
     ///
     /// @satisfies: REQ-REC-004 -- response "record in the column idle_proc of each CSV file the
     ///     idle share of the device since the previous sample in that file" via
     ///     `CpuSample::idle_share_since`
     fn record_process_sample(
         &mut self,
-        time: jiff::civil::DateTime,
-    ) -> Result<ProcessSample, RecorderError> {
-        let output = self.connection.execute(PROCESS_COMMAND)?;
+    ) -> Result<(jiff::civil::DateTime, ProcessSample), RecorderError> {
+        let (time, output) = self.execute(PROCESS_COMMAND)?;
+        let answered = self.clock.elapsed();
         let sample = ProcessSample::parse(&output)?;
+        self.last_uptime = Some((sample.cpu.uptime, answered));
         let idle_share = self
             .previous_process
             .as_ref()
@@ -449,7 +467,7 @@ impl<'a> Recorder<'a> {
             self.note(Level::Warning, &text)?;
         }
         self.previous_process = Some(sample.cpu.clone());
-        Ok(sample)
+        Ok((time, sample))
     }
 
     /// Reads the memory of the processes of `sample`, a group at a time, and writes its rows,
@@ -473,7 +491,7 @@ impl<'a> Recorder<'a> {
         let processes = processes_with_memory(&sample.processes);
         let mut unreadable = 0;
         for group in processes.chunks(MEMORY_GROUP) {
-            let output = self.connection.execute(&memory_command(group))?;
+            let (_, output) = self.execute(&memory_command(group))?;
             let answer = ProcessMemory::parse(&output)?;
             // A missing process must not look like one that uses no memory.
             if !answer
@@ -556,10 +574,11 @@ impl<'a> Recorder<'a> {
     ///     idle share of the device since the previous sample in that file" via
     ///     `CpuSample::idle_share_since`
     fn record_sample(&mut self) -> Result<jiff::civil::DateTime, RecorderError> {
-        let time = self.clock.now();
-        let output = self.connection.execute(SAMPLE_COMMAND)?;
+        let (time, output) = self.execute(SAMPLE_COMMAND)?;
+        let answered = self.clock.elapsed();
         // Both are read before either row is written, so that the files stay in step.
         let cpu = CpuSample::parse(&output)?;
+        self.last_uptime = Some((cpu.uptime, answered));
         let memory = MemorySample::parse(&output)?;
         let idle_share = self
             .previous

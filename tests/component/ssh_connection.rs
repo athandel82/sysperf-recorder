@@ -365,3 +365,62 @@ fn output_that_follows_the_exit_status_is_returned() {
 
     assert_eq!(result, Ok("late".to_owned()));
 }
+
+/// A server that drops the connection at the first command `lost`.
+fn server_with_a_loss() -> SshServer {
+    SshServer::start(Setup {
+        reply: Box::new(|command, number| {
+            if command == "lost" && number == 1 {
+                Reply::Disconnect
+            } else {
+                Reply::StatusFirst("here".to_owned())
+            }
+        }),
+        ..Setup::default()
+    })
+}
+
+#[test]
+fn a_lost_connection_is_made_anew_unless_that_is_switched_off() {
+    // Setting, answer of `reconnect`, whether the command answers then, logins
+    for (setting, expected, answers, logins) in [
+        ("", Ok(true), true, 2),
+        ("  reconnect: false\n", Ok(false), false, 1),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        let server = server_with_a_loss();
+        server.trust(dir.path());
+        let mut device = open(&server, dir.path(), setting).expect("a trusted host");
+        let first = device.execute("lost");
+        assert!(
+            matches!(first, Err(ConnectionError::Lost { .. })),
+            "{first:?}"
+        );
+
+        let reconnected = device.reconnect();
+
+        assert_eq!(reconnected, expected, "{setting}");
+        let second = device.execute("lost");
+        assert_eq!(second.is_ok(), answers, "{setting}: {second:?}");
+        assert_eq!(server.logins().len(), logins, "{setting}");
+    }
+}
+
+#[test]
+fn a_changed_key_is_refused_when_connecting_again() {
+    let dir = TempDir::new().expect("temporary directory");
+    let server = server_with_a_loss();
+    server.trust(dir.path());
+    let mut device = open(&server, dir.path(), "").expect("a trusted host");
+    let other = new_key(Algorithm::Ed25519);
+    let line = server.known_hosts_line(other.public_key());
+    write_ssh_file(dir.path(), "known_hosts", &line);
+
+    let reconnected = device.reconnect();
+
+    assert!(
+        matches!(reconnected, Err(ConnectionError::ChangedHostKey { .. })),
+        "{reconnected:?}"
+    );
+    assert_eq!(server.logins().len(), 1);
+}

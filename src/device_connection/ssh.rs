@@ -30,8 +30,9 @@ const STDERR: u32 = 1;
 
 /// A logged-in session with an SSH host.
 pub(super) struct SshConnection {
+    host: SshHost,
+    options: ConnectOptions,
     session: Session,
-    command_limit: Duration,
     runtime: Background,
 }
 
@@ -58,8 +59,9 @@ impl SshConnection {
                 limit,
             }))?;
         Ok(Self {
+            host: host.clone(),
+            options: options.clone(),
             session,
-            command_limit: options.command_limit,
             runtime,
         })
     }
@@ -72,7 +74,7 @@ impl DeviceConnection for SshConnection {
     ///     complete output on the SSH host", response "fail with an error naming the host and the
     ///     cause" via `Session::run`
     fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
-        let limit = self.command_limit;
+        let limit = self.options.command_limit;
         self.runtime
             .run(limit, self.session.run(command))?
             .unwrap_or_else(|| {
@@ -81,6 +83,17 @@ impl DeviceConnection for SshConnection {
                     limit,
                 })
             })
+    }
+
+    /// Logs in again. The old session is closed only once there is a new one.
+    ///
+    /// @satisfies: REQ-REC-031 -- trigger "reconnecting is switched off"
+    fn reconnect(&mut self) -> Result<bool, ConnectionError> {
+        if !self.host.reconnect {
+            return Ok(false);
+        }
+        *self = Self::open(&self.host, &self.options)?;
+        Ok(true)
     }
 }
 

@@ -57,6 +57,7 @@ Main features:
 - Process Memory: the content of sysSmaps.csv.
 - Activities: what runs on the device between the samples.
 - Recording Description: testinfo.yaml and test.log.
+- Lost Connection: what happens when the device does not answer for a while.
 - Failed Recordings: what remains of a recording that fails.
 
 Terms: see the glossary.
@@ -137,6 +138,7 @@ TEST_LEVELS: integration
 TITLE: Failed sample
 STATEMENT: If a sample fails, the recorder shall end the recording with an error and keep the rows already written.
 RATIONALE: Hours of recording would be lost, or a gap would look like an idle device.
+COMMENT: After a lost connection the command is repeated first; the sample fails when that does not help.
 
 [[/SECTION]]
 
@@ -312,6 +314,66 @@ TEST_LEVELS: integration
 TITLE: Skipped samples
 STATEMENT: If a sample or an activity takes so long that sampling times pass, the recorder shall state the number of skipped samples in test.log.
 RATIONALE: The tester would see a gap in the rows without a cause.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Lost Connection
+
+[REQUIREMENT]
+UID: REQ-REC-027
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Recording after a lost connection
+STATEMENT: When the device answers again after a lost connection, the recorder shall continue the recording.
+RATIONALE: One short network break would cost hours of recording.
+COMMENT: The term lost connection is defined in the glossary. For SSH and ADB devices, unless host.reconnect is false (default true). The command that failed is repeated; sampling times that passed meanwhile are skipped. Not continued: when the device has restarted meanwhile, answers too late, or the repeated command fails for another reason. Over SSH the Python tool does not connect again and records nothing more.
+
+[REQUIREMENT]
+UID: REQ-REC-028
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Gap in the log
+STATEMENT: When the device answers again after a lost connection, the recorder shall state the length of the gap in test.log.
+RATIONALE: The tester would not know why rows are missing.
+COMMENT: In whole seconds, from the failure of the command to the answer. The cause is logged when the connection is lost.
+
+[REQUIREMENT]
+UID: REQ-REC-029
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Connection lost for good
+STATEMENT: If the device does not answer again in time, the recorder shall end the recording with an error naming the device and the cause.
+RATIONALE: The recording would wait forever, or be taken for a complete one.
+COMMENT: In time means within 300 seconds of the loss; an attempt running then is still waited for, within its own time limits. The rows already written stay. An error of the host key ends the wait at once.
+
+[REQUIREMENT]
+UID: REQ-REC-030
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Restart during a gap
+STATEMENT: If the device has restarted while the connection was lost, the recorder shall end the recording with an error naming the restart.
+RATIONALE: The counters of the kernel start again, so values calculated over both parts would be wrong.
+COMMENT: The uptime of the device shows the restart. The rows already written stay.
+
+[REQUIREMENT]
+UID: REQ-REC-031
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-SCENARIO
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Reconnecting switched off
+STATEMENT: If the connection to the device is lost while reconnecting is switched off, the recorder shall end the recording with an error naming the device.
+RATIONALE: Automation that wants to know of every break at once would wait up to 5 minutes, or get a recording with a gap.
+COMMENT: Setting host.reconnect: false. The rows already written stay.
 
 [[/SECTION]]
 

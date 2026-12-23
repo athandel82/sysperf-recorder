@@ -3,10 +3,11 @@
 - **Responsibility** — Runs a command on the device and returns its output, over SSH, ADB or on this machine; for an SSH device also checks the host key and logs in. Restarts a device and connects to it again. Receives the DLT messages of a device into a file. Does not know what the command means.
 - **Purpose** — The one seam to the device.
 - **Interface**
-  - Port: DeviceConnection — run a device command; a test fakes it
+  - Port: DeviceConnection — run a device command; make a lost connection anew, in one attempt; a test fakes it
   - Port: DltReceiver — start, check and stop receiving DLT messages; a test fakes it
   - Entry: connect — the connection of a configured host
   - Entry: restart — restart a device and get a new connection to it
+  - Entry: has_restarted — whether the device has restarted since a known uptime (inside the crate)
   - Entry: dlt_receiver — the receiver of a configured host
   - Type: ConnectOptions — where the user's SSH files are, the `adb` and `dlt-receive` programs, the time limits and the interrupt
   - Error: ConnectionError — defect type none (environment failure); raised when the device cannot be reached, its host key is not trusted, known_hosts is unusable, the login is refused, the connection is lost, a time limit passes, the device does not restart or gives no readable uptime, an interrupt signal arrives (over SSH and ADB that ends only the wait, the command on the device may go on), a command cannot be started or does not exit with 0, or DLT messages cannot be received

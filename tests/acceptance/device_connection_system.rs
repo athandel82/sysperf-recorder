@@ -31,6 +31,9 @@ use support::{
     local_config, process_sample, run_config, run_dlt, sample, ssh_config,
 };
 
+/// The setting under which the first error of the connection ends a recording.
+const NO_RECONNECT: &str = "  reconnect: false\n";
+
 fn uptime() -> f64 {
     let text = fs::read_to_string("/proc/uptime").expect("a Linux machine");
     let first = text.split_whitespace().next().expect("the uptime");
@@ -318,7 +321,7 @@ fn req_req_con_008_incomplete_device_command() {
         };
 
         // When: a longer recording is made
-        let outcome = server.record(dir.path(), "", &["-t", "60"], &options);
+        let outcome = server.record(dir.path(), NO_RECONNECT, &["-t", "60"], &options);
 
         // Then: it fails with the host and the cause, and only complete samples are recorded
         assert_eq!(outcome.code, 1, "{cause}");
@@ -362,7 +365,7 @@ fn a_connection_lost_in_a_process_sample_records_no_row_of_it() {
         server.trust(dir.path());
 
         // When: a recording is made
-        let outcome = server.record(dir.path(), "", &["-t", "1"], &options(dir.path()));
+        let outcome = server.record(dir.path(), NO_RECONNECT, &["-t", "1"], &options(dir.path()));
 
         // Then: it fails, and only the three rows of each complete process sample are there
         assert_eq!(outcome.code, 1, "{failing}");
@@ -401,7 +404,7 @@ fn a_connection_lost_in_a_later_group_of_process_memory_keeps_the_rows_before() 
     server.trust(dir.path());
 
     // When: a recording is made
-    let outcome = server.record(dir.path(), "", &["-t", "1"], &options(dir.path()));
+    let outcome = server.record(dir.path(), NO_RECONNECT, &["-t", "1"], &options(dir.path()));
 
     // Then: it fails, the log says why, and the rows of the first group stay
     assert_eq!(outcome.code, 1);
@@ -416,10 +419,11 @@ fn a_connection_lost_in_a_later_group_of_process_memory_keeps_the_rows_before() 
     );
 }
 
-/// A configuration that records an ADB device into `<dir>/result`.
-fn adb_config(dir: &Path, serial: &str) -> String {
+/// A configuration that records an ADB device into `<dir>/result`; `settings` are further lines of
+/// the section `host`.
+fn adb_config(dir: &Path, settings: &str) -> String {
     format!(
-        "host:\n  connection: adb\n{serial}result_dir: {}\n",
+        "host:\n  connection: adb\n{settings}result_dir: {}\n",
         dir.join("result").display()
     )
 }
@@ -520,7 +524,7 @@ fn req_req_con_012_incomplete_adb_command() {
         // When: a longer recording is made
         let outcome = run_config(
             dir.path(),
-            &adb_config(dir.path(), ""),
+            &adb_config(dir.path(), NO_RECONNECT),
             &["test", "base_load", "-t", "60"],
             &|host: &Host| connect(host, &options),
             &FakeClock::new(),
@@ -546,7 +550,10 @@ fn req_req_con_012_incomplete_adb_command() {
         command_limit: Duration::from_millis(200),
         ..fake_adb(dir.path(), &body)
     };
-    let host = Host::Adb(AdbHost { serial: None });
+    let host = Host::Adb(AdbHost {
+        serial: None,
+        reconnect: true,
+    });
     let mut device = connect(&host, &options).expect("a device");
 
     // When: a command takes longer
