@@ -53,6 +53,7 @@ Main features:
 - Local Connection: recording the machine the program runs on.
 - SSH Connection: recording a device on the network, and how the program logs in.
 - Host Keys: which SSH hosts are trusted.
+- ADB Connection: recording a device attached through adb.
 - Failures: device commands that do not complete.
 
 Terms: see the glossary.
@@ -154,6 +155,22 @@ COMMENT: Setting host.accept_new_host_key: true.
 [[/SECTION]]
 
 [[SECTION]]
+TITLE: ADB Connection
+
+[REQUIREMENT]
+UID: REQ-CON-011
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-ADB
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: ADB device
+STATEMENT: While the connection type is adb, the device connection shall run device commands on the configured ADB device.
+RATIONALE: The tester could not record a device that has no SSH server.
+COMMENT: Key host.serial, needed only when several devices are attached. Uses the adb program of the machine the program runs on. The Python tool takes the first of several devices silently.
+
+[[/SECTION]]
+
+[[SECTION]]
 TITLE: Failures
 
 [REQUIREMENT]
@@ -188,5 +205,16 @@ TITLE: Interrupted local command
 STATEMENT: When an interrupt signal arrives, the device connection shall end the device command that is running on the machine the program runs on.
 RATIONALE: A hanging command would stay behind after the program has ended.
 COMMENT: With all processes the command started, unless one has left its process group.
+
+[REQUIREMENT]
+UID: REQ-CON-012
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-DEVICE-ADB
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Incomplete ADB command
+STATEMENT: If a device command does not end with exit status 0 and complete output on the ADB device, the device connection shall fail with an error naming the device and the cause.
+RATIONALE: A cut-off answer would be recorded as a measured value, or the recording would hang.
+COMMENT: Also when the device goes away or no answer comes within 30 seconds. The exit status is that of the command on the device, not of the adb program.
 
 [[/SECTION]]

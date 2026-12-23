@@ -1,25 +1,28 @@
 //! Acceptance tests of the device connection: this machine, with the built program and the real
-//! `/proc`, and an SSH host, against a server in the test process.
+//! `/proc`, an SSH host, against a server in the test process, and an ADB device, against a fake
+//! `adb` program.
 
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
 use russh::keys::Algorithm;
 use russh::keys::ssh_key::LineEnding;
 use rustix::process::{Pid, Signal, kill_process};
-use sysperf_recorder::{ConnectOptions, Host, connect};
+use sysperf_recorder::{AdbHost, ConnectOptions, Host, connect};
 use tempfile::TempDir;
 
 #[path = "support/program.rs"]
 mod program;
 mod support;
 
-use program::{Program, fake_cat, until};
+use program::{Program, first_in_path, until};
+use support::adb::{HEALTHY, calls, fake_adb};
 use support::ssh_server::{
     Credential, Login, PASSWORD, Reply, Setup, SshServer, USER, new_key, options, write_ssh_file,
 };
-use support::{directories, lines_of, process_sample};
+use support::{FakeClock, directories, fake_program, lines_of, process_sample, run_config};
 
 fn uptime() -> f64 {
     let text = fs::read_to_string("/proc/uptime").expect("a Linux machine");
@@ -115,7 +118,7 @@ fn req_req_con_010_interrupted_local_command() {
         "echo $$ > '{0}.new'; mv '{0}.new' '{0}'; exec sleep 60",
         file.display()
     );
-    let path = fake_cat(dir.path(), &script);
+    let path = first_in_path(&fake_program(dir.path(), "cat", &script));
     let program = Program::start(dir.path(), &path, &[]);
     until("the command runs", || file.exists());
     let text = fs::read_to_string(&file).expect("the process ID");
@@ -402,4 +405,145 @@ fn a_connection_lost_in_a_later_group_of_process_memory_keeps_the_rows_before() 
         last.contains("Recording failed: ") && last.ends_with("connection lost"),
         "{last}"
     );
+}
+
+/// A configuration that records an ADB device into `<dir>/result`.
+fn adb_config(dir: &Path, serial: &str) -> String {
+    format!(
+        "host:\n  connection: adb\n{serial}result_dir: {}\n",
+        dir.join("result").display()
+    )
+}
+
+/// @verifies: REQ-CON-011 -- precondition "the connection type is adb", asserts response "run
+/// device commands on the configured ADB device"
+///
+/// STATEMENT: While the connection type is adb, the device connection shall run device commands on
+/// the configured ADB device.
+#[test]
+fn req_req_con_011_adb_device() {
+    // Given: a configuration that names one ADB device, and an `adb` that notes its calls
+    let dir = TempDir::new().expect("temporary directory");
+    let options = fake_adb(dir.path(), HEALTHY);
+    let config = adb_config(dir.path(), "  serial: emulator-5554\n");
+
+    // When: a recording is made
+    let before = uptime();
+    let outcome = run_config(
+        dir.path(),
+        &config,
+        &["test", "base_load", "-t", "1"],
+        &|host: &Host| connect(host, &options),
+        &FakeClock::new(),
+    );
+    let after = uptime();
+
+    // Then: every command went to that device, the sample among them, and the values are its own
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    let calls = calls(dir.path());
+    for call in &calls {
+        assert_eq!(call.len(), 4, "{call:?}");
+        assert_eq!(call[..3], ["-s", "emulator-5554", "shell"], "{call:?}");
+    }
+    assert!(
+        calls.iter().any(|call| call[3].contains("/proc/meminfo")),
+        "{calls:?}"
+    );
+    let row = outcome.stat_lines().remove(1);
+    let field = row.split(';').nth(2).expect("uptime");
+    let recorded: f64 = field.parse().expect("a number");
+    assert!(
+        (before..=after).contains(&recorded),
+        "{before} {recorded} {after}"
+    );
+    let log = lines_of(&outcome.result().join("test.log"));
+    assert!(
+        log.iter()
+            .any(|line| line.ends_with("Device: adb device emulator-5554")),
+        "{log:?}"
+    );
+}
+
+/// The body of a fake `adb` that answers the second sample command with `answer`.
+fn failing_second_sample(dir: &Path, answer: &str) -> String {
+    let count = dir.join("samples");
+    format!(
+        "case $command in *meminfo*)\n\
+         echo >> '{0}'\n\
+         if [ \"$(wc -l < '{0}')\" -eq 2 ]; then\n{answer}\nfi;;\n\
+         esac\n{HEALTHY}",
+        count.display()
+    )
+}
+
+/// @verifies: REQ-CON-012 -- trigger "a device command does not end with exit status 0 and complete
+/// output on the ADB device", asserts response "fail with an error naming the device and the cause"
+///
+/// STATEMENT: If a device command does not end with exit status 0 and complete output on the ADB
+/// device, the device connection shall fail with an error naming the device and the cause.
+#[test]
+fn req_req_con_012_incomplete_adb_command() {
+    // Given: devices whose second sample does not end with exit status 0 and complete output; all
+    // but the last give the whole sample, so that only the ending tells
+    let cases = [
+        (
+            "sh -c \"$command\" | sed '$d'; exit 0",
+            "without an exit status",
+        ),
+        (
+            "sh -c \"$command\" | sed '$d'\n\
+             printf '* daemon started successfully\\nerror: closed\\n' >&2; exit 1",
+            "error: closed",
+        ),
+        (
+            "sh -c \"$command\" | sed '$d'; echo '=== exit 3'; echo 'grep: broken' >&2; exit 0",
+            "exit status: 3): grep: broken",
+        ),
+        (
+            "sh -c \"$command\" | head -c 40; exit 0",
+            "without an exit status",
+        ),
+    ];
+    for (answer, cause) in cases {
+        let dir = TempDir::new().expect("temporary directory");
+        let options = fake_adb(dir.path(), &failing_second_sample(dir.path(), answer));
+
+        // When: a longer recording is made
+        let outcome = run_config(
+            dir.path(),
+            &adb_config(dir.path(), ""),
+            &["test", "base_load", "-t", "60"],
+            &|host: &Host| connect(host, &options),
+            &FakeClock::new(),
+        );
+
+        // Then: it fails with the device and the cause, and only the complete sample is recorded
+        assert_eq!(outcome.code, 1, "{cause}");
+        assert!(outcome.err.contains("adb device"), "{}", outcome.err);
+        assert!(outcome.err.contains(cause), "{cause}: {}", outcome.err);
+        assert_eq!(outcome.stat_lines().len(), 2, "{cause}");
+        let samples = calls(dir.path())
+            .iter()
+            .filter(|call| call[1].contains("/proc/meminfo"))
+            .count();
+        assert_eq!(samples, 2, "{cause}");
+    }
+
+    // Given: a device that does not answer in time; asked without a recording, whose healthy
+    // commands could pass the short limit on a loaded machine
+    let dir = TempDir::new().expect("temporary directory");
+    let body = format!("case $command in *meminfo*) sleep 60;; esac\n{HEALTHY}");
+    let options = ConnectOptions {
+        command_limit: Duration::from_millis(200),
+        ..fake_adb(dir.path(), &body)
+    };
+    let host = Host::Adb(AdbHost { serial: None });
+    let mut device = connect(&host, &options).expect("a device");
+
+    // When: a command takes longer
+    let result = device.execute("cat /proc/meminfo");
+
+    // Then: the error names the device and the limit
+    let error = result.expect_err("no answer in time").to_string();
+    assert_eq!(error, "adb device: no answer within 200ms");
 }

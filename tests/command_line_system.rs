@@ -12,10 +12,10 @@ use tempfile::TempDir;
 mod program;
 mod support;
 
-use program::{Program, fake_cat, until};
+use program::{Program, first_in_path, until};
 use support::{
-    FakeClock, FakeDevice, Outcome, directories, lines_of, local_config, record, run_args,
-    run_config, sample,
+    FakeClock, FakeDevice, Outcome, directories, fake_program, lines_of, local_config, record,
+    run_args, run_config, sample,
 };
 
 /// The time and the marker of the rows of `file`, each once.
@@ -333,7 +333,10 @@ fn an_ignored_signal_stays_ignored() {
     let dir = TempDir::new().expect("temporary directory");
     let wait =
         "touch waiting; until [ -e go ]; do sleep 0.01; done; PATH=${PATH#*:} exec cat \"$@\"";
-    let before = format!("{} trap '' HUP INT TERM;", fake_cat(dir.path(), wait));
+    let before = format!(
+        "{} trap '' HUP INT TERM;",
+        first_in_path(&fake_program(dir.path(), "cat", wait))
+    );
     let program = Program::start(dir.path(), &before, &["-t", "1", "--no-memory"]);
     until("the command waits", || dir.path().join("waiting").exists());
 

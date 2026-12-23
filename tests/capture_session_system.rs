@@ -12,10 +12,10 @@ use tempfile::TempDir;
 mod program;
 mod support;
 
-use program::{Program, fake_cat, until};
+use program::{Program, first_in_path, until};
 use support::{
-    FakeClock, FakeDevice, directories, lines_of, local_config, process_sample, record, run_args,
-    run_config, sample,
+    FakeClock, FakeDevice, directories, fake_program, lines_of, local_config, process_sample,
+    record, run_args, run_config, sample,
 };
 
 /// The header of `resources/templates/sysStat_template.csv` of the Python tool.
@@ -775,14 +775,15 @@ fn req_req_cap_019_interrupted_recording() {
 fn req_req_cap_020_incomplete_row() {
     // Given: files that cannot grow beyond a few kilobytes, and more processes than fit
     let dir = TempDir::new().expect("temporary directory");
-    let path = fake_cat(
+    let path = first_in_path(&fake_program(
         dir.path(),
+        "cat",
         "case $1 in\n\
          /proc/[0-9]*) i=0; while [ $i -lt 100 ]; do i=$((i+1))\n\
          echo \"$i (p) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 0 1\"; done;;\n\
          *) exec /bin/cat \"$@\";;\n\
          esac",
-    );
+    ));
     // A cut-off coverage profile would fail the coverage run.
     let before = format!("{path} trap '' XFSZ; ulimit -f 4; export LLVM_PROFILE_FILE=/dev/null;");
 
@@ -813,8 +814,9 @@ fn req_req_cap_023_incomplete_process_memory() {
     let dir = TempDir::new().expect("temporary directory");
     let (first, grown) = (std::os::unix::process::parent_id(), std::process::id());
     let again = dir.path().join("again");
-    let path = fake_cat(
+    let path = first_in_path(&fake_program(
         dir.path(),
+        "cat",
         &format!(
             "libraries() {{ i=0; while [ $i -lt $1 ]; do i=$((i+1))\n\
              echo \"1000-2000 r-xp 0 08:02 1 /lib/$i\"; echo 'Rss: 4 kB'; echo 'Swap: 0 kB'; done; }}\n\
@@ -828,7 +830,7 @@ fn req_req_cap_023_incomplete_process_memory() {
              esac",
             again = again.display()
         ),
-    );
+    ));
     // A cut-off coverage profile would fail the coverage run.
     let before = format!("{path} trap '' XFSZ; ulimit -f 8; export LLVM_PROFILE_FILE=/dev/null;");
 

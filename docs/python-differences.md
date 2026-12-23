@@ -1,18 +1,21 @@
 # Differences from the Python tool `perf_capture`
 
 This list covers the functions ported so far: the `test` command with `base_load` and `short`, the configuration file, the SSH
-connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory and process KPIs. SSH was tested only against a server inside the test process, not against a real device.
+connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory and process KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device.
 
 | Difference | Reason |
 |---|---|
 | The machine the program runs on can be recorded (`host.connection: local`) | recording it needs no network login |
-| `host.connection` accepts `ssh` and `local` so far | nothing is accepted that does not work |
+| `host.connection` accepts `ssh`, `adb` and `local` | any other value is refused |
+| ADB devices are reached through the `adb` program, not its server protocol | no protocol to maintain; `adb` starts its own server |
+| With several ADB devices and no `host.serial` the recording fails | Python takes the first one silently |
+| The end of a command over ADB is checked: the device's shell reports the exit status in the output | before Android 7 `adb shell` always exits with 0, and a lost device must not look like a complete answer |
 | `host.username` is mandatory for SSH | Python logs in with an empty user name, which fails without naming the missing setting |
 | A host key is checked against `~/.ssh/known_hosts`; an unknown one is refused unless `host.accept_new_host_key` is `true`, a changed one always | Python accepts every key silently, so the password can go to another machine |
 | The password is tried first, then the key files | the configured way first; Python tries keys first, with the same result |
 | No SSH agent, no encrypted key files, no keyboard-interactive login | the configuration has a password; simplest way that works |
 | Commands run without a terminal | with Python's terminal, error messages mix with the values |
-| Connecting and logging in may take 20 s, a command 30 s, over SSH and locally | Python limits only the TCP connection (10 s) and waits for a command forever |
+| Connecting and logging in may take 20 s, a command 30 s, over SSH, ADB and locally | Python limits only the TCP connection (10 s) and waits for a command forever |
 | A command that ends with another exit status than 0 or without one, or whose output is cut off, is an error | a cut-off answer would be recorded as a value |
 | The default configuration file is `config.yaml` in the current directory | the Python default lies inside its source tree and does not exist there; an installed program has none |
 | The file given with `--config` is read | Python accepts the option and ignores it |

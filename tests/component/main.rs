@@ -3,6 +3,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod adb_connection;
 mod ssh_connection;
 
 mod device_connection {
@@ -629,7 +630,7 @@ mod capture_session {
 mod configuration {
     use std::fs;
 
-    use sysperf_recorder::{Configuration, Host, SshHost};
+    use sysperf_recorder::{AdbHost, Configuration, Host, SshHost};
     use tempfile::TempDir;
 
     #[test]
@@ -675,8 +676,42 @@ mod configuration {
     fn load_ssh(settings: &str) -> Result<SshHost, String> {
         match load(&format!("  username: tester\n{settings}"))?.host {
             Host::Ssh(host) => Ok(host),
-            Host::Local => panic!("ssh is the default"),
+            Host::Local | Host::Adb(_) => panic!("ssh is the default"),
         }
+    }
+
+    #[test]
+    fn adb_takes_an_optional_serial_number_and_looks_at_no_ssh_setting() {
+        for (settings, serial, text) in [
+            ("", None, "adb device"),
+            (
+                "  serial: emulator-5554\n",
+                Some("emulator-5554"),
+                "adb device emulator-5554",
+            ),
+            (
+                "  port: none\n  username: tester\n  password: s3cret\n  name: a\n",
+                None,
+                "adb device",
+            ),
+        ] {
+            let configuration = load(&format!("  connection: adb\n{settings}"));
+
+            let host = configuration.expect("a valid file").host;
+
+            let serial = serial.map(str::to_owned);
+            assert_eq!(host, Host::Adb(AdbHost { serial }), "{settings}");
+            assert_eq!(host.to_string(), text);
+        }
+    }
+
+    #[test]
+    fn an_empty_serial_number_is_refused_for_adb_only() {
+        let error = load("  connection: adb\n  serial: ''\n").expect_err("an invalid file");
+        let local = load("  connection: local\n  serial: ''\n").expect("a valid file");
+
+        assert!(error.ends_with("host.serial is empty"), "{error}");
+        assert_eq!(local.host, Host::Local);
     }
 
     #[test]

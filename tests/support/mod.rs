@@ -3,6 +3,7 @@
 // No test target uses every helper.
 #![allow(dead_code)]
 
+pub mod adb;
 pub mod ssh_server;
 
 use std::cell::{Cell, RefCell};
@@ -10,6 +11,7 @@ use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -243,6 +245,23 @@ pub fn local_config(dir: &Path) -> String {
         "host:\n  connection: local\nresult_dir: {}\n",
         dir.join("result").display()
     )
+}
+
+/// Writes the shell script `body` to `<dir>/bin/<name>`, ready to run; returns its path.
+pub fn fake_program(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let bin = dir.join("bin");
+    fs::create_dir_all(&bin).expect("writable test directory");
+    let file = bin.join(name);
+    // A child writes it: a test that starts a program meanwhile would inherit a file opened here,
+    // and running the script would fail with `Text file busy`.
+    let status = Command::new("sh")
+        .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+        .arg(&file)
+        .arg(format!("#!/bin/sh\n{body}\n"))
+        .status()
+        .expect("sh runs");
+    assert!(status.success(), "cannot write {}", file.display());
+    file
 }
 
 /// Runs the program with `args` as they are, without the program name.

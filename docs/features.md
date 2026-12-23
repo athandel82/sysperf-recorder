@@ -32,3 +32,4 @@ Choose the device to record.
 |---|---|---|---|---|
 | `FEAT-SYSPERF-DEVICE-LOCAL` | This machine | Experimental | record the machine the program runs on | `host.connection: local` |
 | `FEAT-SYSPERF-DEVICE-SSH` | SSH device | Experimental | record a device over the network; trust only known host keys | `host.connection: ssh`, `known_hosts` |
+| `FEAT-SYSPERF-DEVICE-ADB` | ADB device | Experimental | record a device attached through adb; choose one of several | `host.connection: adb`, `host.serial` |

@@ -31,6 +31,7 @@ tries the same texts, and it writes no regression file: a text that once failed 
 | Standard output and error | `System::out`, `System::err` passed to `run` | a `Vec<u8>` in the test |
 | Device | `System::connect` (`Connect`), giving a `DeviceConnection` | `FakeDevice` in `tests/support/mod.rs`; `device_output` there answers as a healthy device and panics on a command the program is not known to run |
 | SSH host | its address in the configuration, and `ConnectOptions` passed to `connect` (SSH files, time limits) | `SshServer` in `tests/support/ssh_server.rs`, in the test process on a free port of `127.0.0.1` |
+| ADB device (the `adb` program) | `ConnectOptions::adb`, passed to `connect` | `fake_adb` in `tests/support/adb.rs`: a shell script that notes its arguments and by default runs the device command with `sh` |
 | Clock | `System::clock` (`Clock`) | `FakeClock` in `tests/support/mod.rs` |
 | Signals | `ConnectOptions::interrupt` and `SystemClock::new` | `Interrupt::trigger`; a real signal to the built program, which `tests/support/program.rs` runs, or to the test process after `Interrupt::on_signals` |
 

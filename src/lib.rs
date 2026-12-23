@@ -10,7 +10,7 @@ mod proc_data;
 
 pub use capture_session::{CaptureError, CaptureSession, Clock, SystemClock};
 pub use command_line::{Connect, System, run};
-pub use configuration::{Configuration, ConfigurationError, Host, Password, SshHost};
+pub use configuration::{AdbHost, Configuration, ConfigurationError, Host, Password, SshHost};
 pub use device_connection::{ConnectOptions, ConnectionError, DeviceConnection, connect};
 pub use interrupt::{Interrupt, Interrupted};
 pub use kpi_summary::{SummaryError, summarise};

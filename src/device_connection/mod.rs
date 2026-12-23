@@ -1,7 +1,9 @@
 //! Runs commands on the device.
 
+mod adb;
 mod host_key;
 mod local;
+mod process;
 mod ssh;
 
 use std::path::PathBuf;
@@ -39,10 +41,12 @@ pub enum ConnectionError {
         host: String,
         /// How the command ended.
         status: String,
-        /// First line of its standard error.
+        /// What it said: the first line of its standard error; over ADB, without one, the last
+        /// line of its output.
         message: String,
     },
-    /// The name lookup, the TCP connection or the SSH handshake failed.
+    /// The name lookup, the TCP connection or the SSH handshake failed, or `adb` could not run a
+    /// command on the device.
     #[error("{host}: cannot connect: {cause}")]
     Unreachable {
         /// The device.
@@ -134,7 +138,7 @@ fn skipped_note(keys: &[PathBuf]) -> String {
     format!("; encrypted or unreadable: {}", keys.join(", "))
 }
 
-/// Where the user's SSH files are and how long to wait for a device.
+/// Where the user's SSH files and the `adb` program are and how long to wait for a device.
 #[derive(Debug, Clone)]
 pub struct ConnectOptions {
     /// Directory of `known_hosts` and the key files; `None`: no recorded keys and no key files.
@@ -145,27 +149,30 @@ pub struct ConnectOptions {
     pub command_limit: Duration,
     /// Ends connecting and a running command early.
     pub interrupt: Interrupt,
+    /// The `adb` program, searched in `PATH` when it is a bare name.
+    pub adb: PathBuf,
 }
 
 impl Default for ConnectOptions {
-    /// `~/.ssh`, 20 seconds and 30 seconds.
+    /// `~/.ssh`, 20 seconds, 30 seconds and `adb`.
     fn default() -> Self {
         Self {
             ssh_dir: std::env::home_dir().map(|home| home.join(".ssh")),
             connect_limit: Duration::from_secs(20),
             command_limit: Duration::from_secs(30),
             interrupt: Interrupt::default(),
+            adb: PathBuf::from("adb"),
         }
     }
 }
 
 /// Connects to the device of `host`; of the `options`, the local connection needs only
-/// `command_limit` and `interrupt`.
+/// `command_limit` and `interrupt`, and an ADB device also `connect_limit` and `adb`.
 ///
 /// # Errors
 ///
 /// [`ConnectionError`] when an SSH host cannot be reached in time, its key is not trusted or it
-/// refuses the login.
+/// refuses the login, or when an ADB device does not run a first command in time.
 pub fn connect(
     host: &Host,
     options: &ConnectOptions,
@@ -176,6 +183,7 @@ pub fn connect(
             interrupt: options.interrupt.clone(),
         }),
         Host::Ssh(host) => Box::new(ssh::SshConnection::open(host, options)?),
+        Host::Adb(host) => Box::new(adb::AdbConnection::open(host, options)?),
     })
 }
 

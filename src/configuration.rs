@@ -23,6 +23,15 @@ pub enum Host {
     Local,
     /// A device reached over SSH.
     Ssh(SshHost),
+    /// A device reached through the `adb` program.
+    Adb(AdbHost),
+}
+
+/// Which ADB device to record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdbHost {
+    /// Serial number, never empty; `None`: the only attached device.
+    pub serial: Option<String>,
 }
 
 /// Where an SSH device is and how to log in to it.
@@ -40,12 +49,17 @@ pub struct SshHost {
     pub accept_new_host_key: bool,
 }
 
-/// `this machine`, or `<user>@<address>` for SSH; never the password.
+/// `this machine`, `<user>@<address>` for SSH, or `adb device` with the serial number if one is
+/// configured; never the password.
 impl fmt::Display for Host {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Local => formatter.write_str("this machine"),
             Self::Ssh(host) => write!(formatter, "{}@{}", host.username, host.address()),
+            Self::Adb(AdbHost { serial: None }) => formatter.write_str("adb device"),
+            Self::Adb(AdbHost {
+                serial: Some(serial),
+            }) => write!(formatter, "adb device {serial}"),
         }
     }
 }
@@ -97,8 +111,9 @@ impl Configuration {
     /// # Errors
     ///
     /// [`ConfigurationError`] when the file cannot be read, is no YAML, lacks `host` or, for SSH,
-    /// `host.username`, or holds an unknown key or an unsupported value. The text names the faulty
-    /// key or value and never shows lines of the file.
+    /// `host.username`, or holds an unknown key or an unsupported value, such as an empty
+    /// `host.serial` for ADB. The text names the faulty key or value and never shows lines of the
+    /// file.
     pub fn load(file: &Path) -> Result<Self, ConfigurationError> {
         let failure = |cause: String| ConfigurationError {
             file: file.to_owned(),
@@ -138,22 +153,35 @@ struct HostSection {
     port: String,
     #[serde(default)]
     accept_new_host_key: bool,
+    serial: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum ConnectionType {
     Local,
+    Adb,
     #[default]
     Ssh,
 }
 
 impl HostSection {
-    /// The device these settings describe, or why they are invalid. For `local` the SSH settings
-    /// are not looked at, so that one line of the file switches the device.
+    /// The device these settings describe, or why they are invalid. For `local` and `adb` the SSH
+    /// settings are not looked at, nor `serial` for another type than `adb`, so that one line of
+    /// the file switches the device.
     fn check(self) -> Result<Host, String> {
-        if let ConnectionType::Local = self.connection {
-            return Ok(Host::Local);
+        match self.connection {
+            ConnectionType::Local => return Ok(Host::Local),
+            ConnectionType::Adb => {
+                // `adb -s ''` would answer with a message nobody understands.
+                if self.serial.as_deref() == Some("") {
+                    return Err("host.serial is empty".to_owned());
+                }
+                return Ok(Host::Adb(AdbHost {
+                    serial: self.serial,
+                }));
+            }
+            ConnectionType::Ssh => {}
         }
         let port = match self.port.parse() {
             Ok(port) if port > 0 => port,

@@ -5,7 +5,6 @@
 #![allow(dead_code)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -85,13 +84,8 @@ pub fn until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-/// Puts a `cat` that runs the shell text `body` into `<dir>/bin`; returns the shell text that puts
-/// it first in `PATH`.
-pub fn fake_cat(dir: &Path, body: &str) -> String {
-    let bin = dir.join("bin");
-    fs::create_dir(&bin).expect("writable test directory");
-    let file = bin.join("cat");
-    fs::write(&file, format!("#!/bin/sh\n{body}\n")).expect("writable test directory");
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("own file");
+/// The shell text that puts the directory of `program` first in `PATH`.
+pub fn first_in_path(program: &Path) -> String {
+    let bin = program.parent().expect("a program in a directory");
     format!("PATH='{}':\"$PATH\";", bin.display())
 }

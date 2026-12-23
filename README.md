@@ -3,9 +3,9 @@
 Records performance data of Linux devices. Successor of the Python tool `perf_capture`, in development.
 
 What works today: the scenarios `base_load` and `short` record the **CPU counters, the memory, the processes and the
-memory of each process per library**, of **the machine the program runs on** or of **a device reached over SSH**. The
-command `summary` calculates the **CPU load, the memory usage and the process KPIs** of a recording. ADB devices, the
-startup KPIs and the plots are not there yet.
+memory of each process per library**, of **the machine the program runs on** or of **a device reached over SSH or ADB**.
+The command `summary` calculates the **CPU load, the memory usage and the process KPIs** of a recording. The startup KPIs
+and the plots are not there yet.
 
 ## Use
 
@@ -13,7 +13,7 @@ Write a `config.yaml`:
 
 ```yaml
 host:
-  connection: ssh        # ssh (default) or local, the machine the program runs on
+  connection: ssh        # ssh (default), adb, or local, the machine the program runs on
   name: 192.168.0.10     # host name or address, default localhost
   port: 22               # default 22
   username: root         # mandatory for ssh
@@ -21,7 +21,14 @@ host:
 result_dir: ./result/    # optional; relative to the current directory
 ```
 
-With `connection: local` the other keys of `host` may stay in the file; they are not used.
+With `connection: local` the other keys of `host` may stay in the file; they are not used. With `connection: adb` only
+`serial` is used:
+
+```yaml
+host:
+  connection: adb
+  serial: emulator-5554  # optional, needed when several devices are attached; as `adb devices` prints it
+```
 
 Record:
 
@@ -51,9 +58,9 @@ process memory out with `--no-memory`.
 To stop a recording early, press Ctrl-C, send SIGTERM or close the terminal (SIGHUP). The recording then ends as failed:
 the error names the signal, `test.log` says so, the path of the result directory is printed, the exit status is 1 and
 the rows written stay. A signal that the program was started to ignore stays ignored, so a recording started with
-`nohup` goes on when the terminal is closed. Over SSH the program stops waiting and closes the connection; a command
-that is running on the device may go on. Ctrl-\ ends the program at once: nothing is logged and a local command may
-keep running. In a shell loop add `|| break` after the command, so that Ctrl-C ends the loop too.
+`nohup` goes on when the terminal is closed. Over SSH the program stops waiting and closes the connection, over ADB it
+ends `adb`; a command that is running on the device may go on. Ctrl-\ ends the program at once: nothing is logged and a
+local command may keep running. In a shell loop add `|| break` after the command, so that Ctrl-C ends the loop too.
 
 | Option | Meaning | Default |
 |---|---|---|
@@ -83,6 +90,19 @@ line is an error for a host without a recorded key.
 holds for a local connection, where the command and the processes it started are then ended.
 
 **Old devices:** a server that offers only SHA-1 key exchange or SHA-1 message authentication cannot be reached.
+
+## ADB
+
+The program runs the `adb` program of the Android platform tools, which must be in `PATH`; `adb` starts its server
+itself.
+
+- *Several devices:* without `host.serial`, `adb` refuses to choose and the recording fails with its message.
+- *Unauthorised device:* accept the question on the device about USB debugging from this machine, then start again. A
+  missing, offline or unauthorised device fails before a result directory is made.
+- *Process memory:* reading that of processes of other users needs root, for example after `adb root`.
+
+**Time limits:** 20 seconds for the first command, which checks that the device answers, and 30 seconds for each later
+one. A command that passes its limit, or is running when a signal arrives, may go on on the device.
 
 ## Result
 
@@ -140,12 +160,12 @@ A value the kernel does not provide is an empty field.
 ### `test.log`
 
 Each line is `<YYYY-mm-dd HH:MM:SS> <level> <message>`, the level (`INFO`, `WARNING` or `ERROR`) padded to 8 characters:
-the program version, the recording name, the device (`this machine`, or `<user>@<address>` for SSH; the password is never
-written), each marker, a warning when a slow device made samples be skipped, process lines were not understood or the
-memory of processes could not be read (`Process memory not readable: <n> of <m> processes`), and at the end
-`Recording ended` or
-`Recording failed: <cause>`; the cause can be an interrupt signal. A log without either line belongs to an incomplete
-recording (the program was ended by force, or the power was lost).
+the program version, the recording name, the device (`this machine`, `<user>@<address>` for SSH, or `adb device` with
+`host.serial` when it is set; the password is never written), each marker, a warning when a slow device made samples be
+skipped, process lines were not understood or the memory of processes could not be read (`Process memory not readable:
+<n> of <m> processes`), and at the end `Recording ended` or `Recording failed: <cause>`; the cause can be an interrupt
+signal. A log without either line belongs to an incomplete recording (the program was ended by force, or the power was
+lost).
 
 ## Summary
 
