@@ -1,10 +1,10 @@
 # capture_session
 
-- **Responsibility** — Creates the result directory, takes samples on time, runs the activity of a scenario between the samples, writes the CSV files, `top.txt`, the description and the log of a recording.
+- **Responsibility** — Creates the result directory, takes samples on time, runs the activity of a scenario between the samples, writes the CSV files, `top.txt`, the description and the log of a recording, and has the DLT file written.
 - **Purpose** — Keeps names, columns and timing of a recording in one place.
 - **Interface**
   - Entry: CaptureSession — create a recording and record into it: `record_cyclic` for the recording time with its activity,
-    `record_snapshot` for one process sample and, unless excluded, one process memory sample with the current marker
+    `record_snapshot` for one process sample and, unless excluded, one process memory sample with the current marker; `receive_dlt` to receive the DLT messages until `close`
   - Type: Activity — what runs on the device between the samples: nothing, reads of a file, or `top`
   - Entry: check_target — check the recording name and that a directory can be created in the parent of the result directories, before a recording
   - Error: CaptureError — defect type none (invalid name, file, connection or sample failure, interrupt signal, missing result file); raised by create, mark, record_test_info, record_cyclic, record_snapshot, close and check_target
@@ -12,7 +12,7 @@
   - Warning: `Process lines not understood: <n>` — logged to `test.log` after a process sample with such lines
   - Warning: `Process memory not readable: <n> of <m> processes` — logged to `test.log` after a process memory sample with such processes
 - **Collaborators**
-  - device_connection — runs the sample, process, process memory and activity commands and reads `/etc/issue`
+  - device_connection — runs the sample, process, process memory and activity commands, reads `/etc/issue` and receives the DLT messages
   - proc_data — reads its output
   - clock — times the samples and names the result directory
   - interrupt — ends a recording early

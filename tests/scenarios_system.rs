@@ -10,6 +10,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use sysperf_recorder::ConnectOptions;
 use tempfile::TempDir;
 
 #[path = "support/program.rs"]
@@ -18,6 +19,7 @@ mod support;
 
 use program::Program;
 use support::adb::{HEALTHY, calls, fake_adb};
+use support::dlt::{RECEIVING, calls as dlt_calls, fake_dlt};
 use support::ssh_server::{Reply, Setup, SshServer};
 use support::{directories, fake_program, lines_of, local_config};
 
@@ -69,7 +71,10 @@ fn fake_device(dir: &Path) -> OsString {
         dir,
         "cat",
         &format!(
-            "if [ \"$*\" != /proc/uptime ]; then exec /bin/cat \"$@\"; fi\n\
+            "if [ \"$*\" = /proc/meminfo ] && [ -e '{here}/bin/dlt-receive' ]; then\n\
+             n=0; while [ ! -e '{here}/dlt.ready' ] && [ $n -lt 2000 ]; do sleep 0.01; n=$((n+1)); done\n\
+             fi\n\
+             if [ \"$*\" != /proc/uptime ]; then exec /bin/cat \"$@\"; fi\n\
              if [ -e '{here}/restarted' ]; then echo '5.00 5.00'; else echo '1000.00 500.00'; fi"
         ),
     );
@@ -127,21 +132,28 @@ fn rows(file: &Path) -> Vec<Vec<String>> {
         .collect()
 }
 
-fn check(connection: Connection, scenario: Scenario) {
+fn check(connection: Connection, scenario: Scenario, dlt: bool) {
     // Given: a device of fake programs, reached over the connection
     let dir = TempDir::new().expect("temporary directory");
     let dir = dir.path();
     let path = fake_device(dir);
-    // A real restart must be out of reach.
-    let found = Command::new("sh")
-        .args(["-c", "command -v reboot"])
-        .env("PATH", &path)
-        .output()
-        .expect("sh runs");
-    assert_eq!(
-        String::from_utf8_lossy(&found.stdout).trim_end(),
-        dir.join("bin/reboot").to_str().expect("UTF-8 path")
-    );
+    let mut fakes = vec!["reboot"];
+    if dlt {
+        fake_dlt(dir, ConnectOptions::default(), RECEIVING);
+        fakes.push("dlt-receive");
+    }
+    // A real restart, and a real dlt-receive, must be out of reach.
+    for fake in fakes {
+        let found = Command::new("sh")
+            .args(["-c", &format!("command -v {fake}")])
+            .env("PATH", &path)
+            .output()
+            .expect("sh runs");
+        assert_eq!(
+            String::from_utf8_lossy(&found.stdout).trim_end(),
+            dir.join("bin").join(fake).to_str().expect("UTF-8 path")
+        );
+    }
     let server = ssh_server(dir, path.clone());
     fs::create_dir(dir.join(".ssh")).expect("writable test directory");
     let known_hosts = server.known_hosts_line(server.host_key());
@@ -157,6 +169,9 @@ fn check(connection: Connection, scenario: Scenario) {
     let mut args = vec!["test", scenario.argument(), "-t", "1"];
     if scenario == Scenario::FsreadStress {
         args.extend(["--file", "/data/file"]);
+    }
+    if dlt {
+        args.push("--dlt");
     }
 
     // When: the built program records the scenario
@@ -186,6 +201,30 @@ fn check(connection: Connection, scenario: Scenario) {
         files.push("top.txt");
         let top = fs::read_to_string(result.join("top.txt")).expect("top.txt");
         assert!(top.contains(TOP_TEXT), "{top}");
+    }
+    if dlt {
+        files.push("Startup_Log.dlt");
+        let file = result.join("Startup_Log.dlt");
+        assert_eq!(lines_of(&file), ["first last"]);
+        let address = if connection == Connection::Ssh {
+            "127.0.0.1"
+        } else {
+            "localhost"
+        };
+        assert_eq!(dlt_calls(dir), [format!("{address} -o {}", file.display())]);
+        if connection == Connection::Adb {
+            let forwards: Vec<_> = calls(dir)
+                .into_iter()
+                .filter(|call| call[0] == "forward")
+                .collect();
+            assert_eq!(
+                forwards,
+                [
+                    ["forward", "--no-rebind", "tcp:3490", "tcp:3490"].as_slice(),
+                    &["forward", "--remove", "tcp:3490"],
+                ]
+            );
+        }
     }
     files.sort_unstable();
     let found: Vec<String> = directories(result)
@@ -258,7 +297,7 @@ macro_rules! combinations {
     ($($test:ident: $connection:ident $scenario:ident;)*) => {$(
         #[test]
         fn $test() {
-            check(Connection::$connection, Scenario::$scenario);
+            check(Connection::$connection, Scenario::$scenario, false);
         }
     )*};
 }
@@ -279,4 +318,19 @@ combinations! {
     adb_startup: Adb Startup;
     adb_top_compare: Adb TopCompare;
     adb_fsread_stress: Adb FsreadStress;
+}
+
+#[test]
+fn local_startup_with_dlt() {
+    check(Connection::Local, Scenario::Startup, true);
+}
+
+#[test]
+fn ssh_startup_with_dlt() {
+    check(Connection::Ssh, Scenario::Startup, true);
+}
+
+#[test]
+fn adb_startup_with_dlt() {
+    check(Connection::Adb, Scenario::Startup, true);
 }

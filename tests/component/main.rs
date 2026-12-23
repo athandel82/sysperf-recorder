@@ -4,6 +4,7 @@
 mod support;
 
 mod adb_connection;
+mod dlt;
 mod restart;
 mod ssh_connection;
 
@@ -154,16 +155,87 @@ mod device_connection {
 }
 
 mod capture_session {
+    use std::cell::RefCell;
     use std::fs;
+    use std::path::Path;
+    use std::rc::Rc;
     use std::time::Duration;
 
     use sysperf_recorder::{
-        Activity, CaptureError, CaptureSession, Clock, ConnectOptions, ConnectionError, Host,
-        Interrupt, SystemClock, connect,
+        Activity, CaptureError, CaptureSession, Clock, ConnectOptions, ConnectionError,
+        DltReceiver, Host, Interrupt, SystemClock, connect,
     };
     use tempfile::TempDir;
 
     use crate::support::{FakeClock, FakeDevice, lines_of, process_sample, record, sample};
+
+    /// A receiver of DLT messages that notes its calls and fails where it is told to.
+    struct Receiver {
+        calls: Rc<RefCell<Vec<&'static str>>>,
+        start_fails: bool,
+    }
+
+    fn dlt_error(cause: &str) -> ConnectionError {
+        ConnectionError::Dlt {
+            host: "the host".to_owned(),
+            cause: cause.to_owned(),
+        }
+    }
+
+    impl DltReceiver for Receiver {
+        fn start(&mut self, _file: &Path) -> Result<(), ConnectionError> {
+            self.calls.borrow_mut().push("start");
+            if self.start_fails {
+                return Err(dlt_error("no start"));
+            }
+            Ok(())
+        }
+
+        fn check(&mut self) -> Result<(), ConnectionError> {
+            self.calls.borrow_mut().push("check");
+            Ok(())
+        }
+
+        fn stop(&mut self) -> Result<(), ConnectionError> {
+            self.calls.borrow_mut().push("stop");
+            Err(dlt_error("no end"))
+        }
+    }
+
+    #[test]
+    fn dlt_receiving_is_stopped_after_a_failure_and_the_first_error_is_reported() {
+        let lost = ConnectionError::Lost {
+            host: "the host".to_owned(),
+        };
+        // Whether the start fails, the calls, the error
+        for (start_fails, expected, error) in [
+            (true, &["start", "stop"][..], dlt_error("no start")),
+            (false, &["start", "stop"][..], lost.clone()),
+        ] {
+            let dir = TempDir::new().expect("temporary directory");
+            let clock = FakeClock::new();
+            let mut device = FakeDevice::new([Err(lost.clone())]);
+            let calls = Rc::new(RefCell::new(Vec::new()));
+            let receiver = Receiver {
+                calls: calls.clone(),
+                start_fails,
+            };
+            let mut session =
+                CaptureSession::create(dir.path(), "DLT", "a device", &mut device, &clock)
+                    .expect("a new recording");
+
+            let recorded = session
+                .receive_dlt(Box::new(receiver))
+                .and_then(|()| session.record_cyclic(Duration::from_secs(5), &Activity::None));
+            let result = session.close(recorded);
+
+            assert!(
+                matches!(&result, Err(CaptureError::Connection(found)) if *found == error),
+                "{result:?}"
+            );
+            assert_eq!(*calls.borrow(), expected);
+        }
+    }
 
     #[test]
     fn the_time_of_the_machine_passes_while_its_clock_sleeps() {

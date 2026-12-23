@@ -11,9 +11,11 @@ mod proc_data;
 
 pub use capture_session::{Activity, CaptureError, CaptureSession, check_target};
 pub use clock::{Clock, SystemClock};
-pub use command_line::{Connect, System, run};
+pub use command_line::{Connect, Dlt, System, run};
 pub use configuration::{AdbHost, Configuration, ConfigurationError, Host, Password, SshHost};
-pub use device_connection::{ConnectOptions, ConnectionError, DeviceConnection, connect, restart};
+pub use device_connection::{
+    ConnectOptions, ConnectionError, DeviceConnection, DltReceiver, connect, dlt_receiver, restart,
+};
 pub use interrupt::{Interrupt, Interrupted};
 pub use kpi_summary::{SummaryError, summarise};
 pub use proc_data::{

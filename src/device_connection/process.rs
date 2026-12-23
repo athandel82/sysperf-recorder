@@ -73,7 +73,9 @@ fn finish(child: &mut Child, limit: Duration, interrupt: &Interrupt) -> io::Resu
 }
 
 /// Reads `pipe` to its end on a thread of its own, so that waiting for it can be given up.
-fn read_aside(pipe: Option<impl Read + Send + 'static>) -> Receiver<io::Result<Vec<u8>>> {
+pub(super) fn read_aside(
+    pipe: Option<impl Read + Send + 'static>,
+) -> Receiver<io::Result<Vec<u8>>> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -86,7 +88,7 @@ fn read_aside(pipe: Option<impl Read + Send + 'static>) -> Receiver<io::Result<V
 
 /// Kills the process group that `child` leads. A process in uninterruptible sleep does not end, so
 /// the child is reaped on a thread of its own.
-fn end(mut child: Child) {
+pub(super) fn end(mut child: Child) {
     // Fails only when the group has ended meanwhile or may not be signalled; neither can be helped.
     let _ = kill_process_group(Pid::from_child(&child), Signal::KILL);
     thread::spawn(move || child.wait());

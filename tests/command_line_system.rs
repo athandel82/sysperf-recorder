@@ -5,7 +5,9 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use rustix::process::Signal;
-use sysperf_recorder::{Clock, ConnectionError, DeviceConnection, Host};
+use sysperf_recorder::{
+    Clock, ConnectOptions, ConnectionError, DeviceConnection, Host, dlt_receiver,
+};
 use tempfile::TempDir;
 
 #[path = "support/program.rs"]
@@ -15,7 +17,7 @@ mod support;
 use program::{Program, first_in_path, until};
 use support::{
     FakeClock, FakeDevice, Outcome, directories, fake_program, lines_of, local_config, record,
-    run_args, run_config, sample, ssh_config,
+    run_args, run_config, run_dlt, sample, ssh_config,
 };
 
 /// The time and the marker of the rows of `file`, each once.
@@ -595,5 +597,51 @@ fn startup_checks_the_name_and_the_result_directory_before_the_restart() {
         assert!(outcome.err.contains(cause), "{}", outcome.err);
         assert_eq!(device.commands(), [""; 0], "{name}");
         assert!(outcome.results.is_empty(), "{:?}", outcome.results);
+    }
+}
+
+#[test]
+fn a_missing_dlt_program_costs_no_restart_and_leaves_no_directory() {
+    let dir = TempDir::new().expect("temporary directory");
+    let device = FakeDevice::new([sample()]);
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        Ok(Box::new(device.clone()))
+    };
+    let options = ConnectOptions {
+        dlt_receive: "/none/dlt-receive".into(),
+        ..ConnectOptions::default()
+    };
+    let file = dir.path().join("config.yaml");
+    fs::write(&file, ssh_config(dir.path())).expect("writable test directory");
+    let file = file.to_str().expect("UTF-8 path");
+
+    let (code, _, err) = run_dlt(
+        &["test", "startup", "--dlt", "-c", file],
+        &connect,
+        &|host| dlt_receiver(host, &options),
+        &FakeClock::new(),
+    );
+
+    assert_eq!(code, 1);
+    assert!(err.contains("dlt-receive: No such file"), "{err}");
+    assert_eq!(device.commands(), [""; 0]);
+    assert!(directories(&dir.path().join("result")).is_empty());
+}
+
+#[test]
+fn dlt_with_another_scenario_is_a_usage_error() {
+    for scenario in ["base_load", "short", "top_compare", "fsread_stress"] {
+        let (code, _, err) = run_args(
+            &["test", scenario, "--dlt"],
+            &|_| panic!("no device is needed"),
+            &FakeClock::new(),
+        );
+
+        assert_eq!(code, 2, "{scenario}: {err}");
+        assert!(
+            err.contains("--dlt is only for the scenario startup"),
+            "{err}"
+        );
+        assert!(err.contains("Usage:"), "{err}");
     }
 }

@@ -4,15 +4,16 @@
 
 use std::cell::RefCell;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread;
 use std::time::Duration;
 
 use russh::keys::Algorithm;
 use russh::keys::ssh_key::LineEnding;
 use rustix::process::{Pid, Signal, kill_process};
 use sysperf_recorder::{
-    AdbHost, Clock, ConnectOptions, ConnectionError, DeviceConnection, Host, connect,
+    AdbHost, Clock, ConnectOptions, ConnectionError, DeviceConnection, Host, connect, dlt_receiver,
 };
 use tempfile::TempDir;
 
@@ -22,12 +23,13 @@ mod support;
 
 use program::{Program, first_in_path, until};
 use support::adb::{HEALTHY, calls, fake_adb};
+use support::dlt::{RECEIVING, calls as dlt_calls, fake_dlt};
 use support::ssh_server::{
     Credential, Login, PASSWORD, Reply, Setup, SshServer, USER, new_key, options, write_ssh_file,
 };
 use support::{
-    FakeClock, FakeDevice, UPTIME_COMMAND, directories, fake_program, lines_of, process_sample,
-    run_config, ssh_config,
+    FakeClock, FakeDevice, Outcome, UPTIME_COMMAND, directories, fake_program, lines_of,
+    local_config, process_sample, run_config, run_dlt, sample, ssh_config,
 };
 
 fn uptime() -> f64 {
@@ -670,5 +672,202 @@ fn req_req_con_014_failed_restart() {
         assert!(outcome.err.contains(cause), "{cause}: {}", outcome.err);
         assert_eq!(clock.elapsed(), Duration::from_secs(seconds), "{cause}");
         assert!(outcome.results.is_empty(), "{:?}", outcome.results);
+    }
+}
+
+/// How a device behaves until its DLT messages are there.
+#[derive(Clone, Copy)]
+enum Hold {
+    /// Its first sample waits for the file `dlt.ready`.
+    Sample,
+    /// Every sample takes 10 ms until then: time for `dlt-receive` to end and be started again.
+    Slow,
+    /// Its first sample waits until the process named in the file `pid` has ended.
+    Ended,
+}
+
+/// A device that holds the recording for `dlt-receive`, so that no outcome depends on a race
+/// although the clock is a fake.
+struct Holding {
+    device: FakeDevice,
+    ready: PathBuf,
+    hold: Hold,
+}
+
+impl DeviceConnection for Holding {
+    fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
+        if command.contains("/proc/meminfo") && !self.ready.exists() {
+            match self.hold {
+                Hold::Sample => until("the DLT messages", || self.ready.exists()),
+                Hold::Ended => until("the end of dlt-receive", || {
+                    let pid = fs::read_to_string(self.ready.with_file_name("pid"));
+                    pid.is_ok_and(|pid| {
+                        // Not yet reaped, or reaped by an earlier check.
+                        fs::read_to_string(format!("/proc/{}/stat", pid.trim()))
+                            .map_or(true, |stat| stat.contains(") Z "))
+                    })
+                }),
+                Hold::Slow => thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        self.device.execute(command)
+    }
+}
+
+/// Each kind of device: its configuration, the address its DLT messages come from, its name in
+/// errors and the number of `adb forward` calls.
+fn dlt_devices(dir: &Path) -> [(String, &'static str, &'static str, usize); 3] {
+    let local = local_config(dir);
+    let adb = local.replace("connection: local", "connection: adb");
+    [
+        (local, "localhost", "this machine", 0),
+        (ssh_config(dir), "192.0.2.1", "root@192.0.2.1", 0),
+        (adb, "localhost", "adb device", 2),
+    ]
+}
+
+/// Records `startup --dlt` for `time` seconds with a fake `dlt-receive` of `body`, from a fake
+/// device that restarts.
+fn startup_with_dlt(dir: &Path, config: &str, body: &str, hold: Hold, time: &str) -> Outcome {
+    let device = FakeDevice::new([sample()])
+        .with_uptimes([Ok("900.00 1.00\n".to_owned()), Ok("1.00 1.00\n".to_owned())])
+        .answering("reboot", [Ok(String::new())]);
+    let options = fake_dlt(dir, fake_adb(dir, HEALTHY), body);
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        Ok(Box::new(Holding {
+            device: device.clone(),
+            ready: dir.join("dlt.ready"),
+            hold,
+        }))
+    };
+    let file = dir.join("config.yaml");
+    fs::write(&file, config).expect("writable test directory");
+    let file = file.to_str().expect("UTF-8 path");
+    let args = ["test", "startup", "--dlt", "-t", time, "-c", file];
+    let (code, out, err) = run_dlt(
+        &args,
+        &connect,
+        &|host| dlt_receiver(host, &options),
+        &FakeClock::new(),
+    );
+    Outcome {
+        code,
+        out,
+        err,
+        results: directories(&dir.join("result")),
+    }
+}
+
+/// Shell text that notes the process ID of a fake, for [`Hold::Ended`].
+const NOTE_PID: &str = "echo $$ > \"$here/pid.new\"; mv \"$here/pid.new\" \"$here/pid\"";
+
+/// @verifies: REQ-CON-015 -- trigger "DLT recording is requested", asserts response "write the DLT
+/// messages of the device to the DLT file until the recording ends"
+///
+/// STATEMENT: When DLT recording is requested, the device connection shall write the DLT messages
+/// of the device to the DLT file until the recording ends.
+#[test]
+fn req_req_con_015_dlt_messages() {
+    for number in 0..3 {
+        // Given: a device and a `dlt-receive` that gets one message at once and one when it is ended
+        let dir = TempDir::new().expect("temporary directory");
+        let dir = dir.path();
+        let (config, address, _, forwards) = dlt_devices(dir)[number].clone();
+
+        // When: a startup is recorded with DLT messages
+        let outcome = startup_with_dlt(dir, &config, RECEIVING, Hold::Sample, "1");
+
+        // Then: the DLT file holds both, from one program asked at the address of that device
+        assert_eq!(outcome.code, 0, "{}", outcome.err);
+        let file = outcome.result().join("Startup_Log.dlt");
+        assert_eq!(lines_of(&file), ["first last"], "{address}");
+        assert_eq!(dlt_calls(dir), [format!("{address} -o {}", file.display())]);
+        assert_eq!(calls(dir).len(), forwards, "{address}");
+    }
+}
+
+/// @verifies: REQ-CON-016 -- trigger "the DLT connection is lost before a DLT message has been
+/// received", asserts response "connect to the DLT daemon again"
+///
+/// STATEMENT: If the DLT connection is lost before a DLT message has been received, the device
+/// connection shall connect to the DLT daemon again.
+#[test]
+fn req_req_con_016_late_dlt_daemon() {
+    for number in 0..3 {
+        // Given: a `dlt-receive` that ends twice without a message and receives the third time
+        let dir = TempDir::new().expect("temporary directory");
+        let dir = dir.path();
+        let (config, address, _, _) = dlt_devices(dir)[number].clone();
+        let body =
+            format!("if [ $(wc -l < \"$here/dlt.log\") -lt 3 ]; then exit 1; fi\n{RECEIVING}");
+
+        // When: a startup is recorded with DLT messages
+        let outcome = startup_with_dlt(dir, &config, &body, Hold::Slow, "4000");
+
+        // Then: it was started three times and the messages are there
+        assert_eq!(outcome.code, 0, "{}", outcome.err);
+        assert_eq!(dlt_calls(dir).len(), 3, "{address}");
+        let file = outcome.result().join("Startup_Log.dlt");
+        assert_eq!(lines_of(&file), ["first last"], "{address}");
+    }
+}
+
+/// @verifies: REQ-CON-017 -- trigger "the DLT connection is lost after a DLT message has been
+/// received", asserts response "fail with an error naming the device and the cause"
+///
+/// STATEMENT: If the DLT connection is lost after a DLT message has been received, the device
+/// connection shall fail with an error naming the device and the cause.
+#[test]
+fn req_req_con_017_lost_dlt_connection() {
+    for number in 0..3 {
+        // Given: a `dlt-receive` that gets a message and ends
+        let dir = TempDir::new().expect("temporary directory");
+        let dir = dir.path();
+        let (config, _, device, _) = dlt_devices(dir)[number].clone();
+        let body = format!("{NOTE_PID}\nprintf first > \"$3\"; echo gone >&2; exit 1");
+
+        // When: a startup is recorded with DLT messages
+        let outcome = startup_with_dlt(dir, &config, &body, Hold::Ended, "20");
+
+        // Then: it fails with the device and the cause, keeps its rows and the message
+        assert_eq!(outcome.code, 1, "{}", outcome.err);
+        let error = format!("{device}: no DLT recording: dlt-receive ended (exit status: 1): gone");
+        assert!(outcome.err.contains(&error), "{}", outcome.err);
+        assert_eq!(outcome.stat_lines().len(), 2, "{device}");
+        assert_eq!(dlt_calls(dir).len(), 1, "{device}");
+        let file = outcome.result().join("Startup_Log.dlt");
+        assert_eq!(lines_of(&file), ["first"], "{device}");
+    }
+}
+
+/// @verifies: REQ-CON-018 -- trigger "no DLT message has been received when the recording ends",
+/// asserts response "fail with an error naming the device"
+///
+/// STATEMENT: If no DLT message has been received when the recording ends, the device connection
+/// shall fail with an error naming the device.
+#[test]
+fn req_req_con_018_no_dlt_message() {
+    for number in 0..3 {
+        // Given: a `dlt-receive` that is refused every time
+        let dir = TempDir::new().expect("temporary directory");
+        let dir = dir.path();
+        let (config, _, device, _) = dlt_devices(dir)[number].clone();
+        let body = format!("{NOTE_PID}\necho refused >&2; exit 1");
+
+        // When: a startup is recorded with DLT messages
+        let outcome = startup_with_dlt(dir, &config, &body, Hold::Ended, "20");
+
+        // Then: it fails with the device and the last cause, after the whole recording
+        assert_eq!(outcome.code, 1, "{}", outcome.err);
+        let error = format!(
+            "{device}: no DLT recording: no message received; \
+             dlt-receive ended (exit status: 1): refused"
+        );
+        assert!(outcome.err.contains(&error), "{}", outcome.err);
+        let rows = outcome.stat_lines();
+        assert!(
+            rows.iter().any(|row| row.contains(";Test_Main;")),
+            "{rows:?}"
+        );
     }
 }

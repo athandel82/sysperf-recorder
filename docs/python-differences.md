@@ -1,7 +1,7 @@
 # Differences from the Python tool `perf_capture`
 
 This list covers the functions ported so far: the `test` command with all five scenarios (`base_load`, `short`, `startup`, `top_compare` and `fsread_stress`), the configuration file, the SSH
-connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory, process and startup KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device. `startup` was tested only against fake devices; no real device was restarted.
+connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory, process and startup KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device. `startup` was tested only against fake devices; no real device was restarted. DLT recording was tested only against a fake `dlt-receive`.
 
 | Difference | Reason |
 |---|---|
@@ -98,6 +98,16 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | `startup` over a local connection restarts nothing, says so and records at once | the program would end with the machine |
 | `startup` takes process samples like every scenario | Python takes none, so it has no process KPI of the startup |
 | `startup` leaves the process memory out of `Test_Start` | reading it takes seconds on a starting device and would slow the startup; the memory KPI files then have one snapshot |
-| The options `-i` and `-m` of `startup`, uploading files to the device and the DLT part are not offered so far | not ported yet |
+| DLT messages are recorded only with `--dlt` | else every startup would need `dlt-receive` on the tester's machine and a DLT daemon on the device |
+| A `dlt-receive` that cannot connect is started again; a lost connection and a recording without a message are errors | Python starts it once and does not look |
+| `dlt-receive` is ended with SIGTERM | Python sends SIGKILL, which can cut the file |
+| A forwarded port is not taken from another one, and is removed at the end | Python replaces it and leaves it, so a later recording of `localhost` reads another device |
+| DLT recording starts as soon as the device has restarted | Python starts it 60 s after the reboot |
+| DLT recording goes on through `Test_End` | Python ends it before its last memory snapshot |
+| The DLT file is not analysed | Python's script hands it to `perf_from_dlt`, which its source does not contain |
+| `startup -i` is not offered: `/proc/config.gz` and ten command outputs beside the log. Of these `/etc/issue`, `/proc/meminfo` and the process list are recorded; disk space, network settings, the kernel configuration and the CPU frequency settings (`/sys/devices/system/cpu/cpu*/cpufreq/*`) are recorded nowhere | no scenario, KPI or summary reads them, and one `ssh` or `adb shell` call gets them |
+| `startup -m` is not offered | `Test_End` always holds the process memory unless `--no-memory` is given |
+| Files are neither uploaded nor downloaded | no scenario needs it |
+| `summary` writes no `KPI_DLT_*.txt` | in Python they hold only the name of the file |
 | Counters are written as the kernel prints them (`42`, not `42.0`) | same value |
 | Counters an old kernel lacks are empty fields, counters beyond `guest_nice` are ignored | every row fits its header |

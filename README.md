@@ -5,6 +5,7 @@ Records performance data of Linux devices. Successor of the Python tool `perf_ca
 What works today: the scenarios `base_load`, `short`, `startup`, `top_compare` and `fsread_stress` record the **CPU counters, the
 memory, the processes and the memory of each process per library**, of **the machine the program runs on** or of **a
 device reached over SSH or ADB**.
+For `startup` also the **DLT messages** of the device can be recorded (`--dlt`).
 The command `summary` calculates the **CPU load, the memory usage, the process KPIs and the startup KPIs** of a recording.
 The plots are not there yet.
 
@@ -84,6 +85,7 @@ local command may keep running. In a shell loop add `|| break` after the command
 | `-c`, `--config` | configuration file | `config.yaml` in the current directory |
 | `--no-memory` | do not record the memory of the single processes | it is recorded |
 | `-f`, `--file` | path on the device of the file that `fsread_stress` reads; mandatory for it, refused for other scenarios | none |
+| `--dlt` | record the [DLT messages](#dlt-messages) of the device; only for `startup` | not recorded |
 
 ## Recording the startup
 
@@ -115,6 +117,28 @@ The snapshot `Test_Start` holds no process memory, because reading it would slow
 `KPI_StartupTop_60.txt` and `KPI_StartupTop_120.txt` say which processes used the most CPU time while the device started.
 `KPI_CpuLoad.txt`, `KPI_MemoryUsage.txt` and `KPI_ProcTop.txt` mean the same as for the other scenarios; the
 `KPI_MemoryTop_*.txt` files have one snapshot, so their `End` and `Delta` are `NaN`.
+
+### DLT messages
+
+```sh
+cargo run --release -- test startup --dlt
+```
+
+The DLT (Diagnostic Log and Trace) messages of the device go to `Startup_Log.dlt` from the restart to the end of the
+recording. This needs the program `dlt-receive` in `PATH` (package `dlt-tools` or `dlt-daemon`, depending on the
+distribution) and a DLT daemon on port 3490 of the device. That the program can be run is checked before the restart.
+
+- **SSH:** `dlt-receive` connects straight to port 3490 of `host.name`, not through SSH. The port must be reachable and
+  the messages travel unencrypted.
+- **ADB:** the program forwards port 3490 of this machine, which must be free, with `adb forward`, and removes the
+  forwarding at the end. A forwarding left behind is cleared with `adb forward --remove tcp:3490`.
+- **This machine:** `dlt-receive` connects to `localhost`.
+
+While nothing has been received, a `dlt-receive` that has ended is started again. The recording fails when the
+connection is lost after a message (it ends there and keeps its rows) and when no message has been received at its end
+(the CSV files are complete then). Messages from before the connection are there only as far as the daemon kept them.
+When the program itself is killed (SIGKILL, Ctrl-\), `dlt-receive` goes on and has to be ended by hand. The file is not
+analysed; open it with a DLT viewer.
 
 ## Comparing with `top`
 
@@ -203,6 +227,7 @@ holds:
 | `testinfo.yaml` | `baseline` (first word of the device's `/etc/issue`, `unknown` without one), `test_name`, `test_id` (start time) |
 | `test.log` | what was recorded, from which device, and how it ended |
 | `top.txt` | only for `top_compare`: the output of the device's `top` after each CPU sample |
+| `Startup_Log.dlt` | only with `--dlt`: the [DLT messages](#dlt-messages) of the device |
 
 In the CSV files fields are separated by `;` (a `;` or control character inside a value is written as `_`), and all start
 with these columns:

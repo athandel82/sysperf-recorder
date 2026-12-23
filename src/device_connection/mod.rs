@@ -1,6 +1,7 @@
 //! Runs commands on the device.
 
 mod adb;
+mod dlt;
 mod host_key;
 mod local;
 mod process;
@@ -13,6 +14,7 @@ use std::time::Duration;
 use crate::configuration::Host;
 use crate::interrupt::{Interrupt, Interrupted};
 use crate::proc_data::ProcDataError;
+pub use dlt::{DltReceiver, dlt_receiver};
 pub use restart::restart;
 
 /// The one seam to the device.
@@ -139,6 +141,14 @@ pub enum ConnectionError {
         /// What the last attempt found, or why the device refused to restart.
         cause: String,
     },
+    /// The DLT messages cannot be received.
+    #[error("{host}: no DLT recording: {cause}")]
+    Dlt {
+        /// The device.
+        host: String,
+        /// Why.
+        cause: String,
+    },
     /// The answer to the question for the uptime is none.
     #[error("unexpected uptime of the device: {0}")]
     Uptime(#[from] ProcDataError),
@@ -165,6 +175,8 @@ pub struct ConnectOptions {
     pub interrupt: Interrupt,
     /// The `adb` program, searched in `PATH` when it is a bare name.
     pub adb: PathBuf,
+    /// The `dlt-receive` program, found like `adb`.
+    pub dlt_receive: PathBuf,
 }
 
 impl Default for ConnectOptions {
@@ -176,6 +188,7 @@ impl Default for ConnectOptions {
             command_limit: Duration::from_secs(30),
             interrupt: Interrupt::default(),
             adb: PathBuf::from("adb"),
+            dlt_receive: PathBuf::from("dlt-receive"),
         }
     }
 }

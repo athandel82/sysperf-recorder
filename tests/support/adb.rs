@@ -16,10 +16,18 @@ pub fn fake_adb(dir: &Path, body: &str) -> ConnectOptions {
     let log = dir.join("adb.log");
     // Arguments end with a NUL byte and calls with a record separator: a command has several lines.
     let script = format!(
-        "{{ printf '%s\\0' \"$@\"; printf '\\036'; }} >> '{}'\n\
+        "{{ printf '%s\\0' \"$@\"; printf '\\036'; }} >> '{1}'\n\
+         for word; do\n\
+         if [ \"$word\" = forward ]; then\n\
+         if [ -e '{0}/no-forward' ]; then echo 'adb: no forward' >&2; exit 1; fi\n\
+         if [ -e '{0}/hold-forward' ]; then : > '{0}/forwarding'; while [ -e '{0}/hold-forward' ]; do sleep 0.01; done; fi\n\
+         exit 0\n\
+         fi\n\
+         done\n\
          while [ \"$1\" != shell ]; do shift; done\n\
          command=$2\n\
          {body}",
+        dir.display(),
         log.display()
     );
     ConnectOptions {

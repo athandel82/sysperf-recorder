@@ -11,16 +11,21 @@ use clap::{CommandFactory, Parser, Subcommand, ValueEnum, value_parser};
 use crate::capture_session::{Activity, CaptureError, CaptureSession, check_target};
 use crate::clock::Clock;
 use crate::configuration::{Configuration, ConfigurationError, Host};
-use crate::device_connection::{ConnectionError, DeviceConnection, restart};
+use crate::device_connection::{ConnectionError, DeviceConnection, DltReceiver, restart};
 use crate::kpi_summary::{SummaryError, summarise};
 
 /// Connects to a device; [`crate::connect`] is the real one.
 pub type Connect<'a> = &'a dyn Fn(&Host) -> Result<Box<dyn DeviceConnection>, ConnectionError>;
 
+/// Gives the receiver of the DLT messages of a device; [`crate::dlt_receiver`] is the real one.
+pub type Dlt<'a> = &'a dyn Fn(&Host) -> Result<Box<dyn DltReceiver>, ConnectionError>;
+
 /// The device connection, clock and output streams a command uses.
 pub struct System<'a> {
     /// Connects to the configured device.
     pub connect: Connect<'a>,
+    /// Receives the DLT messages of the configured device.
+    pub dlt: Dlt<'a>,
     /// The time source.
     pub clock: &'a dyn Clock,
     /// Standard output.
@@ -58,6 +63,9 @@ enum Command {
         /// File on the device that fsread_stress reads; only for that scenario.
         #[arg(short, long)]
         file: Option<String>,
+        /// Record the DLT messages of the device with dlt-receive; only for startup.
+        #[arg(long)]
+        dlt: bool,
     },
     /// Calculate the KPI files of a recording and write them into its directory.
     Summary {
@@ -135,6 +143,14 @@ impl Scenario {
 pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
     let parsed = Arguments::try_parse_from(args).and_then(|arguments| {
         let activity = match &arguments.command {
+            Command::Test {
+                scenario,
+                dlt: true,
+                ..
+            } if *scenario != Scenario::Startup => {
+                let message = "--dlt is only for the scenario startup";
+                return Err(Arguments::command().error(ErrorKind::ArgumentConflict, message));
+            }
             Command::Test { scenario, file, .. } => scenario.activity(file.clone())?,
             Command::Summary { .. } => Activity::None,
         };
@@ -151,6 +167,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
                         config,
                         no_memory,
                         file: _,
+                        dlt,
                     },
             },
             activity,
@@ -161,6 +178,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
                 name: name.unwrap_or_else(|| scenario.default_recording_name().to_owned()),
                 time: time.map_or_else(|| scenario.default_time(), Duration::from_secs),
                 process_memory: !no_memory,
+                dlt,
             };
             run_scenario(&test, &config, &mut system)
         }
@@ -216,6 +234,8 @@ struct Test {
     time: Duration,
     /// Whether the snapshots hold the memory of the single processes.
     process_memory: bool,
+    /// Whether the DLT messages are recorded.
+    dlt: bool,
 }
 
 /// Records the phases of a scenario: a snapshot, the recording time with the activity of the
@@ -247,6 +267,9 @@ fn run_scenario(test: &Test, config: &Path, system: &mut System) -> Result<(), F
     let (connect, clock) = (system.connect, system.clock);
     let configuration = Configuration::load(config)?;
     let mut connection = connect(&configuration.host)?;
+    // Before the restart: a missing program must not cost one.
+    let receiver = test.dlt.then(|| (system.dlt)(&configuration.host));
+    let receiver = receiver.transpose()?;
     if test.scenario == Scenario::Startup {
         match &configuration.host {
             Host::Local => {
@@ -272,8 +295,9 @@ fn run_scenario(test: &Test, config: &Path, system: &mut System) -> Result<(), F
         clock,
     )?;
     let directory = session.directory().to_owned();
-    let recorded = session
-        .record_test_info()
+    let receiving = receiver.map_or(Ok(()), |receiver| session.receive_dlt(receiver));
+    let recorded = receiving
+        .and_then(|()| session.record_test_info())
         .and_then(|()| record_phases(&mut session, test));
     let recorded = session.close(recorded);
     // Printed after a failed recording too: the rows written so far are there.

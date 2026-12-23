@@ -38,3 +38,7 @@
 | host key | the key with which an SSH host proves who it is |
 | known_hosts | the file `~/.ssh/known_hosts`, which records the host keys the user trusts |
 | unknown SSH host | an SSH host for which known_hosts records no key |
+| DLT recording | writing the DLT messages of the device to the DLT file during a recording |
+| DLT message | a log message that the device's DLT daemon (Diagnostic Log and Trace) hands out |
+| DLT connection | the connection of `dlt-receive` to the DLT daemon; it is lost when `dlt-receive` ends before the program ends it, also when the daemon refused it |
+| DLT file | `Startup_Log.dlt` in the result directory |

@@ -55,6 +55,7 @@ Main features:
 - Host Keys: which SSH hosts are trusted.
 - ADB Connection: recording a device attached through adb.
 - Restart: starting the device again and waiting for it.
+- DLT Messages: receiving the log messages of the device.
 - Failures: device commands that do not complete.
 
 Terms: see the glossary.
@@ -184,6 +185,55 @@ TITLE: Device restart
 STATEMENT: When a restart is requested, the device connection shall restart the device and connect to it again.
 RATIONALE: The tester would have to restart the device by hand and would miss its first seconds.
 COMMENT: For SSH and ADB devices; the machine the program runs on is not restarted. The uptime of the device shows that it has restarted. Needs the right to run reboot. The Python tool waits 60 seconds and does not check.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: DLT Messages
+
+[REQUIREMENT]
+UID: REQ-CON-015
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-DLT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: DLT messages
+STATEMENT: When DLT recording is requested, the device connection shall write the DLT messages of the device to the DLT file until the recording ends.
+RATIONALE: The tester could not see what the software of the device did while a load was recorded.
+COMMENT: Option --dlt of the scenario startup; the DLT file is Startup_Log.dlt in the result directory, as in the Python tool. Uses the program dlt-receive of the machine the program runs on. An SSH device is asked at port 3490 of host.name, an ADB device through a port that adb forwards.
+
+[REQUIREMENT]
+UID: REQ-CON-016
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-DLT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Late DLT daemon
+STATEMENT: If the DLT connection is lost before a DLT message has been received, the device connection shall connect to the DLT daemon again.
+RATIONALE: On a starting device the daemon can start later than the login, and the messages of the startup would be missing.
+COMMENT: A refused connection counts as lost. Tried again after a sample of the recording time.
+
+[REQUIREMENT]
+UID: REQ-CON-017
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-DLT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Lost DLT connection
+STATEMENT: If the DLT connection is lost after a DLT message has been received, the device connection shall fail with an error naming the device and the cause.
+RATIONALE: The tester would take the missing messages for a silent device.
+COMMENT: The recording ends there and keeps its rows, as after a failed sample.
+
+[REQUIREMENT]
+UID: REQ-CON-018
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-DLT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: No DLT message
+STATEMENT: If no DLT message has been received when the recording ends, the device connection shall fail with an error naming the device.
+RATIONALE: The tester would find an empty file after a recording reported as good.
+COMMENT: The error also gives the cause of the last lost DLT connection, if there was one. The CSV files are complete.
 
 [[/SECTION]]
 

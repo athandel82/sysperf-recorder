@@ -11,5 +11,5 @@ Component cards are in [components/](components/). A component imports only laye
 | Foundation | [configuration](components/configuration.md), [proc_data](components/proc_data.md), [interrupt](components/interrupt.md) | Settings; parsing and calculation of `/proc` text; signals |
 
 The library (`src/lib.rs`) re-exports each interface. The binary (`src/main.rs`) only builds a `System`
-from the real connection, clock, standard output and standard error, registers the interrupt signals, calls `run` and
+from the real connection, DLT receiver, clock, standard output and standard error, registers the interrupt signals, calls `run` and
 exits.

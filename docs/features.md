@@ -9,6 +9,7 @@ Record how a device behaves during a test.
 | ID | Sub-feature | Status | Capabilities | Surfaces |
 |---|---|---|---|---|
 | `FEAT-SYSPERF-RECORD-SCENARIO` | Scenarios | Experimental | run a named scenario for a given time; record a device from its start; find its results; see what was recorded and how it ended; compare the recording with `top`; put a load on the storage | `test`, `--file`, `testinfo.yaml`, `test.log`, `top.txt` |
+| `FEAT-SYSPERF-RECORD-DLT` | DLT recording | Experimental | keep the DLT messages of a device while it starts | `--dlt`, `Startup_Log.dlt` |
 | `FEAT-SYSPERF-RECORD-CPU` | CPU recording | Experimental | record the CPU counters and idle share over time | `sysStat.csv` |
 | `FEAT-SYSPERF-RECORD-MEMORY` | Memory recording | Experimental | record the memory use of the device over time | `sysMem.csv` |
 | `FEAT-SYSPERF-RECORD-PROCESS` | Process recording | Experimental | see what each process used over time; find the library that uses memory | `sysProc.csv`, `sysSmaps.csv`, `--no-memory` |

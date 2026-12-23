@@ -3,7 +3,9 @@
 use std::io;
 use std::process::ExitCode;
 
-use sysperf_recorder::{ConnectOptions, Interrupt, System, SystemClock, connect, run};
+use sysperf_recorder::{
+    ConnectOptions, Interrupt, System, SystemClock, connect, dlt_receiver, run,
+};
 
 fn main() -> ExitCode {
     let interrupt = match Interrupt::on_signals() {
@@ -21,6 +23,7 @@ fn main() -> ExitCode {
         std::env::args_os(),
         System {
             connect: &|host| connect(host, &options),
+            dlt: &|host| dlt_receiver(host, &options),
             clock: &SystemClock::new(interrupt),
             out: &mut io::stdout(),
             err: &mut io::stderr(),

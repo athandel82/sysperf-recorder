@@ -72,7 +72,7 @@ TEST_LEVELS: integration
 TITLE: Scenario run
 STATEMENT: When the test command is given, the command line shall record the named scenario under the given recording name and for the given recording time.
 RATIONALE: Without it a tester cannot tell recordings apart or fit them to a test.
-COMMENT: -n/--name defaults to the scenario name in capitals, -t/--time to 360 seconds, or 40 for short, -c/--config to config.yaml in the current directory. Scenarios: base_load, short, startup, top_compare, fsread_stress. -f/--file names the file fsread_stress reads.
+COMMENT: -n/--name defaults to the scenario name in capitals, -t/--time to 360 seconds, or 40 for short, -c/--config to config.yaml in the current directory. Scenarios: base_load, short, startup, top_compare, fsread_stress. -f/--file names the file fsread_stress reads. --dlt records the DLT messages too, for startup.
 
 [REQUIREMENT]
 UID: REQ-CLI-004

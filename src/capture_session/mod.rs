@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::clock::Clock;
-use crate::device_connection::{ConnectionError, DeviceConnection};
+use crate::device_connection::{ConnectionError, DeviceConnection, DltReceiver};
 use crate::interrupt::Interrupted;
 use crate::proc_data::{
     CpuSample, LibraryMemory, MemorySample, ProcDataError, ProcessMemory, ProcessSample,
@@ -89,6 +89,9 @@ const RESULT_FILES: [&str; 6] = [
     "test.log",
 ];
 
+/// The DLT messages, named as by the Python tool.
+const DLT_FILE: &str = "Startup_Log.dlt";
+
 /// The columns all CSV files start with: `host_time` to `idle_proc`.
 const LEADING_COLUMNS: usize = 5;
 
@@ -132,6 +135,8 @@ pub struct CaptureSession<'a> {
     smaps: CsvFile,
     /// `top.txt`, once a comparison with top has started.
     top: Option<BlockFile>,
+    /// Receives the DLT messages, once that has started.
+    dlt: Option<Box<dyn DltReceiver>>,
     log: RecordingLog,
     marker: String,
     previous: Option<CpuSample>,
@@ -226,6 +231,7 @@ impl<'a> CaptureSession<'a> {
             processes,
             smaps,
             top: None,
+            dlt: None,
             log,
             marker: String::new(),
             previous: None,
@@ -278,6 +284,18 @@ impl<'a> CaptureSession<'a> {
         fs::write(&path, text).map_err(file_error(&path))
     }
 
+    /// Receives the DLT messages of the device with `receiver` into `Startup_Log.dlt` until
+    /// [`CaptureSession::close`].
+    ///
+    /// # Errors
+    ///
+    /// [`CaptureError::Connection`] when that cannot be started.
+    pub fn receive_dlt(&mut self, mut receiver: Box<dyn DltReceiver>) -> Result<(), CaptureError> {
+        let started = receiver.start(&self.directory.join(DLT_FILE));
+        self.dlt = Some(receiver);
+        Ok(started?)
+    }
+
     /// Takes a CPU sample and a memory sample every 4 seconds, and a process sample every 20
     /// seconds from the tenth on, until `time` has passed, and runs `activity` in between. Samples
     /// and activity run one after the other; a sample that is late skips the times that passed
@@ -301,8 +319,8 @@ impl<'a> CaptureSession<'a> {
     ///
     /// # Errors
     ///
-    /// [`CaptureError`] when a sample or the activity fails; the recording ends there and keeps its
-    /// rows.
+    /// [`CaptureError`] when a sample or the activity fails, or the DLT connection is lost after a
+    /// message or cannot be made again; the recording ends there and keeps its rows.
     pub fn record_cyclic(
         &mut self,
         time: Duration,
@@ -338,6 +356,9 @@ impl<'a> CaptureSession<'a> {
             } else {
                 Some(self.record_sample()?)
             };
+            if let Some(dlt) = &mut self.dlt {
+                dlt.check()?;
+            }
             // Before the activity: a time that the activity runs over is still due, and taken late.
             let skipped = schedule.advance(passed(self.clock), time);
             self.note_skipped(skipped, files)?;
@@ -479,9 +500,14 @@ impl<'a> CaptureSession<'a> {
     ///
     /// # Errors
     ///
-    /// The error of `outcome`; else [`CaptureError::File`] when the log cannot be written.
+    /// The error of `outcome`; else [`CaptureError::Connection`] when receiving the DLT messages
+    /// failed or cannot be ended; else [`CaptureError::File`] when a result file is missing or the
+    /// log cannot be written.
     pub fn close(mut self, outcome: Result<(), CaptureError>) -> Result<(), CaptureError> {
-        let outcome = outcome.and_then(|()| self.check_files());
+        let stopped = self.dlt.as_mut().map_or(Ok(()), |dlt| dlt.stop());
+        let outcome = outcome
+            .and(stopped.map_err(Into::into))
+            .and_then(|()| self.check_files());
         let logged = match &outcome {
             Ok(()) => self.note(Level::Info, "Recording ended"),
             Err(error) => self.note(Level::Error, &format!("Recording failed: {error}")),

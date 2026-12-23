@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod adb;
+pub mod dlt;
 pub mod kpi;
 pub mod ssh_server;
 
@@ -17,7 +18,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use sysperf_recorder::{
-    Clock, Connect, ConnectionError, DeviceConnection, Host, Interrupted, System, run,
+    Clock, Connect, ConnectionError, DeviceConnection, Dlt, Host, Interrupted, System, run,
 };
 
 /// A clock that only moves when it is told to.
@@ -309,6 +310,21 @@ pub fn fake_program(dir: &Path, name: &str, body: &str) -> PathBuf {
 
 /// Runs the program with `args` as they are, without the program name.
 pub fn run_args(args: &[&str], connect: Connect, clock: &FakeClock) -> (u8, String, String) {
+    run_dlt(
+        args,
+        connect,
+        &|_| panic!("no DLT messages are asked for"),
+        clock,
+    )
+}
+
+/// As [`run_args`], with the source of the DLT messages.
+pub fn run_dlt(
+    args: &[&str],
+    connect: Connect,
+    dlt: Dlt,
+    clock: &FakeClock,
+) -> (u8, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
     let args = std::iter::once("sysperf-recorder")
@@ -318,6 +334,7 @@ pub fn run_args(args: &[&str], connect: Connect, clock: &FakeClock) -> (u8, Stri
         args,
         System {
             connect,
+            dlt,
             clock,
             out: &mut out,
             err: &mut err,
