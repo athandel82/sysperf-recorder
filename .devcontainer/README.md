@@ -87,10 +87,12 @@ The environment includes a firewall script (`init-firewall.sh`) that restricts n
 
 ### Enabling the Firewall
 
-By default, the firewall is prepared but not active. To activate it, uncomment the following line in `devcontainer.json`:
+By default, the firewall is prepared but not active. To activate it, append the script to the existing
+`postStartCommand` in `devcontainer.json` (do not uncomment the line above it: a second key of that name would be
+ignored). The `;` starts the firewall even when the price list refresh before it fails:
 
 ```json
-"postStartCommand": "sudo /usr/local/bin/init-firewall.sh"
+"postStartCommand": "rm -rf ~/.cache/ccusage/http-cache && npx ccusage session --json > /dev/null; sudo /usr/local/bin/init-firewall.sh"
 ```
 
 ## Rust Development

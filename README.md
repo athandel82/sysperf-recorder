@@ -21,7 +21,7 @@ It runs on Linux. There is no package, so build it in a copy of this repository:
 cargo build --release
 ```
 
-That needs a Rust toolchain ([rustup](https://rustup.rs); built with Rust 1.100) and a C compiler. The program is then
+That needs a current stable Rust toolchain ([rustup](https://rustup.rs)) and a C compiler. The program is then
 `target/release/sysperf-recorder` and needs no Python. `cargo run --release --` in the examples below builds and starts
 it in one step; with the built program write its path instead. What else a feature needs (`adb`, `dlt-receive`) stands
 in its section.

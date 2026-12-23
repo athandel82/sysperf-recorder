@@ -107,7 +107,7 @@ impl Scenario {
     /// The recording time without `-t`.
     ///
     /// @satisfies: REQ-CLI-005 -- trigger "the scenario short is given without a recording time",
-    ///     response "record base_load for 40 seconds"
+    ///     response "for 40 seconds"
     fn default_time(self) -> Duration {
         Duration::from_secs(match self {
             Self::BaseLoad | Self::Startup | Self::TopCompare | Self::FsreadStress => 360,

@@ -4,8 +4,9 @@ use super::csv_table::Row;
 use super::{by_phase, text_table};
 
 /// The counters that add up to the CPU time besides `idle`, from the bottom of the plot up, and
-/// whether every kernel has them; the field of one an old kernel lacks is empty. `guest` and
-/// `guest_nice` are left out: the kernel counts them in `user` and `nice` too.
+/// whether every kernel has them. The `sysStat.csv` field of one an old kernel lacks is empty and
+/// is read as 0. `guest` and `guest_nice` are left out: the kernel counts them in `user` and `nice`
+/// too.
 const BUSY: [(&str, bool); COUNTERS] = [
     ("system", true),
     ("user", true),

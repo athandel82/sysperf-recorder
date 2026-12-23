@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use super::processes::{CLOCK_TICKS, Process, ProcessRow, busiest};
 use super::text_table;
 
-/// The CPU time a process used from the start of the device, within a startup window.
+/// The CPU time a process used from its own start to its last sample in a startup window, and that
+/// time as a load over the device's uptime at the window's last sample.
 #[derive(Debug, PartialEq)]
 pub(super) struct StartupLoad {
     pid: u64,
