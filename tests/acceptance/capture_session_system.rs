@@ -8,9 +8,8 @@ use rustix::process::Signal;
 use sysperf_recorder::{Clock, ConnectionError, DeviceConnection, Host};
 use tempfile::TempDir;
 
-#[path = "support/program.rs"]
-mod program;
-mod support;
+use crate::program;
+use crate::support;
 
 use program::{Program, first_in_path, until};
 use support::{

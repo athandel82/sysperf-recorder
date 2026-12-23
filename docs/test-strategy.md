@@ -2,13 +2,15 @@
 
 **Status:** Proposed
 
-Unit, component, property, acceptance and end-to-end tests exist. Four test targets carry no requirement link: `tests/parity_system.rs` checks a whole recording
-against the Python tool's file names and column names, with a new and an old kernel; `tests/scenarios_system.rs` runs the built program with each
-scenario over a local, an SSH and an ADB connection; `tests/kpi_system.rs` compares every line of every KPI file of two
-recordings, with a new kernel on 4 cores and an old one on 2, with values calculated by hand; `tests/e2e/` records this
-machine with the built program over a local connection, keeps one core busy meanwhile and checks the KPI files against
-its own readings of `/proc`. It needs only this machine, about 15 seconds, and touches nothing outside it. A folder or file marked "planned" is created with its first test; planned folders are named
-relative to `tests/`.
+Unit, component, property, integration, acceptance and end-to-end tests exist. Acceptance tests carry a requirement link
+and lie in `tests/acceptance/`; unlinked edge cases of the same entry point stay beside them. The integration tests in
+`tests/integration/` run whole recordings: `parity_system.rs` checks one against the Python tool's file names and column
+names, with a new and an old kernel; `scenarios_system.rs` runs the built program with each scenario over a local, an
+SSH and an ADB connection; `kpi_system.rs` compares every line of every KPI file of two recordings, with a new kernel on
+4 cores and an old one on 2, with values calculated by hand. `tests/e2e/` records this machine with the built program
+over a local connection, keeps one core busy meanwhile and checks the KPI files against its own readings of `/proc`. It
+needs only this machine, about 15 seconds, and touches nothing outside it. A folder or file marked "planned" is created
+with its first test; planned folders are named relative to `tests/`.
 
 ## Test levels and entry points
 
@@ -16,14 +18,17 @@ relative to `tests/`.
 |---|---|---|---|
 | Unit | `src/` (`#[cfg(test)] mod tests`) | one domain function | `cargo test` |
 | Component | `tests/component/` | the component's public interface | `cargo test` |
-| Multi-component | planned: `multi_component/` | `run(args)` of the library, or the built binary | `cargo test` |
-| Acceptance | top level of `tests/` (`<spec>_system.rs`; planned: `<spec>_component.rs`) | as for its kind | `cargo test` |
-| E2E | `e2e/` (`#[ignore]`) | the binary on a real system | on demand and in the audit gate, `cargo test -- --ignored` |
+| Integration | `tests/integration/` | `run(args)` of the library, or the built binary | `cargo test` |
+| Acceptance | `tests/acceptance/` (`<spec>_system.rs`; planned: `<spec>_component.rs`) | as for its kind | `cargo test` |
+| E2E | `tests/e2e/` (`#[ignore]`) | the binary on a real system | on demand and in the audit gate, `cargo test -- --ignored` |
 | Property | `tests/property/` | the public parsers on generated texts | `cargo test` |
 | Fuzz (optional) | planned: `fuzz/` | the entry point under mutated seed inputs | not planned until there is an input |
 | Compat (optional) | planned: `compat/` | the reader of a format another tool owns | not planned until there is one |
 
-Each level's subfolder is one Cargo test target through its `main.rs`; `tests/support/` holds the shared fakes.
+In `component/`, `property/` and `e2e/` the folder is one Cargo test target through its `main.rs`. The acceptance
+tests are one target, `tests/acceptance.rs`; each integration file has a target of its name, `tests/<name>.rs`. These
+root files only name the modules: a new file needs its line there, or it never runs. They lie beside `tests/support/`,
+which holds the shared fakes, and include it by one path, so that coverage does not count the support code once more.
 
 A property test states a rule that holds for every text and tries it on generated ones. Its seed is fixed, so every run
 tries the same texts, and it writes no regression file: a text that once failed becomes a row of a unit test.
@@ -36,7 +41,7 @@ tries the same texts, and it writes no regression file: a text that once failed 
 | Device | `System::connect` (`Connect`), giving a `DeviceConnection` | `FakeDevice` in `tests/support/mod.rs`; `device_output` there answers as a healthy device and panics on a command the program is not known to run |
 | SSH host | its address in the configuration, and `ConnectOptions` passed to `connect` (SSH files, time limits) | `SshServer` in `tests/support/ssh_server.rs`, in the test process on a free port of `127.0.0.1` |
 | ADB device (the `adb` program) | `ConnectOptions::adb`, passed to `connect` | `fake_adb` in `tests/support/adb.rs`: a shell script that notes its arguments and by default runs the device command with `sh` |
-| Programs of the device, for the built program | `PATH` and `HOME` of the program | scripts that `tests/scenarios_system.rs` writes with `fake_program` and puts first in `PATH`: `cat` (answers the uptime), `reboot`, `top`, `sync`, `tee`, `dd`, `fake_adb` and, with `--dlt`, `fake_dlt`; its `SshServer` runs the commands with that `PATH`. No test runs a real `reboot` or drops the page cache |
+| Programs of the device, for the built program | `PATH` and `HOME` of the program | scripts that `tests/integration/scenarios_system.rs` writes with `fake_program` and puts first in `PATH`: `cat` (answers the uptime), `reboot`, `top`, `sync`, `tee`, `dd`, `fake_adb` and, with `--dlt`, `fake_dlt`; its `SshServer` runs the commands with that `PATH`. No test runs a real `reboot` or drops the page cache |
 | DLT daemon (the `dlt-receive` program) | `System::dlt`, and `ConnectOptions::dlt_receive` passed to `dlt_receiver` | `fake_dlt` in `tests/support/dlt.rs`: a shell script that notes its arguments and then runs the body of the test |
 | Clock | `System::clock` (`Clock`) | `FakeClock` in `tests/support/mod.rs` |
 | Signals | `ConnectOptions::interrupt` and `SystemClock::new` | `Interrupt::trigger`; a real signal to the built program, which `tests/support/program.rs` runs, or to the test process after `Interrupt::on_signals` |
@@ -50,7 +55,7 @@ trait, passed in by the caller, with its fake in `tests/support/`.
 |---|---|---|
 | unit | 0.1 s | 60 s for all levels, build excluded |
 | component, property | 1 s | (shared) |
-| multi-component, acceptance | 5 s | (shared) |
+| integration, acceptance | 5 s | (shared) |
 
 The budgets are proposals; nothing enforces them yet.
 
@@ -69,7 +74,7 @@ The budgets are proposals; nothing enforces them yet.
 This repository holds no check of the floor. The workspace it is developed in measures line coverage with the tests
 before a commit, and fails below a floor.
 
-- Measured levels: unit, component, property, acceptance, and multi-component once it exists.
+- Measured levels: unit, component, property, integration and acceptance.
   End-to-end tests are not measured: they are left out of the coverage build (`#![cfg(not(coverage))]`).
 - Floors: 96.5 percent of lines with the test files counted, 98 percent of the lines of `src/` alone (its unit tests
   included), both measured with `cargo llvm-cov`.

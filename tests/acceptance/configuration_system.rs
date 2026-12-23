@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use sysperf_recorder::{ConnectionError, DeviceConnection, Host};
 use tempfile::TempDir;
 
-mod support;
+use crate::support;
 
 use support::{FakeClock, FakeDevice, directories, run_args, run_config, sample};
 

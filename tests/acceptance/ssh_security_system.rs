@@ -6,7 +6,7 @@ use std::path::Path;
 use russh::keys::{Algorithm, EcdsaCurve, HashAlg};
 use tempfile::TempDir;
 
-mod support;
+use crate::support;
 
 use support::Outcome;
 use support::ssh_server::{PASSWORD, Setup, SshServer, new_key, options, ssh_dir, write_ssh_file};

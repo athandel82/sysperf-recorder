@@ -17,9 +17,8 @@ use sysperf_recorder::{
 };
 use tempfile::TempDir;
 
-#[path = "support/program.rs"]
-mod program;
-mod support;
+use crate::program;
+use crate::support;
 
 use program::{Program, first_in_path, until};
 use support::adb::{HEALTHY, calls, fake_adb};

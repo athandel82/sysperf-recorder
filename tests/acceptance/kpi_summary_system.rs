@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-mod support;
+use crate::support;
 
 use support::kpi::{
     Listed, PLOT_FILES, Picture, device_a_samples, fields, is_kpi_file, picture, record_scenario,
