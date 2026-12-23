@@ -29,6 +29,8 @@
 | used memory | `MemTotal` minus `MemFree` |
 | really used memory | `MemTotal` minus `MemAvailable`; on a kernel without `MemAvailable`, minus `MemFree`, `Buffers` and `Cached`, plus `Shmem` |
 | process load | CPU time (`utime` + `stime`) a process used between the first and the last process sample that lists it, in percent of the time between them; 100 % is one core |
+| startup window | the first 60 or the first 120 seconds of the device's uptime, both ends included |
+| startup load | CPU time (`utime` + `stime`) a process used from its start to the last process sample of a startup window that lists it, in percent of the uptime of the last process sample of that window; 100 % is one core |
 | process memory | `Total` added up over the libraries of a process |
 | heap memory | the memory of the library `[heap]` of a process |
 | anonymous memory | the memory of the library `[anonymous]` of a process |

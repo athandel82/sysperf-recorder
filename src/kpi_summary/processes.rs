@@ -7,7 +7,7 @@ use super::text_table;
 
 /// Clock ticks per second of the times in `/proc`: `USER_HZ`, which the kernel gives user space
 /// whatever its own rate is.
-const CLOCK_TICKS: f64 = 100.0;
+pub(super) const CLOCK_TICKS: f64 = 100.0;
 
 /// The most processes that are listed, as many as the Python tool lists.
 const LISTED: usize = 20;
@@ -32,12 +32,12 @@ pub(super) struct Process {
 pub(super) struct ProcessRow {
     pub(super) snapshot: Snapshot,
     /// Seconds since the device started.
-    uptime: f64,
+    pub(super) uptime: f64,
     pub(super) process: Process,
     pub(super) name: String,
     /// CPU time in clock ticks.
-    user: u64,
-    system: u64,
+    pub(super) user: u64,
+    pub(super) system: u64,
 }
 
 /// The CPU time a process used between the first and the last process sample that lists it.
@@ -133,10 +133,15 @@ pub(super) fn process_loads(rows: &[ProcessRow]) -> Vec<ProcessLoad> {
             })
         })
         .collect();
-    // The sort is stable.
-    loads.sort_by(|one, other| other.load.total_cmp(&one.load));
-    loads.truncate(LISTED);
+    busiest(&mut loads, |load| load.load);
     loads
+}
+
+/// Keeps the [`LISTED`] highest loads, the highest first; equal ones stay in their order.
+pub(super) fn busiest<T>(loads: &mut Vec<T>, load: impl Fn(&T) -> f64) {
+    // The sort is stable.
+    loads.sort_by(|one, other| load(other).total_cmp(&load(one)));
+    loads.truncate(LISTED);
 }
 
 /// The content of `KPI_ProcTop.txt`.

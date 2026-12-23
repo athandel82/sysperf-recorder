@@ -5,8 +5,8 @@ Records performance data of Linux devices. Successor of the Python tool `perf_ca
 What works today: the scenarios `base_load`, `short`, `startup`, `top_compare` and `fsread_stress` record the **CPU counters, the
 memory, the processes and the memory of each process per library**, of **the machine the program runs on** or of **a
 device reached over SSH or ADB**.
-The command `summary` calculates the **CPU load, the memory usage and the process KPIs** of a recording. The startup KPIs
-and the plots are not there yet.
+The command `summary` calculates the **CPU load, the memory usage, the process KPIs and the startup KPIs** of a recording.
+The plots are not there yet.
 
 ## Use
 
@@ -95,8 +95,8 @@ cargo run --release -- test startup -n BOOT
 the recording name and that it can write to `result_dir` first.
 
 The program then tries every second to connect again. The recording starts as soon as the device answers and its uptime
-shows that it has restarted. The seconds before SSH or `adb` answers are in no recording; the column `uptime` shows how
-many are missing.
+shows that it has restarted. The seconds before SSH or `adb` answers are in no recording; the column `uptime` of the
+first row of `sysStat.csv` shows how many are missing.
 
 The recording fails, without a result directory, when
 
@@ -111,7 +111,8 @@ With `connection: local` **this machine is not restarted**: the recording starts
 says so. To record the startup of this machine, have it start the program when it boots. An SSH host is always
 restarted, even if its `name` (default `localhost`) is this machine.
 
-The snapshot `Test_Start` holds no process memory, because reading it would slow the startup. Of the KPI files,
+The snapshot `Test_Start` holds no process memory, because reading it would slow the startup. Of the [KPI files](#summary),
+`KPI_StartupTop_60.txt` and `KPI_StartupTop_120.txt` say which processes used the most CPU time while the device started.
 `KPI_CpuLoad.txt`, `KPI_MemoryUsage.txt` and `KPI_ProcTop.txt` mean the same as for the other scenarios; the
 `KPI_MemoryTop_*.txt` files have one snapshot, so their `End` and `Delta` are `NaN`.
 
@@ -308,6 +309,34 @@ The values are the differences between the first and the last process sample tha
 seconds (`uptime`) between them. A process is its ID and start time. Processes in one sample only, or without CPU time
 between the two, are not listed, so the file can hold only its column names. CPU time used before the first sample of a
 process is not counted. To check a value: (`utime` + `stime` of the last row − of the first) / 100 / seconds × 100.
+
+`KPI_StartupTop_60.txt` and `KPI_StartupTop_120.txt` list the 20 processes that used the most CPU time in the first 60 and
+in the first 120 seconds after the device started (`uptime` 60.00 or 120.00 included), the highest first, equal ones by ID
+and start time:
+
+| Column | Meaning |
+|---|---|
+| `PID` | process ID |
+| `Command` | the last name of the process within the window, written as in `KPI_ProcTop.txt` |
+| `Age_Seconds` | age of the process in the first process sample that lists it: its `uptime` − `starttime` / 100 seconds, at least 0 |
+| `StartTime_Ticks` | when the process started, in clock ticks of 1/100 s since the device started |
+| `CPU_%` | startup load: CPU time from the start of the process, in percent of one core over the time from boot to `Uptime_Seconds`; up to 100 per core |
+| `TotalTime_Ticks` | `utime` + `stime` in the last process sample of the window that lists the process, in clock ticks |
+| `Uptime_Seconds` | `uptime` in seconds of the last process sample of the window, the same in every row: how far the values reach |
+
+A file is written when the recording holds a process sample in its window, whatever the scenario; else it is neither
+written nor printed. A recording that begins long after the device started gets neither. Processes without CPU time are
+not listed, so a file can hold only its column names. All processes share the divisor, so one started late in the window
+does not lead the list for a short burst. A process that ended within the window is listed with the values of the last
+sample that lists it.
+
+To check a value: in `sysProc.csv`, take the last row of the process (`pid` and `starttime`) with an `uptime` within the
+window, and the highest `uptime` within the window of any row: (`utime` + `stime`) / 100 / that `uptime` × 100.
+
+The limits: a process that starts and ends between two samples is not seen, and CPU time after the last sample of a process
+that ended is missing. Samples come every 20 seconds, so the values can end well before the end of the window;
+`Uptime_Seconds` says where. If the device restarts during the recording, the startup files count only the samples before
+the restart. `KPI_ProcTop.txt` does not have this rule.
 
 The five `KPI_MemoryTop_*.txt` files compare the first with the last snapshot of the recording (`Test_Start` and
 `Test_End`), one row for each process, ordered by ID:

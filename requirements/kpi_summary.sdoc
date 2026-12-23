@@ -51,7 +51,7 @@ Used by: the command line; testers read the files.
 
 Main features:
 - System KPIs: the CPU load and the memory usage of each phase.
-- Process KPIs: the busiest processes and the memory of each process.
+- Process KPIs: the busiest processes, over the recording and during the startup, and the memory of each process.
 - Unusable Recordings: when nothing is calculated.
 
 Terms: see the glossary.
@@ -112,6 +112,17 @@ TITLE: Busiest processes
 STATEMENT: The KPI summary shall list in KPI_ProcTop.txt the 20 processes with the highest process load in a recording.
 RATIONALE: The tester could not tell which process made the device busy.
 COMMENT: The term process load is defined in the glossary; it can exceed 100 % for a process with several threads. Processes without load are left out. The Python tool gives values 100 times too high.
+
+[REQUIREMENT]
+UID: REQ-KPI-009
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Busiest processes of the startup
+STATEMENT: When a recording holds process samples of a startup window, the KPI summary shall list in the KPI_StartupTop file of that window the 20 processes with the highest startup load.
+RATIONALE: The tester could not tell which process makes the device slow to start.
+COMMENT: KPI_StartupTop_60.txt and KPI_StartupTop_120.txt. The terms startup window and startup load are defined in the glossary. Processes without CPU time are left out. The Python tool counts the window from the first sample and lists the youngest processes.
 
 [REQUIREMENT]
 UID: REQ-KPI-007

@@ -8,9 +8,11 @@
 - **Collaborators** — none
 - **External packages** — `thiserror`
 - **Decisions**
-  - Pure calculation (`cpu`, `memory`, `processes`, `process_memory`) under a service layer that reads and writes.
+  - Pure calculation (`cpu`, `memory`, `processes`, `startup`, `process_memory`) under a service layer that reads and writes.
   - Columns are found by name, and of two columns of one name the last counts — `sysStat.csv` has `idle` twice, the counter is the second.
   - The clock tick of the times in `/proc` is 1/100 s, a constant of the kernel's interface (`USER_HZ`) — nothing has
     to be recorded for it.
   - A process is its ID and start time — the system reuses IDs, and a process can change its name.
+  - The startup KPIs go by the uptime, not by the scenario — a recording does not say its scenario, and a machine
+    recorded from its start gives the same values.
   - All KPIs are calculated before a file is written — an error leaves no half summary.

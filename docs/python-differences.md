@@ -1,7 +1,7 @@
 # Differences from the Python tool `perf_capture`
 
 This list covers the functions ported so far: the `test` command with all five scenarios (`base_load`, `short`, `startup`, `top_compare` and `fsread_stress`), the configuration file, the SSH
-connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory and process KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device. `startup` was tested only against fake devices; no real device was restarted.
+connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory, process and startup KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device. `startup` was tested only against fake devices; no real device was restarted.
 
 | Difference | Reason |
 |---|---|
@@ -53,7 +53,7 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | Kernel threads and zombies are not asked for their memory | they have none of their own |
 | `idle_proc` of `sysSmaps.csv` is the idle share since the previous snapshot, empty in the first | Python gives the average since boot, not divided by the number of cores |
 | In a snapshot the process sample is taken before the process memory sample | the memory rows need its names; Python's `Test_Start` reads the memory first |
-| `test` does not write the summary files; the command `summary` writes them. The startup files and the plots are missing so far | the rest of the summary is not ported yet |
+| `test` does not write the summary files; the command `summary` writes them. The plots are missing so far | the rest of the summary is not ported yet |
 | The CPU load of a KPI file is 100 minus `idle_proc`, which is divided by the number of cores | Python's idle share gives values such as -1824 % |
 | The mean CPU load is weighted by the length of the intervals | a skipped sample makes an interval longer, which must count for the time it covers |
 | `CpuLoad2.mean` counts `nice` and `steal` | both are CPU time that is not idle |
@@ -74,6 +74,13 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | An empty `Total` or `Anonymous` makes the value of that process and snapshot `NaN` | a sum without the missing part would be too small |
 | A memory file without a process to list holds only its column names | Python writes no file then |
 | White space in a process name is `_` in the KPI files, an empty name `-` | the columns of the text table would shift |
+| The window of a `KPI_StartupTop` file is the first 60 or 120 seconds of the device's uptime, up to its first restart in the recording | startup means boot; Python counts from the first sample |
+| The startup files list the processes with the highest startup load, ordered by it | Python lists the 20 youngest at a sample, whatever they used, which hides the busy ones |
+| Processes without CPU time are not in the startup files | they do not make the startup slow |
+| A process of a startup file is its ID and start time, listed under its last name within the window | as in `KPI_ProcTop.txt`, the system reuses IDs |
+| The startup files have the columns `CPU_%`, `TotalTime_Ticks` and `Uptime_Seconds` in addition | they say what was used, and how far into the window the values reach |
+| `Age_Seconds` of a startup file is never below 0 | the uptime is read before the processes, so a process can seem to start after it |
+| A startup file is not written without a process sample in its window | it would hold nothing about the startup |
 | `-r/--relative` is not offered | in Python it changes only the plots |
 | The `-m/--memory` option is not offered | it has no effect in Python |
 | One connection reads the samples in turn, so a slow process sample can delay or skip CPU samples | Python uses a second thread |

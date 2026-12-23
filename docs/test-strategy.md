@@ -2,9 +2,10 @@
 
 **Status:** Proposed
 
-Unit, component, property and acceptance tests exist. Two test targets carry no requirement link: `tests/parity_system.rs` checks a whole recording
+Unit, component, property and acceptance tests exist. Three test targets carry no requirement link: `tests/parity_system.rs` checks a whole recording
 against the Python tool's file names and column names, with a new and an old kernel; `tests/scenarios_system.rs` runs the built program with each
-scenario over a local, an SSH and an ADB connection. A folder or file marked "planned" is created with its first test; planned folders are named
+scenario over a local, an SSH and an ADB connection; `tests/kpi_system.rs` compares every line of every KPI file of two
+recordings, with a new kernel on 4 cores and an old one on 2, with values calculated by hand. A folder or file marked "planned" is created with its first test; planned folders are named
 relative to `tests/`.
 
 ## Test levels and entry points

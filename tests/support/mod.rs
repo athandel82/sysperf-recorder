@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod adb;
+pub mod kpi;
 pub mod ssh_server;
 
 use std::cell::{Cell, RefCell};

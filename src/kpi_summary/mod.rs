@@ -5,6 +5,7 @@ mod csv_table;
 mod memory;
 mod process_memory;
 mod processes;
+mod startup;
 mod text_table;
 
 use std::fs;
@@ -16,9 +17,16 @@ use csv_table::CsvTable;
 use memory::{MemoryRow, memory_usages};
 use process_memory::{LibraryRow, Processes};
 use processes::{ProcessRow, process_loads};
+use startup::startup_loads;
 
 /// The program name in the first line of a `test.log` of this program.
 const PROGRAM: &str = "sysperf-recorder";
+
+/// The files about the startup, each with its window: seconds of the device's uptime.
+const STARTUP_WINDOWS: [(&str, f64); 2] = [
+    ("KPI_StartupTop_60.txt", 60.0),
+    ("KPI_StartupTop_120.txt", 120.0),
+];
 
 /// A recording cannot be summarised.
 #[derive(Debug, thiserror::Error)]
@@ -64,6 +72,11 @@ pub fn summarise(directory: &Path) -> Result<Vec<PathBuf>, SummaryError> {
     let usage = memory::table(&memory_usages(&samples));
     let samples = CsvTable::read(&directory.join("sysProc.csv"))?.rows(ProcessRow::read)?;
     let top = processes::table(&process_loads(&samples));
+    // No file for a window without a sample.
+    let startup = STARTUP_WINDOWS.iter().filter_map(|&(name, window)| {
+        let loads = startup_loads(&samples, window)?;
+        Some((name, startup::table(&loads)))
+    });
     let processes = Processes::of(&samples);
     // Without a row when the process memory was left out of the recording.
     let libraries = CsvTable::read(&directory.join("sysSmaps.csv"))?
@@ -74,6 +87,7 @@ pub fn summarise(directory: &Path) -> Result<Vec<PathBuf>, SummaryError> {
         ("KPI_ProcTop.txt", top),
     ]
     .into_iter()
+    .chain(startup)
     .chain(process_memory::tables(&libraries, &processes))
     .map(|(name, text)| {
         let path = directory.join(name);

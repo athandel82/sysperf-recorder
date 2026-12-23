@@ -8,11 +8,16 @@ use tempfile::TempDir;
 
 mod support;
 
-use support::{FakeClock, FakeDevice, lines_of, process_sample, record, run_args};
+use support::kpi::{Listed, fields, record_scenario, rows_of, smaps, stat_lines, summary};
+use support::{FakeClock, FakeDevice, lines_of, process_sample, record};
 
 const CPU: &str = "KPI_CpuLoad.txt";
 const MEMORY: &str = "KPI_MemoryUsage.txt";
 const PROCESS_TOP: &str = "KPI_ProcTop.txt";
+const STARTUP_60: &str = "KPI_StartupTop_60.txt";
+const STARTUP_120: &str = "KPI_StartupTop_120.txt";
+const STARTUP_HEADER: &str =
+    "PID Command Age_Seconds StartTime_Ticks CPU_% TotalTime_Ticks Uptime_Seconds";
 /// The files about the memory of the processes, each with the name its columns begin with.
 const PROCESS_MEMORY: [(&str, &str); 5] = [
     ("KPI_MemoryTop_HeapTotal.txt", "HeapTotal"),
@@ -64,12 +69,6 @@ fn recording(dir: &Path, counters: usize, memory: [&str; 2]) -> PathBuf {
     outcome.result().to_owned()
 }
 
-fn summary(directory: &Path) -> (u8, String, String) {
-    let connect = |_: &_| panic!("a summary needs no device");
-    let directory = directory.to_str().expect("UTF-8 path");
-    run_args(&["summary", directory], &connect, &FakeClock::new())
-}
-
 /// Moves the rows of the last two samples of both CSV files into the phase `Test_Other`.
 fn split_into_two_phases(directory: &Path) {
     for name in ["sysStat.csv", "sysMem.csv"] {
@@ -93,14 +92,6 @@ fn column(rows: &[Vec<String>], name: &str) -> Vec<String> {
         .position(|field| field == name)
         .expect("the column");
     rows[1..].iter().map(|row| row[index].clone()).collect()
-}
-
-/// The fields of the lines of a KPI file.
-fn fields(file: &Path) -> Vec<Vec<String>> {
-    lines_of(file)
-        .iter()
-        .map(|line| line.split_whitespace().map(str::to_owned).collect())
-        .collect()
 }
 
 /// @verifies: REQ-KPI-001 -- asserts response "give in KPI_CpuLoad.txt the mean, the smallest and
@@ -416,9 +407,6 @@ fn a_kpi_file_that_cannot_be_written() {
     );
 }
 
-/// A process in one process sample: ID, start time, name, `utime` and `stime`.
-type Listed = (u32, u64, &'static str, u64, u64);
-
 /// Process samples at uptime 1000, 1010 and 1020.
 ///
 /// | ID, start | `CPU_%` | Ticks of user + system | Seconds |
@@ -455,43 +443,6 @@ const PROCESS_SAMPLES: [&[Listed]; 3] = [
         (100, 100_500, "late", 40, 10),
     ],
 ];
-
-/// The `stat` lines of processes that have memory of their own.
-fn stat_lines(processes: &[Listed]) -> String {
-    processes
-        .iter()
-        .map(|(pid, start, name, user, system)| {
-            // The fields from `state` on: `utime` is the 12th, `starttime` the 20th, then `vsize`.
-            let mut fields = vec!["0".to_owned(); 22];
-            fields[0] = "S".to_owned();
-            fields[11] = user.to_string();
-            fields[12] = system.to_string();
-            fields[19] = start.to_string();
-            fields[20] = "4096".to_owned();
-            format!("{pid} ({name}) {}\n", fields.join(" "))
-        })
-        .collect()
-}
-
-/// A mapping of `smaps`: the path as the kernel writes it, `Rss`, `Swap` and `Anonymous` in kB.
-type Mapping = (&'static str, u64, u64, u64);
-
-/// The answer to the memory command; a process without mappings cannot be read.
-fn smaps(processes: &[(u32, &[Mapping])]) -> String {
-    let mut text = String::new();
-    for (pid, mappings) in processes {
-        text.push_str(&format!("=== {pid}\n"));
-        if mappings.is_empty() {
-            text.push_str("=== unreadable\n");
-        }
-        for (path, rss, swap, anonymous) in *mappings {
-            text.push_str(&format!(
-                "55d0c0000000-55d0c0001000 rw-p 00000000 00:00 0 {path}\nRss: {rss} kB\nSwap: {swap} kB\nAnonymous: {anonymous} kB\n"
-            ));
-        }
-    }
-    text
-}
 
 const LIBC: &str = "/usr/lib/libc.so.6";
 
@@ -556,14 +507,6 @@ fn process_recording(
 /// A recording of [`PROCESS_SAMPLES`] and [`process_memory`].
 fn sample_processes(dir: &Path) -> PathBuf {
     process_recording(dir, &[], PROCESS_SAMPLES.map(stat_lines), &process_memory())
-}
-
-/// The lines of a KPI file as their fields, joined by one space.
-fn rows_of(directory: &Path, name: &str) -> Vec<String> {
-    fields(&directory.join(name))
-        .iter()
-        .map(|line| line.join(" "))
-        .collect()
 }
 
 const PROCESS_TOP_HEADER: &str =
@@ -683,6 +626,150 @@ fn req_req_kpi_008_heap_and_anonymous_memory() {
         assert_eq!(written[0], memory_header(name), "{file}");
         assert_eq!(written[1..], rows, "{file}");
     }
+}
+
+/// Records the startup of a device that lists these processes at these uptimes, one entry per
+/// process sample; the last one is repeated for the remaining samples.
+fn startup_recording(dir: &Path, samples: &[(&str, &[Listed])]) -> PathBuf {
+    let cpu = format!(
+        "1000.00 500.00\ncpu 1 2 3 4\ncpu0 1 2 3 4\n{}",
+        NEW_KERNEL[0]
+    );
+    let processes: Vec<String> = samples
+        .iter()
+        .map(|(uptime, listed)| {
+            format!(
+                "{uptime} 1.00\ncpu 1 2 3 4\ncpu0 1 2 3 4\n=== processes\n{}",
+                stat_lines(listed)
+            )
+        })
+        .collect();
+    record_scenario(dir, &["startup", "-t", "31"], &[cpu], &processes, &[])
+}
+
+/// | ID, start | Name | 20.00 | 60.00 | 120.00 | 120.01 |
+/// |---|---|---|---|---|---|
+/// | 1, 5 | init | 100/50 | 200/70 | 240/90 | 900/90 |
+/// | 2, 5 | kthreadd | 0/0 | 0/0 | 0/0 | |
+/// | 30, 300 | Web Content | 1000/200 | 5000/1000 | 14000/4000 | 20000/4000 |
+/// | 40, 1000 | oneshot | 240/60 | | | |
+/// | 40, 9000 | oneshot | | | 36/0 | |
+/// | 50, 5000 | sh, late, other | | 0/0 | 600/0 | 700/0 |
+/// | 60, 6001 | new | | 3/0 | 10/2 | |
+/// | 70, 12000 | after | | | | 1/0 |
+const STARTUP_SAMPLES: [(&str, &[Listed]); 4] = [
+    (
+        "20.00",
+        &[
+            (1, 5, "init", 100, 50),
+            (2, 5, "kthreadd", 0, 0),
+            (30, 300, "Web Content", 1000, 200),
+            (40, 1000, "oneshot", 240, 60),
+        ],
+    ),
+    (
+        "60.00",
+        &[
+            (1, 5, "init", 200, 70),
+            (2, 5, "kthreadd", 0, 0),
+            (30, 300, "Web Content", 5000, 1000),
+            (50, 5000, "sh", 0, 0),
+            (60, 6001, "new", 3, 0),
+        ],
+    ),
+    (
+        "120.00",
+        &[
+            (1, 5, "init", 240, 90),
+            (2, 5, "kthreadd", 0, 0),
+            (30, 300, "Web Content", 14000, 4000),
+            (40, 9000, "oneshot", 36, 0),
+            (50, 5000, "late", 600, 0),
+            (60, 6001, "new", 10, 2),
+        ],
+    ),
+    (
+        "120.01",
+        &[
+            (1, 5, "init", 900, 90),
+            (30, 300, "Web Content", 20000, 4000),
+            (50, 5000, "other", 700, 0),
+            (70, 12000, "after", 1, 0),
+        ],
+    ),
+];
+
+/// @verifies: REQ-KPI-009 -- trigger "a recording holds process samples of a startup window",
+///     asserts response "list in the KPI_StartupTop file of that window the 20 processes with the
+///     highest startup load"
+///
+/// STATEMENT: When a recording holds process samples of a startup window, the KPI summary shall list
+/// in the KPI_StartupTop file of that window the 20 processes with the highest startup load.
+#[test]
+fn req_req_kpi_009_busiest_processes_of_the_startup() {
+    // Given: a startup with processes that start, end, idle and reuse an ID, and one of 21
+    // processes, the ID 200 + n using n ticks
+    let dir = TempDir::new().expect("temporary directory");
+    let few = startup_recording(&dir.path().join("few"), &STARTUP_SAMPLES);
+    let processes: Vec<Listed> = (1..=21)
+        .map(|n| (200 + n, 7, "job", u64::from(n), 0))
+        .collect();
+    let many = startup_recording(&dir.path().join("many"), &[("20.00", &processes)]);
+
+    // When: both are summarised
+    let codes = [&few, &many].map(|directory| summary(directory).0);
+
+    // Then: per window the processes by falling startup load, at most the 20 highest
+    assert_eq!(codes, [0, 0]);
+    assert_eq!(
+        rows_of(&few, STARTUP_60),
+        [
+            STARTUP_HEADER,
+            "30 Web_Content 17.00 300 100.00 6000 60.00",
+            "40 oneshot 10.00 1000 5.00 300 60.00",
+            "1 init 19.95 5 4.50 270 60.00",
+            "60 new 0.00 6001 0.05 3 60.00",
+        ]
+    );
+    assert_eq!(
+        rows_of(&few, STARTUP_120),
+        [
+            STARTUP_HEADER,
+            "30 Web_Content 17.00 300 150.00 18000 120.00",
+            "50 late 10.00 5000 5.00 600 120.00",
+            "1 init 19.95 5 2.75 330 120.00",
+            "40 oneshot 10.00 1000 2.50 300 120.00",
+            "40 oneshot 30.00 9000 0.30 36 120.00",
+            "60 new 0.00 6001 0.10 12 120.00",
+        ]
+    );
+    let expected: Vec<String> = (202..=221).rev().map(|pid| pid.to_string()).collect();
+    for file in [STARTUP_60, STARTUP_120] {
+        let listed = column(&fields(&many.join(file)), "PID");
+        assert_eq!(listed, expected, "{file}");
+    }
+}
+
+/// Claims: none (internal contract).
+#[test]
+fn a_slow_device_without_a_sample_in_the_first_minute() {
+    let dir = TempDir::new().expect("temporary directory");
+    let listed: &[Listed] = &[(1, 5, "init", 100, 50)];
+    let directory = startup_recording(
+        dir.path(),
+        &[("60.01", listed), ("100.00", listed), ("120.01", listed)],
+    );
+
+    let (code, out, err) = summary(&directory);
+
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert!(!directory.join(STARTUP_60).exists());
+    assert!(!out.contains(STARTUP_60), "{out}");
+    assert!(out.contains(STARTUP_120), "{out}");
+    assert_eq!(
+        rows_of(&directory, STARTUP_120),
+        [STARTUP_HEADER, "1 init 59.96 5 1.50 150 100.00"]
+    );
 }
 
 #[test]
