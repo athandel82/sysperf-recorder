@@ -313,6 +313,17 @@ RATIONALE: An evaluation would read a cut-off number as a measured value.
 COMMENT: For example on a full disk. The recording ends with an error, as after a failed sample.
 
 [REQUIREMENT]
+UID: REQ-CAP-023
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-RECORD-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Incomplete process memory
+STATEMENT: If the rows of a process in a process memory sample cannot all be written, the capture session shall remove all of them from sysSmaps.csv.
+RATIONALE: The sum over the remaining libraries would be read as the memory of the process.
+COMMENT: For example on a full disk. The processes written before stay.
+
+[REQUIREMENT]
 UID: REQ-CAP-021
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-RECORD-SCENARIO

@@ -14,8 +14,8 @@ mod support;
 
 use program::{Program, fake_cat, until};
 use support::{
-    FakeClock, FakeDevice, directories, lines_of, local_config, process_sample, record, run_config,
-    sample,
+    FakeClock, FakeDevice, directories, lines_of, local_config, process_sample, record, run_args,
+    run_config, sample,
 };
 
 /// The header of `resources/templates/sysStat_template.csv` of the Python tool.
@@ -799,6 +799,82 @@ fn req_req_cap_020_incomplete_row() {
     let err = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{err}");
     assert!(err.contains("sysProc.csv"), "{err}");
+}
+
+/// @verifies: REQ-CAP-023 -- trigger "the rows of a process in a process memory sample cannot all
+/// be written", asserts response "remove all of them from sysSmaps.csv"
+///
+/// STATEMENT: If the rows of a process in a process memory sample cannot all be written, the
+/// capture session shall remove all of them from sysSmaps.csv.
+#[test]
+fn req_req_cap_023_incomplete_process_memory() {
+    // Given: files that cannot grow beyond a few kilobytes, and a process whose libraries no
+    // longer fit in the second snapshot. Both processes are real ones of this user.
+    let dir = TempDir::new().expect("temporary directory");
+    let (first, grown) = (std::os::unix::process::parent_id(), std::process::id());
+    let again = dir.path().join("again");
+    let path = fake_cat(
+        dir.path(),
+        &format!(
+            "libraries() {{ i=0; while [ $i -lt $1 ]; do i=$((i+1))\n\
+             echo \"1000-2000 r-xp 0 08:02 1 /lib/$i\"; echo 'Rss: 4 kB'; echo 'Swap: 0 kB'; done; }}\n\
+             case $1 in\n\
+             /proc/{first}/smaps) libraries 2;;\n\
+             /proc/{grown}/smaps) if [ -e '{again}' ]; then libraries 200; \
+             else : >'{again}'; libraries 2; fi;;\n\
+             /proc/[0-9]*) for pid in {first} {grown}; do\n\
+             echo \"$pid (p) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1 1\"; done;;\n\
+             *) exec /bin/cat \"$@\";;\n\
+             esac",
+            again = again.display()
+        ),
+    );
+    // A cut-off coverage profile would fail the coverage run.
+    let before = format!("{path} trap '' XFSZ; ulimit -f 8; export LLVM_PROFILE_FILE=/dev/null;");
+
+    // When: a recording is made and summarised
+    let output = Program::start(dir.path(), &before, &["-t", "1"]).end();
+    let result = directories(&dir.path().join("result")).remove(0);
+    let directory = result.to_str().expect("UTF-8 path");
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        unreachable!("summary needs no device")
+    };
+    let (code, _, summary_err) = run_args(&["summary", directory], &connect, &FakeClock::new());
+
+    // Then: the last snapshot holds the first process only
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert!(err.contains("sysSmaps.csv"), "{err}");
+    let rows: Vec<(String, String)> = lines_of(&result.join("sysSmaps.csv"))
+        .iter()
+        .skip(1)
+        .map(|row| {
+            let fields: Vec<&str> = row.split(';').collect();
+            (fields[1].to_owned(), fields[5].to_owned())
+        })
+        .collect();
+    let row = |marker: &str, pid: u32| (marker.to_owned(), pid.to_string());
+    assert_eq!(
+        rows,
+        [
+            row("Test_Start", first),
+            row("Test_Start", first),
+            row("Test_Start", grown),
+            row("Test_Start", grown),
+            row("Test_End", first),
+            row("Test_End", first),
+        ]
+    );
+
+    // And: the summary gives the cut-off process no memory at the end, not too little
+    assert_eq!(code, 0, "{summary_err}");
+    let totals = lines_of(&result.join("KPI_MemoryTop_Total.txt"));
+    let of_grown = totals
+        .iter()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .find(|fields| fields[0] == grown.to_string())
+        .expect("a row of the process");
+    assert_eq!(of_grown[2..], ["8", "NaN", "NaN"]);
 }
 
 /// A healthy device that removes a path when it is asked for a CPU sample.

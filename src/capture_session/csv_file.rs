@@ -32,18 +32,30 @@ impl CsvFile {
 
     /// Writes one row; every field, the last one too, ends with a separator, as in the header.
     /// A `;` or control character in a field becomes `_`.
+    pub(super) fn write_row(&mut self, fields: &[String]) -> Result<(), CaptureError> {
+        self.write(&row(fields))
+    }
+
+    /// Writes rows that belong together, as [`CsvFile::write_row`] does: all of them or none.
+    ///
+    /// @satisfies: REQ-CAP-023 -- trigger "the rows of a process in a process memory sample cannot
+    ///     all be written", response "remove all of them from sysSmaps.csv" via `write`
+    pub(super) fn write_rows(&mut self, rows: &[Vec<String>]) -> Result<(), CaptureError> {
+        self.write(&rows.iter().map(|fields| row(fields)).collect::<String>())
+    }
+
+    /// Writes complete lines; on a failure none of them stays.
     ///
     /// @satisfies: REQ-CAP-020 -- trigger "a row cannot be written completely", response "remove
     ///     the incomplete row from its CSV file" via `File::set_len`
-    pub(super) fn write_row(&mut self, fields: &[String]) -> Result<(), CaptureError> {
+    fn write(&mut self, lines: &str) -> Result<(), CaptureError> {
         // Unbuffered: a crash loses at most the sample being written.
-        let row = row(fields);
-        if let Err(error) = self.file.write_all(row.as_bytes()) {
+        if let Err(error) = self.file.write_all(lines.as_bytes()) {
             // The first error says more than one of the clean-up.
             let _ = self.file.set_len(self.complete);
             return Err(file_error(&self.path)(error));
         }
-        self.complete += row.len() as u64;
+        self.complete += lines.len() as u64;
         Ok(())
     }
 }

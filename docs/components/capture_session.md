@@ -23,4 +23,5 @@
   - Process memory is read in groups of 20 processes — one answer for a large device would be too long and too big.
   - `test.log` is a result file written by the session, not the program's logging — several recordings can run in one
     process, and no library can write into it.
-  - A failed write cuts the CSV file back to its last complete row — a reader would take half a row for values.
+  - A failed write cuts the CSV file back to the end of the write before — a reader would take half a row for values.
+    The rows of one process in `sysSmaps.csv` are one write — the sum over a part of them would be taken for its memory.

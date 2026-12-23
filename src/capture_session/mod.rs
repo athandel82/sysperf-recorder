@@ -15,7 +15,8 @@ use serde::Serialize;
 use crate::device_connection::{ConnectionError, DeviceConnection};
 use crate::interrupt::{Interrupt, Interrupted};
 use crate::proc_data::{
-    CpuSample, MemorySample, ProcDataError, ProcessMemory, ProcessSample, ProcessStat,
+    CpuSample, LibraryMemory, MemorySample, ProcDataError, ProcessMemory, ProcessSample,
+    ProcessStat,
 };
 use csv_file::CsvFile;
 use recording_log::{Level, RecordingLog};
@@ -562,7 +563,7 @@ impl<'a> CaptureSession<'a> {
         name: &str,
         memory: &ProcessMemory,
     ) -> Result<(), CaptureError> {
-        for library in &memory.libraries {
+        let row = |library: &LibraryMemory| {
             let mut fields = leading.to_vec();
             fields.push(memory.pid.to_string());
             fields.push(name.to_owned());
@@ -574,9 +575,11 @@ impl<'a> CaptureSession<'a> {
                 "Total" => field(library.total()),
                 name => field(library.value(name)),
             }));
-            self.smaps.write_row(&fields)?;
-        }
-        Ok(())
+            fields
+        };
+        // In one write: the sum over a part of the libraries would be taken for the process.
+        let rows: Vec<Vec<String>> = memory.libraries.iter().map(row).collect();
+        self.smaps.write_rows(&rows)
     }
 
     /// Writes a memory sample as one row; a column whose field the kernel lacks is empty.

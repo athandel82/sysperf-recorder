@@ -220,6 +220,8 @@ Values are whole kB, and `..._Delta` is end minus start. `HeapDelta` and `AnonDe
 files hold the column `Anonymous`, not a difference.
 
 - A process that a snapshot does not hold (not yet started, ended or not readable) is `NaN` there and in `Delta`.
+- A process whose rows could not all be written to `sysSmaps.csv`, as on a full disk, has none there. A recording
+  ended by force or by a power loss while they were written can keep a part of them, and too little memory.
 - With one snapshot only, as after a failed recording, `End` and `Delta` are `NaN`.
 - A process without heap (or anonymous memory) in a snapshot that holds it has 0 there. The heap and anonymous files list
   only processes that have such memory in one of the two snapshots.
