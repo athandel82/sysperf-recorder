@@ -22,12 +22,12 @@
 | idle share | difference of the idle time divided by difference of the uptime and by the number of cores, between the CPU counters of two samples of one CSV file, rounded to a whole percent and limited to 0 to 100; none for the first sample or when the uptime did not grow |
 | result directory | the directory of one recording |
 | result file | a file a recording writes into the result directory |
-| failed recording | a recording whose `test.log` ends with `Recording failed` |
+| failed recording | a recording whose `test.log` ends with the line `Recording failed: <cause>` |
 | incomplete recording | a recording whose `test.log` does not say how it ended, because the program was ended by force or the power was lost |
 | phase | a part of a scenario, named by its marker |
 | KPI file | a text file or plot with values calculated from the CSV files of a recording |
-| CPU load | 100 % minus the idle share, for the time between two CPU samples |
-| counter load | the share of the CPU time between two CPU samples in which the cores were not idle, by the counters of the `cpu` line of `/proc/stat`; `guest` and `guest_nice` are part of `user` and `nice`; for a phase, over all its intervals together |
+| CPU load | 100 % minus the idle share, for the time between two CPU samples; waiting for the disk (`iowait`) counts as load |
+| counter load | the share of the CPU time between two CPU samples in which the cores were not idle, by the counters of the `cpu` line of `/proc/stat`; `guest` and `guest_nice` are part of `user` and `nice`; for a phase, over all its intervals together; waiting for the disk (`iowait`) counts as load |
 | CPU share | the part of the CPU time between two CPU samples that one counter of the `cpu` line except `idle`, `guest` and `guest_nice` grew by, in percent of all cores |
 | used memory | `MemTotal` minus `MemFree` |
 | really used memory | `MemTotal` minus `MemAvailable`; on a kernel without `MemAvailable`, minus `MemFree`, `Buffers` and `Cached`, plus `Shmem` |

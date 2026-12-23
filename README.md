@@ -8,9 +8,23 @@ device reached over SSH or ADB**.
 For `startup` also the **DLT messages** of the device can be recorded (`--dlt`).
 After a successful recording `test` calculates the **CPU load, the memory usage, the process KPIs and the startup KPIs**; the
 command `summary` does so for an older recording. Both also draw the CPU load and the memory over time as **plots**, with
-their values as text. Nothing of the summary of the Python tool is missing but its DLT files, which hold no data.
+their values as text. Nothing of the summary of the Python tool is missing but its DLT files, which hold no data,
+and a few averages and ranges in the text files of the plots.
 
 [`examples/`](examples/README.md) shows what the reports look like, made from synthetic data.
+
+## Get the program
+
+It runs on Linux. There is no package, so build it in a copy of this repository:
+
+```sh
+cargo build --release
+```
+
+That needs a Rust toolchain ([rustup](https://rustup.rs); built with Rust 1.100) and a C compiler. The program is then
+`target/release/sysperf-recorder` and needs no Python. `cargo run --release --` in the examples below builds and starts
+it in one step; with the built program write its path instead. What else a feature needs (`adb`, `dlt-receive`) stands
+in its section.
 
 ## Use
 
@@ -18,22 +32,22 @@ Write a `config.yaml`:
 
 ```yaml
 host:
-  connection: ssh        # ssh (default), adb, or local, the machine the program runs on
-  name: 192.168.0.10     # host name or address, default localhost
-  port: 22               # default 22
-  username: root         # mandatory for ssh
-  password: secret       # optional; "" is an empty one, if the server allows it; without this line only key files are tried
-result_dir: ./result/    # optional; relative to the current directory
+  connection: ssh        # or adb, or local, the machine the program runs on
+  name: 192.168.0.10
+  username: root
+  password: secret
+result_dir: ./result/
 ```
 
-With `connection: local` the other keys of `host` may stay in the file; they are not used. With `connection: adb` only
-`serial` is used:
+For a device reached with `adb`:
 
 ```yaml
 host:
   connection: adb
-  serial: emulator-5554  # optional, needed when several devices are attached; as `adb devices` prints it
+  serial: emulator-5554  # only needed when several devices are attached
 ```
+
+All keys are listed under [Configuration](#configuration).
 
 Record:
 
@@ -92,6 +106,23 @@ local command may keep running. In a shell loop add `|| break` after the command
 
 After a successful recording the [KPI files](#summary) lie beside the CSV files. When they cannot be written, the command
 exits with 1; the recording stays.
+
+### Configuration
+
+| Key | For | Meaning | Default |
+|---|---|---|---|
+| `host.connection` | all | `ssh`, `adb`, or `local`: the machine the program runs on | `ssh` |
+| `host.name` | ssh | host name or address | `localhost` |
+| `host.port` | ssh | TCP port, 1 to 65535 | `22` |
+| `host.username` | ssh | user to log in as | none, mandatory |
+| `host.password` | ssh | password; `""` is an empty one, which works only if the SSH server accepts it (OpenSSH: `PermitEmptyPasswords yes`; Dropbear never does). It stands in the file as plain text, so let only yourself read the file | none: only key files are tried |
+| `host.accept_new_host_key` | ssh | `true`: accept and record the key of an unknown host, see [SSH](#ssh) | `false` |
+| `host.serial` | adb | serial number as `adb devices` prints it, needed when several devices are attached | none: the only device |
+| `result_dir` | all | parent of the result directories, relative to the current directory; created if it is missing | `./result/` |
+
+Keys of other connection types may stay in the file; they are not used. The section `host` is mandatory. An unknown key,
+a key given twice or an unsupported value ends the program before anything is recorded, with a line that names the file
+and the cause.
 
 ## Recording the startup
 
@@ -186,7 +217,7 @@ takes more than 30 seconds, the time limit of a command, ends the recording as f
 ## SSH
 
 **Login:** the password first, then the key files `id_ed25519`, `id_ecdsa` and `id_rsa` in `~/.ssh`. Encrypted key files,
-an SSH agent and keyboard-interactive login are not supported.
+key certificates, an SSH agent and keyboard-interactive login are not supported.
 
 **Host key:** the program connects only to a host whose key is in `~/.ssh/known_hosts`.
 
@@ -203,7 +234,9 @@ line is an error for a host without a recorded key.
 **Time limits:** 20 seconds for connecting and logging in, 30 seconds for each command on the device. The limit for a command also
 holds for a local connection, where the command and the processes it started are then ended.
 
-**Old devices:** a server that offers only SHA-1 key exchange or SHA-1 message authentication cannot be reached.
+**Old or restricted devices:** a server that offers only SHA-1 or NIST curve (`ecdh-sha2-nistp*`) key exchange, or only
+CBC or AES-128-GCM encryption, cannot be reached, nor one with only SHA-1 or MD5 message authentication, unless it
+offers ChaCha20-Poly1305 or AES-256-GCM, which need none.
 
 ## ADB
 
@@ -247,12 +280,16 @@ with these columns:
 | `uptime`, `idle` (third and fourth column) | seconds since start, and seconds idle summed over all cores (`/proc/uptime`) |
 | `idle_proc` | percent of the time the cores were idle since the previous sample in that file; empty in the first sample |
 
-`sysStat.csv` goes on with `user` to `guest_nice`, the counters of the `cpu` line of `/proc/stat` in clock ticks.
+`sysStat.csv` goes on with `user` to `guest_nice`, the counters of the `cpu` line of `/proc/stat` in clock ticks: `user`
+programs, `nice` programs of low priority, `system` kernel, `idle` nothing to do, `iowait` waiting for the disk, `irq` and
+`softirq` hardware and software interrupts, `steal` taken by other virtual machines, `guest` and `guest_nice` running
+virtual machines (contained in `user` and `nice`). See [proc_stat(5)](https://man7.org/linux/man-pages/man5/proc_stat.5.html).
 
 `sysMem.csv` goes on with the values of `/proc/meminfo` in kB, each column holding the field of that name (`MemTotal`,
 `MemFree`, `MemAvailable`, ...). `Active_anon`, `Inactive_anon`, `Active_file` and `Inactive_file` are the kernel's
 `Active(anon)`, `Inactive(anon)`, `Active(file)` and `Inactive(file)`. `Unknown_1` to `Unknown_20` are always empty.
-Kernel fields without a column are not recorded.
+Kernel fields without a column are not recorded. What the fields mean:
+[proc_meminfo(5)](https://man7.org/linux/man-pages/man5/proc_meminfo.5.html).
 
 `sysProc.csv` goes on with the fields of `/proc/[pid]/stat`, in the order and with the names and units of
 [proc(5)](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html): CPU times such as `utime` and `stime` are in clock
@@ -322,6 +359,10 @@ Only files with the names of this section are touched. A summary that cannot cal
 | `CpuLoad.len` | number of samples |
 
 An interval is the time between two rows and belongs to the phase it ends in.
+
+Time in which a core waits for the disk counts as load in all these values, because the kernel does not count it as idle.
+A high load can therefore mean waiting instead of computing, above all with `fsread_stress`. `IOWait_pct` of
+`CpuLoad2.txt` shows how much it was in percent, and the growth of the counter `iowait` in `sysStat.csv` in clock ticks.
 
 `KPI_MemoryUsage.txt` holds means over the samples of the phase; 1 MB is 1024 kB.
 
