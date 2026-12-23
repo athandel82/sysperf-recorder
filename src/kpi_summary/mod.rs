@@ -92,7 +92,9 @@ pub struct Summary {
 ///     of an earlier summary from the result directory"
 pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
     let log = directory.join("test.log");
-    let log_text = fs::read_to_string(&log).map_err(file_error(&log))?;
+    // The recording may have ended inside a character of the last line.
+    let log_bytes = fs::read(&log).map_err(file_error(&log))?;
+    let log_text = String::from_utf8_lossy(&log_bytes);
     check_origin(&log, &log_text)?;
     let read = |name: &str| CsvTable::read(&directory.join(name));
     let cpu_rows = read("sysStat.csv")?.rows(CpuRow::read)?;

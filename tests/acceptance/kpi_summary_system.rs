@@ -919,6 +919,97 @@ fn an_unfinished_last_row_is_left_out() {
 }
 
 #[test]
+fn a_blank_line_at_the_end_is_ignored() {
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    append(&directory, "sysStat.csv", b"\n");
+
+    let (code, _, err) = summary(&directory);
+
+    assert_eq!((code, err.as_str()), (0, ""));
+}
+
+/// Appends `bytes` to the file `name` of a recording.
+fn append(directory: &Path, name: &str, bytes: &[u8]) {
+    let file = directory.join(name);
+    let mut content = fs::read(&file).expect("a file of the recording");
+    content.extend_from_slice(bytes);
+    fs::write(&file, content).expect("own directory");
+}
+
+#[test]
+fn a_last_row_cut_inside_a_character_is_left_out() {
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    // The first of the two bytes of 'ö' ends each file
+    for name in ["sysStat.csv", "sysMem.csv", "sysProc.csv", "sysSmaps.csv"] {
+        append(
+            &directory,
+            name,
+            b"06:33:44;Test_End;420681.0;1.0;90;77;gr\xc3",
+        );
+    }
+
+    let (code, _, err) = summary(&directory);
+
+    assert_eq!((code, err.as_str()), (0, ""));
+}
+
+#[test]
+fn a_log_cut_inside_a_character() {
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    append(
+        &directory,
+        "test.log",
+        b"2026-01-02 03:04:05 INFO     gr\xc3",
+    );
+
+    let (code, _, err) = summary(&directory);
+
+    assert_eq!(
+        (code, err.as_str()),
+        (
+            0,
+            "note: the recording is incomplete: test.log does not say how it ended\n"
+        )
+    );
+}
+
+/// @verifies: REQ-KPI-005 -- trigger "a row of a CSV file cannot be read", asserts response "fail
+///     with an error naming the file and the line"
+///
+/// STATEMENT: If a row of a CSV file cannot be read, the KPI summary shall fail with an error naming
+/// the file and the line.
+#[test]
+fn req_req_kpi_005_row_that_is_not_text() {
+    // Given: a good recording with a complete row, the fourth line, that is not UTF-8
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    let file = directory.join("sysStat.csv");
+    let mut content = Vec::new();
+    for (line, text) in (1..).zip(lines_of(&file)) {
+        content.extend_from_slice(text.as_bytes());
+        if line == 4 {
+            content.push(0xc3);
+        }
+        content.push(b'\n');
+    }
+    fs::write(&file, content).expect("own directory");
+
+    // When: it is summarised
+    let (code, _, err) = summary(&directory);
+
+    // Then: one line names file and line, and no KPI file is written
+    let written = directory.join(CPU).exists() || directory.join(MEMORY).exists();
+    assert_eq!((code, written), (1, false));
+    assert_eq!(
+        err,
+        format!("error: {}, line 4: expected UTF-8 text\n", file.display())
+    );
+}
+
+#[test]
 fn a_kpi_file_that_cannot_be_written() {
     let dir = TempDir::new().expect("temporary directory");
     let directory = recording(dir.path(), 10, NEW_KERNEL);

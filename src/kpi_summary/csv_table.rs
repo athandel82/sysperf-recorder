@@ -18,16 +18,31 @@ pub(super) struct Row<'t> {
 }
 
 impl CsvTable {
+    /// Reads the file up to its last line break. A last line without one is left out: the
+    /// recording ended while it was written, possibly inside a character.
+    ///
+    /// @satisfies: REQ-KPI-005 -- trigger "a row of a CSV file cannot be read", response "fail with
+    ///     an error naming the file and the line"
     pub(super) fn read(path: &Path) -> Result<Self, SummaryError> {
-        let text = fs::read_to_string(path).map_err(file_error(path))?;
+        let mut bytes = fs::read(path).map_err(file_error(path))?;
+        let complete = bytes.iter().rposition(|&byte| byte == b'\n');
+        bytes.truncate(complete.unwrap_or(0));
+        let text = String::from_utf8(bytes).map_err(|error| {
+            let valid = error.utf8_error().valid_up_to();
+            let breaks = error.as_bytes().iter().take(valid);
+            SummaryError::Line {
+                path: path.to_owned(),
+                line: breaks.filter(|&&byte| byte == b'\n').count() + 1,
+                expected: "UTF-8 text".to_owned(),
+            }
+        })?;
         Ok(Self {
             path: path.to_owned(),
             text,
         })
     }
 
-    /// The value `read` makes of each row; its error says what the row should hold. A last line
-    /// without its line break is left out: the recording ended while it was written.
+    /// The value `read` makes of each row; its error says what the row should hold.
     ///
     /// @satisfies: REQ-KPI-005 -- trigger "a row of a CSV file cannot be read", response "fail with
     ///     an error naming the file and the line"
@@ -35,8 +50,7 @@ impl CsvTable {
         &self,
         read: impl Fn(&Row) -> Result<T, String>,
     ) -> Result<Vec<T>, SummaryError> {
-        let complete = self.text.rsplit_once('\n').map_or("", |(lines, _)| lines);
-        let mut lines = complete.lines();
+        let mut lines = self.text.lines();
         let columns: Vec<&str> = lines.next().unwrap_or_default().split(';').collect();
         lines
             .zip(2..)
