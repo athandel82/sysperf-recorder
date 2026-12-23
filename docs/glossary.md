@@ -25,11 +25,14 @@
 | failed recording | a recording whose `test.log` ends with `Recording failed` |
 | incomplete recording | a recording whose `test.log` does not say how it ended, because the program was ended by force or the power was lost |
 | phase | a part of a scenario, named by its marker |
-| KPI file | a text file with values calculated from the CSV files of a recording |
+| KPI file | a text file or plot with values calculated from the CSV files of a recording |
 | CPU load | 100 % minus the idle share, for the time between two CPU samples |
 | counter load | the share of the CPU time between two CPU samples in which the cores were not idle, by the counters of the `cpu` line of `/proc/stat`; `guest` and `guest_nice` are part of `user` and `nice`; for a phase, over all its intervals together |
+| CPU share | the part of the CPU time between two CPU samples that one counter of the `cpu` line except `idle`, `guest` and `guest_nice` grew by, in percent of all cores |
 | used memory | `MemTotal` minus `MemFree` |
 | really used memory | `MemTotal` minus `MemAvailable`; on a kernel without `MemAvailable`, minus `MemFree`, `Buffers` and `Cached`, plus `Shmem` |
+| used swap | `SwapTotal` minus `SwapFree` |
+| plotted sample | a CPU or memory sample from before the first restart of the device during the recording |
 | process load | CPU time (`utime` + `stime`) a process used between the first and the last process sample that lists it, in percent of the time between them; 100 % is one core |
 | startup window | the first 60 or the first 120 seconds of the device's uptime, both ends included |
 | startup load | CPU time (`utime` + `stime`) a process used from its start to the last process sample of a startup window that lists it, in percent of the uptime of the last process sample of that window; 100 % is one core |

@@ -101,6 +101,10 @@ fn req_req_cli_007_summary_of_a_recording() {
         "KPI_MemoryTop_AnonTotal.txt",
         "KPI_MemoryTop_AnonDelta.txt",
         "KPI_MemoryTop_Total.txt",
+        "CpuLoad2.txt",
+        "CpuLoad2.png",
+        "Memory.txt",
+        "Memory.png",
     ]
     .map(|name| format!("{}\n", directory.join(name).display()))
     .concat();

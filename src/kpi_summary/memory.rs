@@ -4,15 +4,21 @@ use super::csv_table::Row;
 use super::{by_phase, text_table};
 
 /// kB in a MB of the KPI files.
-const KB_PER_MB: f64 = 1024.0;
+pub(super) const KB_PER_MB: f64 = 1024.0;
 
 /// The memory of a row of `sysMem.csv`, in kB.
 pub(super) struct MemoryRow {
     marker: String,
-    total: f64,
-    used: f64,
+    /// Seconds since the device started.
+    pub(super) uptime: f64,
+    pub(super) total: f64,
+    pub(super) used: f64,
     /// Used and not available to programs: caches that can be dropped are left out.
-    really_used: f64,
+    pub(super) really_used: f64,
+    pub(super) buffers: Option<f64>,
+    pub(super) cached: Option<f64>,
+    pub(super) swap_total: Option<f64>,
+    pub(super) swap_free: Option<f64>,
 }
 
 /// The memory usage of a phase.
@@ -41,9 +47,14 @@ impl MemoryRow {
         };
         Ok(Self {
             marker: row.text("marker")?.to_owned(),
+            uptime: row.number("uptime")?,
             total,
             used: total - free,
             really_used: total - available,
+            buffers: row.optional("Buffers")?,
+            cached: row.optional("Cached")?,
+            swap_total: row.optional("SwapTotal")?,
+            swap_free: row.optional("SwapFree")?,
         })
     }
 }
@@ -107,9 +118,14 @@ mod tests {
     fn each_phase_has_its_own_mean() {
         let row = |marker: &str, used, really_used| MemoryRow {
             marker: marker.to_owned(),
+            uptime: 0.0,
             total: 4096.0,
             used,
             really_used,
+            buffers: None,
+            cached: None,
+            swap_total: None,
+            swap_free: None,
         };
 
         let usages = memory_usages(&[

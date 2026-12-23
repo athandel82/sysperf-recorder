@@ -52,11 +52,12 @@ Used by: the command line; testers read the files.
 Main features:
 - System KPIs: the CPU load and the memory usage of each phase.
 - Process KPIs: the busiest processes, over the recording and during the startup, and the memory of each process.
+- Plots: the CPU shares and the memory over time, with their values.
 - Incomplete and Unusable Recordings: what is calculated from a part, and when nothing is.
 
 Terms: see the glossary.
 
-Not specified here: how the CSV files are recorded, and plots.
+Not specified here: how the CSV files are recorded.
 
 Owner: kpi_summary in the architecture document.
 <<<
@@ -145,6 +146,55 @@ TITLE: Heap and anonymous memory
 STATEMENT: The KPI summary shall give in separate KPI files the heap memory and the anonymous memory of each process in the first and in the last snapshot of a recording.
 RATIONALE: The tester could not tell a leak of the program from memory of its libraries.
 COMMENT: KPI_MemoryTop_HeapTotal.txt and KPI_MemoryTop_AnonTotal.txt hold the column Total of the libraries [heap] and [anonymous], KPI_MemoryTop_HeapDelta.txt and KPI_MemoryTop_AnonDelta.txt the column Anonymous. The file names are those of the Python tool. Values as in KPI_MemoryTop_Total.txt.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Plots
+
+[REQUIREMENT]
+UID: REQ-KPI-012
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: CPU plot
+STATEMENT: When a recording holds CPU samples, the KPI summary shall draw in CpuLoad2.png the CPU shares over the time of the plotted CPU samples.
+RATIONALE: The tester could not see when the device was busy, and with what.
+COMMENT: The terms CPU share and plotted sample are defined in the glossary. A stack in percent of all cores, over the seconds since the first sample. The Python tool leaves out steal.
+
+[REQUIREMENT]
+UID: REQ-KPI-013
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Values of the CPU plot
+STATEMENT: When a recording holds CPU samples, the KPI summary shall give in CpuLoad2.txt the CPU shares of each plotted CPU sample.
+RATIONALE: The tester could not read an exact value from the plot, or draw it in another way.
+COMMENT: The columns of the Python tool, with Steal_pct and Uptime_Seconds in addition. NaN in the first sample, which has no earlier one.
+
+[REQUIREMENT]
+UID: REQ-KPI-014
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-MEMORY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Memory plot
+STATEMENT: When a recording holds memory samples, the KPI summary shall draw in Memory.png the used memory, the really used memory and the used swap over the time of the plotted memory samples.
+RATIONALE: The tester could not see memory that keeps growing during the test.
+COMMENT: With the total memory and the total swap. The title of the swap says when the device reports none.
+
+[REQUIREMENT]
+UID: REQ-KPI-015
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-MEMORY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Values of the memory plot
+STATEMENT: When a recording holds memory samples, the KPI summary shall give in Memory.txt the used memory, the really used memory and the used swap of each plotted memory sample.
+RATIONALE: The tester could not read an exact value from the plot, or draw it in another way.
+COMMENT: In MB of 1024 kB, in the columns of the Python tool, with Uptime_Seconds in addition. NaN for a field the kernel lacks.
 
 [[/SECTION]]
 

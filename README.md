@@ -7,8 +7,8 @@ memory, the processes and the memory of each process per library**, of **the mac
 device reached over SSH or ADB**.
 For `startup` also the **DLT messages** of the device can be recorded (`--dlt`).
 After a successful recording `test` calculates the **CPU load, the memory usage, the process KPIs and the startup KPIs**; the
-command `summary` does so for an older recording.
-The plots are not there yet.
+command `summary` does so for an older recording. Both also draw the CPU load and the memory over time as **plots**, with
+their values as text. Nothing of the summary of the Python tool is missing but its DLT files, which hold no data.
 
 ## Use
 
@@ -233,6 +233,7 @@ holds:
 | `top.txt` | only for `top_compare`: the output of the device's `top` after each CPU sample |
 | `Startup_Log.dlt` | only with `--dlt`: the [DLT messages](#dlt-messages) of the device |
 | `KPI_*.txt` | after a successful recording, or written by `summary`: the [KPI files](#summary) |
+| `CpuLoad2.png`, `CpuLoad2.txt`, `Memory.png`, `Memory.txt` | written with them: the [plots](#plots) and their values |
 
 In the CSV files fields are separated by `;` (a `;` or control character inside a value is written as `_`), and all start
 with these columns:
@@ -301,7 +302,7 @@ failure, and the exit status stays 0. One made with the Python tool cannot (its 
 `test.log` tells them apart. A last CSV row without its line break is left out.
 
 A CSV file without a sample (only its column names, or not even a line) costs only the KPI files that need it: the others
-are written, and a note names the empty file and what is missing. When `sysStat.csv`, `sysMem.csv` and `sysProc.csv` are
+are written, and a note names the empty file and what is missing (its plot and values included). When `sysStat.csv`, `sysMem.csv` and `sysProc.csv` are
 all without a sample, the summary fails. An empty `sysSmaps.csv` gives no note, since process memory is often left out on
 purpose; its rows are not read when `sysProc.csv` holds no sample. A missing CSV file is an error.
 
@@ -404,6 +405,57 @@ and only `..._Delta` is a difference.
 - An empty `Total` or `Anonymous` of a library makes the value of the process `NaN`.
 - With `--no-memory` the five files are not written.
 
+### Plots
+
+`CpuLoad2.png` (1200 × 800 pixels) and `Memory.png` (1200 × 1000) show the CPU load and the memory over the recording,
+with a white background and the legend right of the axes. The time axis of both is in seconds since the first sample of
+the CSV file; CPU and memory samples exist only in `Test_Main`. The font is part of the program, so a picture looks alike
+on every machine.
+
+`CpuLoad2.png` is a **stack** of the CPU shares, from the bottom up system, user, nice, softirq, irq, iowait and steal,
+in percent of the CPU time of all cores, by the counters of `sysStat.csv`. The top of the stack is the load; what is above
+it is idle time. Read the share of one part as the height of its own colour, not the height of its upper edge. Each
+interval between two samples is drawn as wide as the time it covers, so a skipped sample gives a wide step. All seven
+names are in the legend, also those without load.
+
+`Memory.png` shows above the total, the used (caches included) and the really used memory, below the total and the used
+swap, all in MB of 1024 kB. The lower title says `Swap: none reported` when `SwapTotal` is 0 or missing: a kernel that
+lacks the field does not say whether there is swap.
+
+`CpuLoad2.txt` and `Memory.txt` hold exactly the plotted values, one row per sample, as text tables with columns
+separated by spaces and values with two decimals:
+
+| Column of `CpuLoad2.txt` | Unit | Meaning |
+|---|---|---|
+| `Time_seconds` | s | time since the first sample |
+| `System_pct`, `User_pct`, `Nice_pct`, `SoftIRQ_pct`, `IRQ_pct`, `IOWait_pct`, `Steal_pct` | % of all cores | share of the CPU time since the previous sample that the counter of that name grew by |
+| `Idle_pct` | % of all cores | 100 − `Total_CPU_Load` |
+| `Total_CPU_Load` | % of all cores | share of the CPU time that was not `idle` |
+| `Uptime_Seconds` | s | `uptime` of the sample, to find the row in the CSV file or the time since boot |
+
+| Column of `Memory.txt` | Unit | Meaning |
+|---|---|---|
+| `Time_seconds` | s | time since the first sample |
+| `MemTotal_MB` | MB | `MemTotal` |
+| `MemUsed_MB` | MB | used memory, `MemTotal` − `MemFree` |
+| `MemReallyUsed_MB` | MB | really used memory, as in `KPI_MemoryUsage.txt` |
+| `MemFree_MB` | MB | `MemFree` |
+| `MemReallyAvailable_MB` | MB | total minus really used memory |
+| `Buffers_MB`, `Cached_MB` | MB | `Buffers`, `Cached` |
+| `SwapTotal_MB`, `SwapFree_MB` | MB | `SwapTotal`, `SwapFree` |
+| `SwapUsed_MB` | MB | used swap, `SwapTotal` − `SwapFree` |
+| `Uptime_Seconds` | s | `uptime` of the sample |
+
+`NaN` stands in the shares of the first CPU sample, which has no earlier one, where the counters did not grow, and for a
+field the kernel lacks. A counter that the kernel sets back a little counts 0; the shares of that row can then add up to
+more than 100, and the stack ends at 100. `Total_CPU_Load` is the counter load of one interval: `CpuLoad2.mean` of
+`KPI_CpuLoad.txt` is the same share over all intervals of a phase together, so it is the mean of `Total_CPU_Load` weighted
+by the CPU time of each interval, not the plain mean of the rows.
+
+With one sample only, both pictures are written: dots in the memory plot, empty axes in the CPU plot and a time axis of
+1 second. Without a sample in a CSV file, its plot and values are not written. If the device restarts during the
+recording (the uptime falls), the plots and their values end before that, and a note on standard error says so.
+
 ## Exit status
 
 | Code | Meaning |
@@ -425,4 +477,5 @@ For developers:
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The program embeds the font Roboto Regular 2.138 (`assets/Roboto-Regular.ttf`) to draw its
+plots; it is under the Apache License 2.0, see [assets/Roboto-LICENSE.txt](assets/Roboto-LICENSE.txt).

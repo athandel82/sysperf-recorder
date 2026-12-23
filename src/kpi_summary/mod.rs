@@ -3,10 +3,12 @@
 mod cpu;
 mod csv_table;
 mod memory;
+mod plot;
 mod process_memory;
 mod processes;
 mod startup;
 mod text_table;
+mod timeline;
 
 use std::fs;
 use std::io;
@@ -45,6 +47,14 @@ pub enum SummaryError {
     /// No CSV file of the result directory holds a sample.
     #[error("{}: holds no sample", .0.display())]
     Empty(PathBuf),
+    /// A plot cannot be drawn.
+    #[error("cannot draw {name}: {cause}")]
+    Plot {
+        /// The file.
+        name: &'static str,
+        /// What the drawing library says.
+        cause: String,
+    },
     /// A line of a CSV file is not as this program writes it.
     #[error("{}, line {line}: expected {expected}", path.display())]
     Line {
@@ -74,7 +84,7 @@ pub struct Summary {
 /// # Errors
 ///
 /// [`SummaryError`] when the directory holds no recording of this program, a CSV file cannot be
-/// read, none holds a sample, or a KPI file cannot be written.
+/// read, none holds a sample, a plot cannot be drawn, or a KPI file cannot be written.
 ///
 /// @satisfies: REQ-KPI-010 -- trigger "a CSV file of a recording holds no sample", response "write
 ///     the KPI files that need only the other CSV files"
@@ -104,14 +114,14 @@ pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
         (
             "sysStat.csv",
             "KPI_CpuLoad.txt",
-            "KPI_CpuLoad.txt",
+            "KPI_CpuLoad.txt, CpuLoad2.txt or CpuLoad2.png",
             cpu_rows.is_empty(),
             cpu::table(&cpu_loads(&cpu_rows)),
         ),
         (
             "sysMem.csv",
             "KPI_MemoryUsage.txt",
-            "KPI_MemoryUsage.txt",
+            "KPI_MemoryUsage.txt, Memory.txt or Memory.png",
             memory_rows.is_empty(),
             memory::table(&memory_usages(&memory_rows)),
         ),
@@ -141,8 +151,26 @@ pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
     }));
     tables.extend(process_memory::tables(&libraries, &processes));
 
+    let mut contents: Vec<(&str, Vec<u8>)> = tables
+        .into_iter()
+        .map(|(name, text)| (name, text.into_bytes()))
+        .collect();
+    let cpu = timeline::cpu(&cpu_rows);
+    if !cpu.is_empty() {
+        contents.push(("CpuLoad2.txt", timeline::cpu_table(&cpu).into_bytes()));
+        contents.push(("CpuLoad2.png", plot::cpu("CpuLoad2.png", &cpu)?));
+    }
+    let memory = timeline::memory(&memory_rows);
+    if !memory.is_empty() {
+        contents.push(("Memory.txt", timeline::memory_table(&memory).into_bytes()));
+        contents.push(("Memory.png", plot::memory("Memory.png", &memory)?));
+    }
+    if cpu.len() < cpu_rows.len() || memory.len() < memory_rows.len() {
+        notes.push("the device restarted: CpuLoad2 and Memory end before that".to_owned());
+    }
+
     // An older file beside the new ones would be taken for one of them.
-    for name in file_names().filter(|name| !tables.iter().any(|(written, _)| written == name)) {
+    for name in file_names().filter(|name| !contents.iter().any(|(written, _)| written == name)) {
         let path = directory.join(name);
         match fs::remove_file(&path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
@@ -152,9 +180,9 @@ pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
         }
     }
     let mut files = Vec::new();
-    for (name, text) in tables {
+    for (name, content) in contents {
         let path = directory.join(name);
-        fs::write(&path, text).map_err(file_error(&path))?;
+        fs::write(&path, content).map_err(file_error(&path))?;
         files.push(path);
     }
     Ok(Summary { files, notes })
@@ -166,6 +194,7 @@ fn file_names() -> impl Iterator<Item = &'static str> {
         .into_iter()
         .chain(STARTUP_WINDOWS.iter().map(|(name, _)| *name))
         .chain(process_memory::file_names())
+        .chain(["CpuLoad2.txt", "CpuLoad2.png", "Memory.txt", "Memory.png"])
 }
 
 /// What to say about a recording whose log does not end with its success.

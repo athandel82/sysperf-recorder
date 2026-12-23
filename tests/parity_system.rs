@@ -18,6 +18,13 @@ const MEMORY_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;MemTotal;Mem
 const PROCESS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;pid;comm;state;ppid;pgrp;session;tty_nr;tpgid;flags;minflt;cminflt;majflt;cmajflt;utime;stime;cutime;cstime;priority;nice;num_threads;itrealvalue;starttime;vsize;rss;rsslim;startcode;endcode;startstack;kstkesp;kstkeip;signal;blocked;sigignore;sigcatch;wchan;nswap;cnswap;exit_signal;processor;rt_priority;policy;delayacct_blkio_ticks;guest_time;cguest_time;start_data;end_data;start_brk;arg_start;arg_end;env_start;env_end;exit_code;";
 const SMAPS_HEADER: &str = "host_time;marker;uptime;idle;idle_proc;ProcId;ProcName;Library;Size;KernelPageSize;MMUPageSize;Rss;Pss;Shared_Clean;Shared_Dirty;Private_Clean;Private_Dirty;Referenced;Anonymous;LazyFree;AnonHugePages;ShmemHugePages;ShmemPmdMapped;Shared_Hugetlb;Private_Hugetlb;Swap;SwapPss;Locked;Total;";
 
+// The columns of `CpuLoad2.txt` and `Memory.txt` of the Python tool.
+const CPU_PLOT_COLUMNS: &str = "Time_seconds System_pct User_pct Nice_pct SoftIRQ_pct IRQ_pct \
+                                IOWait_pct Idle_pct Total_CPU_Load";
+const MEMORY_PLOT_COLUMNS: &str = "Time_seconds MemTotal_MB MemUsed_MB MemReallyUsed_MB \
+                                   MemFree_MB MemReallyAvailable_MB Buffers_MB Cached_MB \
+                                   SwapTotal_MB SwapFree_MB SwapUsed_MB";
+
 /// What differs between the devices.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Kernel {
@@ -140,6 +147,8 @@ fn a_recording_has_the_files_and_columns_of_the_python_tool() {
             assert_eq!(
                 files,
                 [
+                    "CpuLoad2.png",
+                    "CpuLoad2.txt",
                     "KPI_CpuLoad.txt",
                     "KPI_MemoryTop_AnonDelta.txt",
                     "KPI_MemoryTop_AnonTotal.txt",
@@ -148,6 +157,8 @@ fn a_recording_has_the_files_and_columns_of_the_python_tool() {
                     "KPI_MemoryTop_Total.txt",
                     "KPI_MemoryUsage.txt",
                     "KPI_ProcTop.txt",
+                    "Memory.png",
+                    "Memory.txt",
                     "sysMem.csv",
                     "sysProc.csv",
                     "sysSmaps.csv",
@@ -174,6 +185,20 @@ fn a_recording_has_the_files_and_columns_of_the_python_tool() {
                         .all(|line| line.matches(';').count() == separators),
                     "{case}: {lines:?}"
                 );
+            }
+            // And the values of the plots have the columns of the Python tool, in its order
+            for (file, columns) in [
+                ("CpuLoad2.txt", CPU_PLOT_COLUMNS),
+                ("Memory.txt", MEMORY_PLOT_COLUMNS),
+            ] {
+                let header = lines_of(&result.join(file)).remove(0);
+                let mut found = header.split_whitespace();
+                for column in columns.split_whitespace() {
+                    assert!(
+                        found.any(|one| one == column),
+                        "{case}: {file} lacks {column}: {header}"
+                    );
+                }
             }
             // And no value is under a wrong name
             let new = kernel == Kernel::New;

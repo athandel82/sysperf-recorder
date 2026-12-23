@@ -9,10 +9,15 @@ use tempfile::TempDir;
 mod support;
 
 use support::kpi::{
-    Listed, fields, record_scenario, rows_of, smaps, stat_lines, summary, without_kpi_files,
+    Listed, PLOT_FILES, Picture, device_a_samples, fields, is_kpi_file, picture, record_scenario,
+    rows_of, smaps, stat_lines, summary, without_kpi_files,
 };
 use support::{FakeClock, FakeDevice, lines_of, process_sample, record};
 
+const CPU_PLOT: &str = "CpuLoad2.png";
+const CPU_VALUES: &str = "CpuLoad2.txt";
+const MEMORY_PLOT: &str = "Memory.png";
+const MEMORY_VALUES: &str = "Memory.txt";
 const CPU: &str = "KPI_CpuLoad.txt";
 const MEMORY: &str = "KPI_MemoryUsage.txt";
 const PROCESS_TOP: &str = "KPI_ProcTop.txt";
@@ -371,14 +376,28 @@ const MEMORY_TOP: [&str; 5] = [
 type Cut = (&'static str, usize, &'static str, Vec<&'static str>);
 
 fn cuts() -> [Cut; 4] {
+    let of_cpu = "KPI_CpuLoad.txt, CpuLoad2.txt or CpuLoad2.png";
+    let of_memory = "KPI_MemoryUsage.txt, Memory.txt or Memory.png";
     let of_processes = "KPI_ProcTop.txt, KPI_StartupTop or KPI_MemoryTop file";
-    let but_cpu = [&[MEMORY, PROCESS_TOP][..], &MEMORY_TOP].concat();
-    let but_memory = [&[CPU, PROCESS_TOP][..], &MEMORY_TOP].concat();
+    let [cpu_values, cpu_plot, memory_values, memory_plot] = PLOT_FILES;
+    let but_cpu = [
+        &[MEMORY, PROCESS_TOP][..],
+        &MEMORY_TOP,
+        &[memory_values, memory_plot],
+    ]
+    .concat();
+    let but_memory = [
+        &[CPU, PROCESS_TOP][..],
+        &MEMORY_TOP,
+        &[cpu_values, cpu_plot],
+    ]
+    .concat();
+    let but_processes = [&[CPU, MEMORY][..], &PLOT_FILES].concat();
     [
-        ("sysStat.csv", 1, CPU, but_cpu),
-        ("sysMem.csv", 1, MEMORY, but_memory.clone()),
-        ("sysMem.csv", 0, MEMORY, but_memory),
-        ("sysProc.csv", 1, of_processes, vec![CPU, MEMORY]),
+        ("sysStat.csv", 1, of_cpu, but_cpu),
+        ("sysMem.csv", 1, of_memory, but_memory.clone()),
+        ("sysMem.csv", 0, of_memory, but_memory),
+        ("sysProc.csv", 1, of_processes, but_processes),
     ]
 }
 
@@ -390,7 +409,7 @@ fn kpi_files(directory: &Path) -> Vec<String> {
             let name = file.file_name().expect("a name");
             name.to_string_lossy().into_owned()
         })
-        .filter(|name| name.starts_with("KPI_"))
+        .filter(|name| is_kpi_file(name))
         .collect()
 }
 
@@ -455,6 +474,376 @@ fn req_req_kpi_011_file_of_an_earlier_summary() {
     }
 }
 
+/// Records device A and summarises it.
+fn device_a_summary(dir: &Path) -> PathBuf {
+    let listed = stat_lines(&[(1, 5, "init", 100, 50)]);
+    let processes = [format!(
+        "20.00 40.00\ncpu 1 2 3 4\ncpu0 1 2 3 4\n=== processes\n{listed}"
+    )];
+    let args = ["base_load", "-t", "13"];
+    let directory = record_scenario(dir, &args, &device_a_samples(), &processes, &[]);
+    let (code, _, err) = summary(&directory);
+    assert_eq!((code, err.as_str()), (0, ""));
+    directory
+}
+
+/// The column of `CpuLoad2.png` at `time` seconds, and its row at `percent` percent.
+fn cpu_pixel(picture: &Picture, time: f64, percent: f64) -> u32 {
+    let x = (100.0 + 870.0 * time / 16.5).round() as u32;
+    let y = (719.0 - 664.0 * percent / 100.0).round() as u32;
+    picture.at(x, y)
+}
+
+const WHITE: u32 = 0xff_ffff;
+const SYSTEM: u32 = 0x25_7de0;
+const USER: u32 = 0xf4_7230;
+const NICE: u32 = 0x00_b894;
+const SOFTIRQ: u32 = 0xf2_a600;
+const IRQ: u32 = 0xee_7fac;
+const IOWAIT: u32 = 0x00_8a17;
+const STEAL: u32 = 0x6a_4ce2;
+const STACK: [u32; 7] = [SYSTEM, USER, NICE, SOFTIRQ, IRQ, IOWAIT, STEAL];
+const TOTAL_LINE: u32 = 0x66_6666;
+const USED: u32 = SYSTEM;
+const REALLY_USED: u32 = USER;
+
+/// @verifies: REQ-KPI-012 -- trigger "a recording holds CPU samples", asserts response "draw in
+///     CpuLoad2.png the CPU shares over the time of the plotted CPU samples"
+///
+/// STATEMENT: When a recording holds CPU samples, the KPI summary shall draw in CpuLoad2.png the
+/// CPU shares over the time of the plotted CPU samples.
+#[test]
+fn req_req_kpi_012_cpu_plot() {
+    // Given: a recording of CPU samples 4, 8.5 and 4 seconds apart with differing shares
+    let dir = TempDir::new().expect("temporary directory");
+
+    // When: it is summarised
+    let directory = device_a_summary(dir.path());
+
+    // Then: the plot shows the stack of the shares, each interval as wide as its time
+    let plot = picture(&directory.join(CPU_PLOT));
+    assert_eq!((plot.width, plot.height), (1200, 800));
+    let expected: [(f64, &[(f64, u32)]); 4] = [
+        (
+            3.0,
+            &[
+                (3.0, SYSTEM),
+                (12.0, USER),
+                (20.0, NICE),
+                (23.5, IOWAIT),
+                (37.0, WHITE),
+            ],
+        ),
+        // Within the second interval only if each is as wide as its time
+        (4.75, &[(25.0, USER), (42.6, NICE)]),
+        (
+            8.25,
+            &[
+                (4.0, SYSTEM),
+                (25.0, USER),
+                (42.6, NICE),
+                (44.55, SOFTIRQ),
+                (45.3, IRQ),
+                (47.0, IOWAIT),
+                (49.3, STEAL),
+                (55.0, WHITE),
+            ],
+        ),
+        (14.5, &[(0.7, USER), (5.0, WHITE)]),
+    ];
+    for (time, pixels) in expected {
+        for &(percent, colour) in pixels {
+            let found = cpu_pixel(&plot, time, percent);
+            assert_eq!(found, colour, "{time} s, {percent} %: {found:06x}");
+        }
+    }
+}
+
+/// @verifies: REQ-KPI-013 -- trigger "a recording holds CPU samples", asserts response "give in
+///     CpuLoad2.txt the CPU shares of each plotted CPU sample"
+///
+/// STATEMENT: When a recording holds CPU samples, the KPI summary shall give in CpuLoad2.txt the
+/// CPU shares of each plotted CPU sample.
+#[test]
+fn req_req_kpi_013_values_of_the_cpu_plot() {
+    // Given: a recording of four CPU samples with differing shares
+    let dir = TempDir::new().expect("temporary directory");
+
+    // When: it is summarised
+    let directory = device_a_summary(dir.path());
+
+    // Then: each sample has its shares, the first none
+    assert_eq!(
+        rows_of(&directory, CPU_VALUES),
+        [
+            "Time_seconds System_pct User_pct Nice_pct SoftIRQ_pct IRQ_pct IOWait_pct Steal_pct \
+             Idle_pct Total_CPU_Load Uptime_Seconds",
+            "0.00 NaN NaN NaN NaN NaN NaN NaN NaN NaN 20.00",
+            "4.00 6.25 12.50 2.50 0.31 0.31 2.50 0.62 75.00 25.00 24.00",
+            "12.50 8.82 32.35 2.94 0.88 0.59 2.94 1.47 50.00 50.00 32.50",
+            "16.50 0.38 0.62 0.00 0.00 0.00 0.00 0.00 99.00 1.00 36.50",
+        ]
+    );
+}
+
+/// The middles of the runs of `colour` in the column `x`, from the top down.
+fn runs(picture: &Picture, x: u32, colour: u32) -> Vec<f64> {
+    let rows: Vec<u32> = (0..picture.height)
+        .filter(|&y| picture.at(x, y) == colour)
+        .collect();
+    rows.chunk_by(|one, next| one + 1 == *next)
+        .map(|run| f64::from(run[0] + run[run.len() - 1]) / 2.0)
+        .collect()
+}
+
+/// @verifies: REQ-KPI-014 -- trigger "a recording holds memory samples", asserts response "draw in
+///     Memory.png the used memory, the really used memory and the used swap over the time of the
+///     plotted memory samples"
+///
+/// STATEMENT: When a recording holds memory samples, the KPI summary shall draw in Memory.png the
+/// used memory, the really used memory and the used swap over the time of the plotted memory
+/// samples.
+#[test]
+fn req_req_kpi_014_memory_plot() {
+    // Given: a recording whose used memory and used swap grow after 12.5 seconds
+    let dir = TempDir::new().expect("temporary directory");
+
+    // When: it is summarised
+    let directory = device_a_summary(dir.path());
+
+    // Then: at each time, every line lies at the height of its value
+    let plot = picture(&directory.join(MEMORY_PLOT));
+    assert_eq!((plot.width, plot.height), (1200, 1000));
+    let memory = |mb: f64| 519.0 - 464.0 * mb / 8400.0;
+    let swap = |mb: f64| 919.0 - 264.0 * mb / 2100.0;
+    for (time, used, really_used, used_swap) in [
+        (2.0, 2000.0, 1000.0, 1000.0),
+        (14.5, 4000.0, 2000.0, 1500.0),
+    ] {
+        let x = (120.0 + 850.0 * time / 16.5_f64).round() as u32;
+        for (colour, expected) in [
+            (TOTAL_LINE, vec![memory(8000.0), swap(2000.0)]),
+            (USED, vec![memory(used), swap(used_swap)]),
+            (REALLY_USED, vec![memory(really_used)]),
+        ] {
+            let found = runs(&plot, x, colour);
+            assert!(
+                found.len() == expected.len()
+                    && found
+                        .iter()
+                        .zip(&expected)
+                        .all(|(a, b)| (a - b).abs() <= 3.0),
+                "{time} s, {colour:06x}: {found:?}, expected {expected:?}"
+            );
+        }
+    }
+}
+
+/// @verifies: REQ-KPI-015 -- trigger "a recording holds memory samples", asserts response "give in
+///     Memory.txt the used memory, the really used memory and the used swap of each plotted memory
+///     sample"
+///
+/// STATEMENT: When a recording holds memory samples, the KPI summary shall give in Memory.txt the
+/// used memory, the really used memory and the used swap of each plotted memory sample.
+#[test]
+fn req_req_kpi_015_values_of_the_memory_plot() {
+    // Given: a recording of four memory samples with swap
+    let dir = TempDir::new().expect("temporary directory");
+
+    // When: it is summarised
+    let directory = device_a_summary(dir.path());
+
+    // Then: each sample has its values in MB
+    assert_eq!(
+        rows_of(&directory, MEMORY_VALUES),
+        [
+            "Time_seconds MemTotal_MB MemUsed_MB MemReallyUsed_MB MemFree_MB \
+             MemReallyAvailable_MB Buffers_MB Cached_MB SwapTotal_MB SwapFree_MB SwapUsed_MB \
+             Uptime_Seconds",
+            "0.00 8000.00 2000.00 1000.00 6000.00 7000.00 100.00 1000.00 2000.00 1000.00 1000.00 20.00",
+            "4.00 8000.00 2000.00 1000.00 6000.00 7000.00 100.00 1000.00 2000.00 1000.00 1000.00 24.00",
+            "12.50 8000.00 4000.00 2000.00 4000.00 6000.00 100.00 1000.00 2000.00 500.00 1500.00 32.50",
+            "16.50 8000.00 4000.00 2000.00 4000.00 6000.00 100.00 1000.00 2000.00 500.00 1500.00 36.50",
+        ]
+    );
+}
+
+/// Whether a dark pixel, as of a text, lies in the area.
+fn holds_text(
+    picture: &Picture,
+    columns: std::ops::Range<u32>,
+    rows: std::ops::Range<u32>,
+) -> bool {
+    rows.into_iter().any(|y| {
+        columns.clone().any(|x| {
+            let [_, red, green, blue] = picture.at(x, y).to_be_bytes();
+            [red, green, blue].iter().all(|&part| part < 0x80)
+        })
+    })
+}
+
+/// Claims: none (internal contract).
+#[test]
+fn the_colours_and_the_axes_of_the_plots_are_named() {
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = device_a_summary(dir.path());
+    let cpu = picture(&directory.join(CPU_PLOT));
+    let memory = picture(&directory.join(MEMORY_PLOT));
+
+    // Beside each colour of the legend, right of the axes, stands its name
+    let entries: [(&Picture, std::ops::Range<u32>, &[u32]); 3] = [
+        (&cpu, 0..800, &STACK),
+        (&memory, 0..600, &[TOTAL_LINE, USED, REALLY_USED]),
+        (&memory, 600..1000, &[TOTAL_LINE, USED]),
+    ];
+    for (plot, rows, colours) in entries {
+        for &colour in colours {
+            let y = rows
+                .clone()
+                .find(|&y| (975..1007).any(|x| plot.at(x, y) == colour))
+                .unwrap_or_else(|| panic!("no square of {colour:06x}"));
+            assert!(holds_text(plot, 1007..1200, y..y + 14), "{colour:06x}");
+        }
+    }
+    // The name of the value axis stands left of its numbers, that of the time axis below them
+    for (plot, axis, rows) in [
+        (&cpu, 100, 0..800),
+        (&memory, 120, 0..600),
+        (&memory, 120, 600..1000),
+    ] {
+        assert!(holds_text(plot, 0..45, rows.clone()), "{rows:?}");
+        assert!(holds_text(plot, 50..axis - 8, rows.clone()), "{rows:?}");
+        assert!(
+            holds_text(plot, 300..800, rows.end - 45..rows.end),
+            "{rows:?}"
+        );
+    }
+}
+
+#[test]
+fn one_sample_is_drawn_as_dots() {
+    // Claims: none (internal contract)
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    for file in ["sysStat.csv", "sysMem.csv"] {
+        cut(&directory.join(file), 2);
+    }
+
+    let (code, _, err) = summary(&directory);
+
+    assert_eq!((code, err.as_str()), (0, ""));
+    for file in PLOT_FILES {
+        assert!(directory.join(file).exists(), "{file}");
+    }
+    let memory = picture(&directory.join(MEMORY_PLOT));
+    for colour in [TOTAL_LINE, USED, REALLY_USED] {
+        assert_eq!(runs(&memory, 120, colour).len(), 1, "{colour:06x}");
+    }
+    let cpu = picture(&directory.join(CPU_PLOT));
+    let stacked = (55..720)
+        .flat_map(|y| (100..971).map(move |x| (x, y)))
+        .any(|(x, y)| STACK.contains(&cpu.at(x, y)));
+    assert!(!stacked);
+}
+
+/// The pixels of the title of the swap.
+fn swap_title(directory: &Path) -> Vec<u32> {
+    let plot = picture(&directory.join(MEMORY_PLOT));
+    (600..655)
+        .flat_map(|y| (0..970).map(move |x| (x, y)))
+        .map(|(x, y)| plot.at(x, y))
+        .collect()
+}
+
+#[test]
+fn a_device_without_swap_has_another_title() {
+    // Claims: none (internal contract)
+    // A kernel that lacks the fields of swap, and one that reports none
+    let none = NEW_KERNEL.map(|memory| format!("{memory}SwapTotal: 0 kB\nSwapFree: 0 kB\n"));
+    let dir = TempDir::new().expect("temporary directory");
+    let with = device_a_summary(&dir.path().join("with"));
+    let without = recording(&dir.path().join("without"), 10, NEW_KERNEL);
+    let zero = recording(&dir.path().join("zero"), 10, [&none[0], &none[1]]);
+
+    let codes = [&without, &zero].map(|directory| summary(directory).0);
+
+    assert_eq!(codes, [0, 0]);
+    assert_eq!(swap_title(&zero), swap_title(&without));
+    assert_ne!(swap_title(&with), swap_title(&without));
+}
+
+#[test]
+fn the_plots_end_where_the_device_restarts() {
+    // Claims: none (internal contract)
+    // The CSV files in which the uptime falls; one of the two is enough for the note
+    for restarted in [
+        &["sysStat.csv", "sysMem.csv"][..],
+        &["sysStat.csv"],
+        &["sysMem.csv"],
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        let directory = recording(dir.path(), 10, NEW_KERNEL);
+        for file in restarted {
+            change(&directory, file, ";1012.00;", ";5.00;");
+            change(&directory, file, ";1016.00;", ";9.00;");
+        }
+
+        let (code, _, err) = summary(&directory);
+
+        let note = "note: the device restarted: CpuLoad2 and Memory end before that\n";
+        assert_eq!((code, err.as_str()), (0, note), "{restarted:?}");
+        for (source, file) in [("sysStat.csv", CPU_VALUES), ("sysMem.csv", MEMORY_VALUES)] {
+            let rows = fields(&directory.join(file));
+            let expected = if restarted.contains(&source) { 2 } else { 4 };
+            assert_eq!(rows.len(), 1 + expected, "{restarted:?}: {file}");
+        }
+    }
+}
+
+/// A line drawn as one shape would have corners far from the samples when several samples share a
+/// pixel column.
+#[test]
+fn a_long_recording_is_drawn_where_its_values_are() {
+    // Claims: none (internal contract)
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = recording(dir.path(), 10, NEW_KERNEL);
+    let file = directory.join("sysMem.csv");
+    let lines = lines_of(&file);
+    let header: Vec<&str> = lines[0].split(';').collect();
+    let index = |name: &str| {
+        header
+            .iter()
+            .position(|column| *column == name)
+            .expect("the column")
+    };
+    let mut row: Vec<String> = lines[1].split(';').map(str::to_owned).collect();
+    let total: u32 = 8000 * 1024;
+    row[index("MemTotal")] = total.to_string();
+    let mut text = format!("{}\n", lines[0]);
+    for sample in 0..2000_u32 {
+        let used = if sample % 2 == 0 { 2000 } else { 4000 } * 1024;
+        row[index("uptime")] = format!("{}.00", 1000 + 4 * sample);
+        row[index("MemFree")] = (total - used).to_string();
+        row[index("MemAvailable")] = (total - used / 2).to_string();
+        text.push_str(&format!("{}\n", row.join(";")));
+    }
+    fs::write(&file, text).expect("own directory");
+
+    assert_eq!(summary(&directory).0, 0);
+
+    let plot = picture(&directory.join(MEMORY_PLOT));
+    for (colour, lowest, highest) in [(USED, 298, 409), (REALLY_USED, 409, 464)] {
+        let rows: Vec<u32> = (55..520)
+            .filter(|&y| (121..=970).any(|x| plot.at(x, y) == colour))
+            .collect();
+        let (first, last) = (rows.first().copied(), rows.last().copied());
+        assert!(
+            first.is_some_and(|y| y >= lowest - 3) && last.is_some_and(|y| y <= highest + 3),
+            "{colour:06x}: {first:?} to {last:?}"
+        );
+    }
+}
+
 #[test]
 fn an_older_file_that_cannot_be_removed_is_an_error() {
     // Claims: none (internal contract)
@@ -476,12 +865,12 @@ fn a_summary_that_cannot_calculate_leaves_the_older_files() {
     let dir = TempDir::new().expect("temporary directory");
     let directory = recording(dir.path(), 10, NEW_KERNEL);
     assert_eq!(summary(&directory).0, 0);
-    let read_all = || -> Vec<(String, String)> {
+    let read_all = || -> Vec<(String, Vec<u8>)> {
         kpi_files(&directory)
             .into_iter()
             .map(|name| {
-                let text = fs::read_to_string(directory.join(&name)).expect("a KPI file");
-                (name, text)
+                let content = fs::read(directory.join(&name)).expect("a KPI file");
+                (name, content)
             })
             .collect()
     };
@@ -936,9 +1325,11 @@ fn process_memory_left_out_of_the_recording() {
     let (code, out, err) = summary(&directory);
 
     assert_eq!((code, err.as_str()), (0, ""));
-    let paths: String = [CPU, MEMORY, PROCESS_TOP]
+    let paths: String = [&[CPU, MEMORY, PROCESS_TOP][..], &PLOT_FILES]
+        .concat()
+        .iter()
         .map(|name| format!("{}\n", directory.join(name).display()))
-        .concat();
+        .collect();
     assert_eq!(out, paths);
     assert_eq!(rows_of(&directory, PROCESS_TOP).len(), 6);
     for (file, _) in PROCESS_MEMORY {

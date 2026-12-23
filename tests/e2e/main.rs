@@ -137,6 +137,15 @@ fn a_recording_of_this_machine_has_plausible_kpis() {
     assert!((0.0..=100.0).contains(&counters), "{load:?}");
     assert_eq!(load[5], "4", "{load:?}");
 
+    // The plots are pictures, and their values end with a percentage
+    for name in ["CpuLoad2.png", "Memory.png"] {
+        let content = fs::read(directory.join(name)).expect("a picture");
+        assert!(content.starts_with(b"\x89PNG\r\n\x1a\n"), "{name}");
+    }
+    let shares = rows(directory, "CpuLoad2.txt");
+    let last = shares.last().expect("a sample");
+    assert!((0.0..=100.0).contains(&number(last, 9)), "{last:?}");
+
     // The memory is what the kernel reported meanwhile
     let memory_row = rows(directory, "KPI_MemoryUsage.txt").remove(0);
     let total = memory("MemTotal");

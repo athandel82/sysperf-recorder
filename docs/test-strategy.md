@@ -75,6 +75,12 @@ before a commit, and fails below a floor.
   included), both measured with `cargo llvm-cov`.
 - Ratchet: only raise them.
 
+## Plots
+
+A plot is tested in two ways: its values as text, from the text file written with it, and single pixels at places
+calculated from the layout: the colour a sample has there. A picture is never compared as a whole. When the layout
+changes, the constants of those calculations change with it.
+
 ## E2E scope
 
 - What only a real system can show (real hardware, kernel or OS data): so far a recording of this machine and its KPIs

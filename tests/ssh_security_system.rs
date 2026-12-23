@@ -143,7 +143,9 @@ fn the_password_is_in_no_output_and_no_result_file() {
         let mut texts = vec![outcome.out, outcome.err];
         for result in &outcome.results {
             for file in support::directories(result) {
-                texts.push(fs::read_to_string(file).expect("readable result file"));
+                // A picture is no text.
+                let content = fs::read(file).expect("readable result file");
+                texts.push(String::from_utf8_lossy(&content).into_owned());
             }
         }
         assert_eq!(texts.len() > 2, code == 0, "{cause}");

@@ -1,18 +1,22 @@
 //! Every KPI file of the recordings of two made-up devices, with different kernels and numbers of
 //! cores, compared line by line with values calculated by hand. It carries no requirement link.
 
+use std::fs;
 use std::path::Path;
 
 use tempfile::TempDir;
 
 mod support;
 
-use support::kpi::{Listed, Mapping, record_scenario, rows_of, smaps, stat_lines, summary};
+use support::kpi::{
+    Listed, Mapping, cpu_lines, cpu_sample, device_a_samples, record_scenario, rows_of, smaps,
+    stat_lines, summary,
+};
 
 const LIBC: &str = "/usr/lib/libc.so.6";
 
 /// The KPI files in the order in which they are printed.
-const FILES: [&str; 10] = [
+const FILES: [&str; 14] = [
     "KPI_CpuLoad.txt",
     "KPI_MemoryUsage.txt",
     "KPI_ProcTop.txt",
@@ -23,22 +27,11 @@ const FILES: [&str; 10] = [
     "KPI_MemoryTop_AnonTotal.txt",
     "KPI_MemoryTop_AnonDelta.txt",
     "KPI_MemoryTop_Total.txt",
+    "CpuLoad2.txt",
+    "CpuLoad2.png",
+    "Memory.txt",
+    "Memory.png",
 ];
-
-/// The `cpu` line of the device and one `cpu<N>` line per core.
-fn cpu_lines(line: &str, cores: usize) -> String {
-    let each: String = (0..cores).map(|n| format!("cpu{n} 1 2 3 4\n")).collect();
-    format!("cpu  {line}\n{each}")
-}
-
-/// One answer of the sample command: `/proc/uptime`, the `cpu` lines and `/proc/meminfo`.
-fn cpu_sample(uptime: &str, line: &str, cores: usize, meminfo: &[(&str, u64)]) -> String {
-    let memory: String = meminfo
-        .iter()
-        .map(|(field, value)| format!("{field}: {value:>10} kB\n"))
-        .collect();
-    format!("{uptime}\n{}{memory}", cpu_lines(line, cores))
-}
 
 fn process_sample(uptime: &str, cores: usize, listed: &[Listed]) -> String {
     format!(
@@ -48,8 +41,9 @@ fn process_sample(uptime: &str, cores: usize, listed: &[Listed]) -> String {
     )
 }
 
-/// Summarises the recording and compares the printed list and every line of every KPI file.
-fn check(directory: &Path, expected: [&[&str]; 10]) {
+/// Summarises the recording and compares the printed list and every line of every KPI file; a
+/// picture, for which no line is expected, is only listed and not empty.
+fn check(directory: &Path, expected: [&[&str]; 14]) {
     let (code, out, err) = summary(directory);
 
     assert_eq!((code, err.as_str()), (0, ""));
@@ -58,7 +52,12 @@ fn check(directory: &Path, expected: [&[&str]; 10]) {
         .concat();
     assert_eq!(out, paths);
     for (file, lines) in FILES.into_iter().zip(expected) {
-        assert_eq!(rows_of(directory, file), lines, "{file}");
+        if file.ends_with(".png") {
+            let size = fs::metadata(directory.join(file)).expect("a picture").len();
+            assert!(size > 0, "{file}");
+        } else {
+            assert_eq!(rows_of(directory, file), lines, "{file}");
+        }
     }
 }
 
@@ -74,6 +73,11 @@ const HEAP_DELTA: &str = "ProcId ProcName HeapDelta_Start HeapDelta_End HeapDelt
 const ANON_TOTAL: &str = "ProcId ProcName AnonTotal_Start AnonTotal_End AnonTotal_Delta";
 const ANON_DELTA: &str = "ProcId ProcName AnonDelta_Start AnonDelta_End AnonDelta_Delta";
 const TOTAL: &str = "ProcId ProcName MemTotal_Start MemTotal_End MemTotal_Delta";
+const CPU_PLOT: &str = "Time_seconds System_pct User_pct Nice_pct SoftIRQ_pct IRQ_pct IOWait_pct \
+                        Steal_pct Idle_pct Total_CPU_Load Uptime_Seconds";
+const MEMORY_PLOT: &str = "Time_seconds MemTotal_MB MemUsed_MB MemReallyUsed_MB MemFree_MB \
+                           MemReallyAvailable_MB Buffers_MB Cached_MB SwapTotal_MB SwapFree_MB \
+                           SwapUsed_MB Uptime_Seconds";
 
 /// A new kernel with 4 cores, recorded while it starts.
 ///
@@ -93,42 +97,7 @@ const TOTAL: &str = "ProcId ProcName MemTotal_Start MemTotal_End MemTotal_Delta"
 /// | 140, 5000 | late | | 10/0 | 40/10 |
 #[test]
 fn a_new_kernel_with_four_cores_at_its_startup() {
-    let meminfo = |free, available| {
-        [
-            ("MemTotal", 8_192_000),
-            ("MemFree", free),
-            ("MemAvailable", available),
-            ("Buffers", 102_400),
-            ("Cached", 1_024_000),
-            ("SwapCached", 1_000),
-            ("Active", 900_000),
-            ("Inactive", 800_000),
-            ("Zswap", 3_000),
-            ("Zswapped", 9_000),
-            ("Shmem", 204_800),
-            ("KReclaimable", 50_000),
-            ("Slab", 120_000),
-            ("Percpu", 2_000),
-            ("FileHugePages", 4_096),
-        ]
-    };
-    let before = meminfo(6_144_000, 7_168_000);
-    let after = meminfo(4_096_000, 6_144_000);
-    let cpu = [
-        ("20.00 40.00", "1000 20 500 4000 100 10 20 0 50 0", before),
-        ("24.00 52.00", "1200 60 600 5200 140 15 25 10 80 10", before),
-        (
-            "32.50 69.00",
-            "2300 160 900 6900 240 35 55 60 280 10",
-            after,
-        ),
-        (
-            "36.50 85.00",
-            "2310 160 906 8484 240 35 55 60 280 10",
-            after,
-        ),
-    ]
-    .map(|(uptime, line, memory)| cpu_sample(uptime, line, 4, &memory));
+    let cpu = device_a_samples();
     let processes = [
         process_sample(
             "20.00",
@@ -219,6 +188,22 @@ fn a_new_kernel_with_four_cores_at_its_startup() {
                 "120 Web_Content 1324 NaN NaN",
                 "140 late 25 NaN NaN",
             ],
+            &[
+                CPU_PLOT,
+                "0.00 NaN NaN NaN NaN NaN NaN NaN NaN NaN 20.00",
+                "4.00 6.25 12.50 2.50 0.31 0.31 2.50 0.62 75.00 25.00 24.00",
+                "12.50 8.82 32.35 2.94 0.88 0.59 2.94 1.47 50.00 50.00 32.50",
+                "16.50 0.38 0.62 0.00 0.00 0.00 0.00 0.00 99.00 1.00 36.50",
+            ],
+            &[],
+            &[
+                MEMORY_PLOT,
+                "0.00 8000.00 2000.00 1000.00 6000.00 7000.00 100.00 1000.00 2000.00 1000.00 1000.00 20.00",
+                "4.00 8000.00 2000.00 1000.00 6000.00 7000.00 100.00 1000.00 2000.00 1000.00 1000.00 24.00",
+                "12.50 8000.00 4000.00 2000.00 4000.00 6000.00 100.00 1000.00 2000.00 500.00 1500.00 32.50",
+                "16.50 8000.00 4000.00 2000.00 4000.00 6000.00 100.00 1000.00 2000.00 500.00 1500.00 36.50",
+            ],
+            &[],
         ],
     );
 }
@@ -323,6 +308,22 @@ fn an_old_kernel_with_two_cores() {
             &[ANON_TOTAL, "55 busybox 60 40 -20"],
             &[ANON_DELTA, "55 busybox 60 40 -20"],
             &[TOTAL, "1 init 350 380 30", "55 busybox 560 840 280"],
+            &[
+                CPU_PLOT,
+                "0.00 NaN NaN NaN NaN NaN NaN NaN NaN NaN 20.00",
+                "4.00 12.50 31.25 2.50 1.00 0.25 2.50 0.00 50.00 50.00 24.00",
+                "8.00 18.75 50.00 0.00 1.88 0.62 3.75 0.00 25.00 75.00 28.00",
+                "16.00 6.25 18.75 0.00 0.00 0.00 1.00 0.00 74.00 26.00 36.00",
+            ],
+            &[],
+            &[
+                MEMORY_PLOT,
+                "0.00 1000.00 500.00 300.00 500.00 700.00 50.00 200.00 NaN NaN NaN 20.00",
+                "4.00 1000.00 500.00 300.00 500.00 700.00 50.00 200.00 NaN NaN NaN 24.00",
+                "8.00 1000.00 750.00 450.00 250.00 550.00 50.00 300.00 NaN NaN NaN 28.00",
+                "16.00 1000.00 750.00 450.00 250.00 550.00 50.00 300.00 NaN NaN NaN 36.00",
+            ],
+            &[],
         ],
     );
 }

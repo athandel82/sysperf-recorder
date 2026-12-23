@@ -1,7 +1,7 @@
 # Differences from the Python tool `perf_capture`
 
 This list covers the functions ported so far: the `test` command with all five scenarios (`base_load`, `short`, `startup`, `top_compare` and `fsread_stress`), the configuration file, the SSH
-connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory, process and startup KPIs. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device. `startup` was tested only against fake devices; no real device was restarted. DLT recording was tested only against a fake `dlt-receive`.
+connection, the ADB connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU, memory, process and startup KPIs and the CPU and memory plots. SSH was tested only against a server inside the test process, ADB only against a fake `adb` program, neither against a real device. `startup` was tested only against fake devices; no real device was restarted. DLT recording was tested only against a fake `dlt-receive`.
 
 | Difference | Reason |
 |---|---|
@@ -53,7 +53,6 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | Kernel threads and zombies are not asked for their memory | they have none of their own |
 | `idle_proc` of `sysSmaps.csv` is the idle share since the previous snapshot, empty in the first | Python gives the average since boot, not divided by the number of cores |
 | In a snapshot the process sample is taken before the process memory sample | the memory rows need its names; Python's `Test_Start` reads the memory first |
-| The summary that `test` writes has no plots so far | the rest of the summary is not ported yet |
 | `test` writes the KPI files after `startup` too | Python calls `deinit(False)` there and writes none; the startup KPIs are what such a recording is made for |
 | A failed recording is not summarised by `test`; `summary` does it on request | the error of the recording is the message that counts |
 | A summary that fails after a successful recording makes `test` exit with 1 | automation expects the KPI files |
@@ -87,7 +86,17 @@ connection, the ADB connection, the CPU, memory, process and process memory reco
 | The startup files have the columns `CPU_%`, `TotalTime_Ticks` and `Uptime_Seconds` in addition | they say what was used, and how far into the window the values reach |
 | `Age_Seconds` of a startup file is never below 0 | the uptime is read before the processes, so a process can seem to start after it |
 | A startup file is not written without a process sample in its window | it would hold nothing about the startup |
-| `-r/--relative` is not offered | in Python it changes only the plots |
+| `-r/--relative` and `-a/--absolute` of the script `perf/summary.py` are not offered: the time of a plot is always since its first sample, the uptime is a column of its values | the Python tool uses the uptime for `summary`; one rule for both commands |
+| The choice of generators (`--generators`, `--list-generators`) and `-v` of `perf/summary.py` are not offered | `summary` writes every file there is data for in a fraction of a second |
+| The CPU plot is a stack of steps, each interval as wide as its time | Python joins the samples by slanted lines, which shows values that were never measured |
+| The first CPU sample has no value | Python starts at an invented 0 |
+| The CPU plot and `CpuLoad2.txt` hold `steal` | it is CPU time that is not idle |
+| All seven CPU shares are in the legend, also those without load | the legend is then the same for every recording |
+| Really used memory of `Memory.png` and `Memory.txt` is that of `KPI_MemoryUsage.txt` | one meaning of a value in all files |
+| `CpuLoad2.txt` and `Memory.txt` are plain tables with `Uptime_Seconds` in addition, without a block of text above | they can be read like the KPI files |
+| A field the kernel lacks is `NaN` in `Memory.txt` | 0 would look like a measurement |
+| The plots and their values end where the device restarts, with a note | the uptime starts again, so the times would overlap |
+| The plots have 1200 × 800 and 1200 × 1000 pixels, the legend right of the axes and colours of their own | the legend hides no data, and neighbouring colours differ for colour-blind readers too |
 | The `-m/--memory` option is not offered | it has no effect in Python |
 | One connection reads the samples in turn, so a slow process sample can delay or skip CPU samples | Python uses a second thread |
 | `top_compare` and `fsread_stress` record; what they do on the device runs in turn with the samples | in Python both fail to import, so their intent is ported; Python runs the load in a second thread |

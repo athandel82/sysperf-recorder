@@ -204,6 +204,10 @@ fn check(connection: Connection, scenario: Scenario, dlt: bool) {
         "KPI_MemoryTop_AnonTotal.txt",
         "KPI_MemoryTop_AnonDelta.txt",
         "KPI_MemoryTop_Total.txt",
+        "CpuLoad2.txt",
+        "CpuLoad2.png",
+        "Memory.txt",
+        "Memory.png",
     ];
     let restarts = scenario == Scenario::Startup && connection != Connection::Local;
     if restarts {
