@@ -26,19 +26,31 @@ impl CsvTable {
         })
     }
 
+    /// As [`CsvTable::all_rows`], of a file that holds at least one row.
+    pub(super) fn rows<T>(
+        &self,
+        read: impl Fn(&Row) -> Result<T, String>,
+    ) -> Result<Vec<T>, SummaryError> {
+        let rows = self.all_rows(read)?;
+        if rows.is_empty() {
+            return Err(SummaryError::Empty(self.path.clone()));
+        }
+        Ok(rows)
+    }
+
     /// The value `read` makes of each row; its error says what the row should hold. A last line
     /// without its line break is left out: the recording ended while it was written.
     ///
     /// @satisfies: REQ-KPI-005 -- trigger "a row of a CSV file cannot be read", response "fail with
     ///     an error naming the file and the line"
-    pub(super) fn rows<T>(
+    pub(super) fn all_rows<T>(
         &self,
         read: impl Fn(&Row) -> Result<T, String>,
     ) -> Result<Vec<T>, SummaryError> {
         let complete = self.text.rsplit_once('\n').map_or("", |(lines, _)| lines);
         let mut lines = complete.lines();
         let columns: Vec<&str> = lines.next().unwrap_or_default().split(';').collect();
-        let rows = lines
+        lines
             .zip(2..)
             .map(|(text, line)| {
                 let fields: Vec<&str> = text.split(';').collect();
@@ -56,11 +68,7 @@ impl CsvTable {
                     expected,
                 })
             })
-            .collect::<Result<Vec<T>, _>>()?;
-        if rows.is_empty() {
-            return Err(SummaryError::Empty(self.path.clone()));
-        }
-        Ok(rows)
+            .collect()
     }
 }
 
@@ -87,6 +95,23 @@ impl Row<'_> {
             .filter(|number: &f64| number.is_finite())
             .map(Some)
             .ok_or_else(|| format!("a number in the column '{column}', found '{text}'"))
+    }
+
+    /// The whole number in a column, `None` for an empty field.
+    pub(super) fn optional_integer(&self, column: &str) -> Result<Option<u64>, String> {
+        let text = self.text(column)?;
+        if text.is_empty() {
+            return Ok(None);
+        }
+        text.parse()
+            .map(Some)
+            .map_err(|_| format!("a whole number in the column '{column}', found '{text}'"))
+    }
+
+    /// The whole number in a column that is never empty.
+    pub(super) fn integer(&self, column: &str) -> Result<u64, String> {
+        self.optional_integer(column)?
+            .ok_or_else(|| format!("a whole number in the column '{column}', found none"))
     }
 
     /// The number in a column that is never empty.

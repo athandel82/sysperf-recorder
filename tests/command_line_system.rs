@@ -89,12 +89,19 @@ fn req_req_cli_007_summary_of_a_recording() {
     let named = directory.to_str().expect("UTF-8 path");
     let (code, out, err) = run_args(&["summary", named], &connect, &FakeClock::new());
 
-    // Then: the output is the paths of the two files, and the old one is replaced
-    let paths = format!(
-        "{}\n{}\n",
-        cpu.display(),
-        directory.join("KPI_MemoryUsage.txt").display()
-    );
+    // Then: the output is the paths of the files, and the old one is replaced
+    let paths: String = [
+        "KPI_CpuLoad.txt",
+        "KPI_MemoryUsage.txt",
+        "KPI_ProcTop.txt",
+        "KPI_MemoryTop_HeapTotal.txt",
+        "KPI_MemoryTop_HeapDelta.txt",
+        "KPI_MemoryTop_AnonTotal.txt",
+        "KPI_MemoryTop_AnonDelta.txt",
+        "KPI_MemoryTop_Total.txt",
+    ]
+    .map(|name| format!("{}\n", directory.join(name).display()))
+    .concat();
     assert_eq!((code, out, err.as_str()), (0, paths, ""));
     assert_eq!(lines_of(&cpu).len(), 2);
 }

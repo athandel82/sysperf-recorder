@@ -4,8 +4,8 @@ Records performance data of Linux devices. Successor of the Python tool `perf_ca
 
 What works today: the scenarios `base_load` and `short` record the **CPU counters, the memory, the processes and the
 memory of each process per library**, of **the machine the program runs on** or of **a device reached over SSH**. The
-command `summary` calculates the **CPU load and memory usage** of a recording. ADB devices and the other summaries are
-not there yet.
+command `summary` calculates the **CPU load, the memory usage and the process KPIs** of a recording. ADB devices, the
+startup KPIs and the plots are not there yet.
 
 ## Use
 
@@ -153,10 +153,11 @@ recording (the program was ended by force, or the power was lost).
 cargo run --release -- summary result/20260102030405_IDLE
 ```
 
-The command reads `sysStat.csv` and `sysMem.csv` of a result directory, needs no device, writes two files into that
-directory (replacing older ones) and prints their paths. They are text tables with one row for each phase that has samples
-in the file, so `Test_Start` and `Test_End` of `base_load` have none. Values have two decimals; `NaN` marks a value that
-cannot be calculated, such as the CPU load when the only sample of a phase is the first of the recording.
+The command reads the four CSV files of a result directory, needs no device, writes its KPI files into that directory
+(replacing older ones) and prints their paths. They are text tables with columns separated by spaces; `NaN` marks a value
+that cannot be calculated, such as the CPU load when the only sample of a phase is the first of the recording.
+`KPI_CpuLoad.txt` and `KPI_MemoryUsage.txt` have one row for each phase that has samples in the CSV file, so `Test_Start`
+and `Test_End` of `base_load` have none, and values with two decimals.
 
 A recording that failed can be summarised. One made with the Python tool cannot (its values are wrong); the first line of
 `test.log` tells them apart. A last CSV row without its line break is left out.
@@ -188,6 +189,43 @@ On an almost empty device really used memory can be slightly above used memory, 
 To check a value by hand, take the rows of one phase from the CSV file: `CpuLoad.mean` is the sum of
 (100 − `idle_proc`) × (seconds since the previous row) divided by the sum of those seconds; `MemUsed.mean(MB)` is the mean
 of (`MemTotal` − `MemFree`) / 1024.
+
+`KPI_ProcTop.txt` lists the 20 processes with the highest process load over the whole recording, the highest first:
+
+| Column | Meaning |
+|---|---|
+| `PID` | process ID |
+| `Command` | the last name of the process; white space is written as `_`, an empty name as `-` |
+| `CPU_%` | CPU time used, in percent of one core, as `top` shows it: a process with several busy threads can exceed 100, up to 100 per core |
+| `TotalTime_Delta`, `UserTime_Delta`, `SystemTime_Delta` | CPU time in clock ticks of 1/100 s: `utime` + `stime`, `utime`, `stime` |
+| `Samples` | number of process samples that list the process |
+
+The values are the differences between the first and the last process sample that list the process, divided by the
+seconds (`uptime`) between them. A process is its ID and start time. Processes in one sample only, or without CPU time
+between the two, are not listed, so the file can hold only its column names. CPU time used before the first sample of a
+process is not counted. To check a value: (`utime` + `stime` of the last row − of the first) / 100 / seconds × 100.
+
+The five `KPI_MemoryTop_*.txt` files compare the first with the last snapshot of the recording (`Test_Start` and
+`Test_End` of `base_load`), one row for each process, ordered by ID:
+
+| File | Columns after `ProcId` and `ProcName` | Value |
+|---|---|---|
+| `KPI_MemoryTop_Total.txt` | `MemTotal_Start`, `MemTotal_End`, `MemTotal_Delta` | `Total` added up over all libraries |
+| `KPI_MemoryTop_HeapTotal.txt` | `HeapTotal_Start`, `HeapTotal_End`, `HeapTotal_Delta` | `Total` (`Rss` + `Swap`) of `[heap]` |
+| `KPI_MemoryTop_HeapDelta.txt` | `HeapDelta_Start`, `HeapDelta_End`, `HeapDelta_Delta` | `Anonymous` of `[heap]` |
+| `KPI_MemoryTop_AnonTotal.txt` | `AnonTotal_Start`, `AnonTotal_End`, `AnonTotal_Delta` | `Total` of `[anonymous]` |
+| `KPI_MemoryTop_AnonDelta.txt` | `AnonDelta_Start`, `AnonDelta_End`, `AnonDelta_Delta` | `Anonymous` of `[anonymous]` |
+
+Values are whole kB, and `..._Delta` is end minus start. `HeapDelta` and `AnonDelta` are the Python tool's names: the
+files hold the column `Anonymous`, not a difference.
+
+- A process that a snapshot does not hold (not yet started, ended or not readable) is `NaN` there and in `Delta`.
+- With one snapshot only, as after a failed recording, `End` and `Delta` are `NaN`.
+- A process without heap (or anonymous memory) in a snapshot that holds it has 0 there. The heap and anonymous files list
+  only processes that have such memory in one of the two snapshots.
+- Named anonymous memory, such as Android's `[anon:libc_malloc]`, counts only in `KPI_MemoryTop_Total.txt`.
+- An empty `Total` or `Anonymous` of a library makes the value of the process `NaN`.
+- With `--no-memory` the five files are not written.
 
 ## Exit status
 

@@ -51,6 +51,7 @@ Used by: the command line; testers read the files.
 
 Main features:
 - System KPIs: the CPU load and the memory usage of each phase.
+- Process KPIs: the busiest processes and the memory of each process.
 - Unusable Recordings: when nothing is calculated.
 
 Terms: see the glossary.
@@ -95,6 +96,44 @@ TITLE: Memory usage
 STATEMENT: The KPI summary shall give in KPI_MemoryUsage.txt the mean used memory and the mean really used memory of each phase with memory samples.
 RATIONALE: The tester could not tell how much memory the device has left.
 COMMENT: In percent of the total memory and in MB of 1024 kB, with the total memory and the number of samples. The terms used memory and really used memory are defined in the glossary.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Process KPIs
+
+[REQUIREMENT]
+UID: REQ-KPI-006
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Busiest processes
+STATEMENT: The KPI summary shall list in KPI_ProcTop.txt the 20 processes with the highest process load in a recording.
+RATIONALE: The tester could not tell which process made the device busy.
+COMMENT: The term process load is defined in the glossary; it can exceed 100 % for a process with several threads. Processes without load are left out. The Python tool gives values 100 times too high.
+
+[REQUIREMENT]
+UID: REQ-KPI-007
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Memory of the processes
+STATEMENT: The KPI summary shall give in KPI_MemoryTop_Total.txt the memory of each process in the first and in the last snapshot of a recording.
+RATIONALE: A process that keeps taking memory would go unnoticed.
+COMMENT: The sum of the column Total over the libraries of the process, in kB, and the difference. NaN for a process that a snapshot does not hold. Left out when process memory was excluded from the recording.
+
+[REQUIREMENT]
+UID: REQ-KPI-008
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-PROCESS
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Heap and anonymous memory
+STATEMENT: The KPI summary shall give in separate KPI files the heap memory and the anonymous memory of each process in the first and in the last snapshot of a recording.
+RATIONALE: The tester could not tell a leak of the program from memory of its libraries.
+COMMENT: KPI_MemoryTop_HeapTotal.txt and KPI_MemoryTop_AnonTotal.txt hold the column Total of the libraries [heap] and [anonymous], KPI_MemoryTop_HeapDelta.txt and KPI_MemoryTop_AnonDelta.txt the column Anonymous. The file names are those of the Python tool. Values as in KPI_MemoryTop_Total.txt.
 
 [[/SECTION]]
 

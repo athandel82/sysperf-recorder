@@ -27,6 +27,14 @@ pub(super) fn render<const N: usize>(
         .collect()
 }
 
+/// A process name as one field: white space would shift the columns that follow.
+pub(super) fn name(name: &str) -> String {
+    if name.is_empty() {
+        return "-".to_owned();
+    }
+    name.replace(char::is_whitespace, "_")
+}
+
 /// A number with two decimals; `NaN`, as the Python tool writes it, for a missing one.
 pub(super) fn decimal(value: Option<f64>) -> String {
     value.map_or_else(|| "NaN".to_owned(), |value| format!("{value:.2}"))

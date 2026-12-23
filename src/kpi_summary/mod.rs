@@ -3,6 +3,8 @@
 mod cpu;
 mod csv_table;
 mod memory;
+mod process_memory;
+mod processes;
 mod text_table;
 
 use std::fs;
@@ -12,6 +14,8 @@ use std::path::{Path, PathBuf};
 use cpu::{CpuRow, cpu_loads};
 use csv_table::CsvTable;
 use memory::{MemoryRow, memory_usages};
+use process_memory::{LibraryRow, Processes};
+use processes::{ProcessRow, process_loads};
 
 /// The program name in the first line of a `test.log` of this program.
 const PROGRAM: &str = "sysperf-recorder";
@@ -51,21 +55,32 @@ pub enum SummaryError {
 /// # Errors
 ///
 /// [`SummaryError`] when the directory holds no recording of this program, a CSV file cannot be
-/// read or holds no sample, or a KPI file cannot be written.
+/// read, one that must hold a sample holds none, or a KPI file cannot be written.
 pub fn summarise(directory: &Path) -> Result<Vec<PathBuf>, SummaryError> {
     check_origin(&directory.join("test.log"))?;
     let samples = CsvTable::read(&directory.join("sysStat.csv"))?.rows(CpuRow::read)?;
     let load = cpu::table(&cpu_loads(&samples));
     let samples = CsvTable::read(&directory.join("sysMem.csv"))?.rows(MemoryRow::read)?;
     let usage = memory::table(&memory_usages(&samples));
-    [("KPI_CpuLoad.txt", load), ("KPI_MemoryUsage.txt", usage)]
-        .into_iter()
-        .map(|(name, text)| {
-            let path = directory.join(name);
-            fs::write(&path, text).map_err(file_error(&path))?;
-            Ok(path)
-        })
-        .collect()
+    let samples = CsvTable::read(&directory.join("sysProc.csv"))?.rows(ProcessRow::read)?;
+    let top = processes::table(&process_loads(&samples));
+    let processes = Processes::of(&samples);
+    // Without a row when the process memory was left out of the recording.
+    let libraries = CsvTable::read(&directory.join("sysSmaps.csv"))?
+        .all_rows(|row| LibraryRow::read(row, &processes))?;
+    [
+        ("KPI_CpuLoad.txt", load),
+        ("KPI_MemoryUsage.txt", usage),
+        ("KPI_ProcTop.txt", top),
+    ]
+    .into_iter()
+    .chain(process_memory::tables(&libraries, &processes))
+    .map(|(name, text)| {
+        let path = directory.join(name);
+        fs::write(&path, text).map_err(file_error(&path))?;
+        Ok(path)
+    })
+    .collect()
 }
 
 /// Whether this program wrote the log: its first message begins with the program's name. The

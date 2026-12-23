@@ -8,10 +8,19 @@ use tempfile::TempDir;
 
 mod support;
 
-use support::{FakeClock, FakeDevice, lines_of, record, run_args};
+use support::{FakeClock, FakeDevice, lines_of, process_sample, record, run_args};
 
 const CPU: &str = "KPI_CpuLoad.txt";
 const MEMORY: &str = "KPI_MemoryUsage.txt";
+const PROCESS_TOP: &str = "KPI_ProcTop.txt";
+/// The files about the memory of the processes, each with the name its columns begin with.
+const PROCESS_MEMORY: [(&str, &str); 5] = [
+    ("KPI_MemoryTop_HeapTotal.txt", "HeapTotal"),
+    ("KPI_MemoryTop_HeapDelta.txt", "HeapDelta"),
+    ("KPI_MemoryTop_AnonTotal.txt", "AnonTotal"),
+    ("KPI_MemoryTop_AnonDelta.txt", "AnonDelta"),
+    ("KPI_MemoryTop_Total.txt", "MemTotal"),
+];
 
 /// `/proc/uptime` and the counters of the `cpu` line of a device with two cores.
 ///
@@ -349,10 +358,10 @@ fn a_missing_column_or_a_total_of_0() {
 
 #[test]
 fn a_file_without_samples() {
-    for keep in [0, 1] {
+    for (name, keep) in [("sysMem.csv", 0), ("sysMem.csv", 1), ("sysProc.csv", 1)] {
         let dir = TempDir::new().expect("temporary directory");
         let directory = recording(dir.path(), 10, NEW_KERNEL);
-        let file = directory.join("sysMem.csv");
+        let file = directory.join(name);
         let text: String = lines_of(&file)
             .iter()
             .take(keep)
@@ -405,4 +414,371 @@ fn a_kpi_file_that_cannot_be_written() {
             format!("error: {}: Is a directory (os error 21)\n", file.display())
         )
     );
+}
+
+/// A process in one process sample: ID, start time, name, `utime` and `stime`.
+type Listed = (u32, u64, &'static str, u64, u64);
+
+/// Process samples at uptime 1000, 1010 and 1020.
+///
+/// | ID, start | `CPU_%` | Ticks of user + system | Seconds |
+/// |---|---|---|---|
+/// | 1, 5 | 1.50 | 20 + 10 | 20 |
+/// | 42, 900 | 200.00 | 3000 + 1000 | 20 |
+/// | 77, 910 | not listed | none | |
+/// | 90, 920 | 1.00 | 10 + 0 | 10 |
+/// | 90, 101500 | not listed: one sample | | |
+/// | 95, 930, renamed | 10.00 | 150 + 50 | 20 |
+/// | 100, 100500 | 5.00 | 40 + 10 | 10 |
+const PROCESS_SAMPLES: [&[Listed]; 3] = [
+    &[
+        (1, 5, "init", 100, 50),
+        (42, 900, "Web Content", 1000, 0),
+        (77, 910, "sshd", 9, 4),
+        (90, 920, "job", 10, 0),
+        (95, 930, "sh", 0, 0),
+    ],
+    &[
+        (1, 5, "init", 110, 55),
+        (42, 900, "Web Content", 2500, 500),
+        (77, 910, "sshd", 9, 4),
+        (90, 920, "job", 20, 0),
+        (95, 930, "worker", 100, 0),
+        (100, 100_500, "late", 0, 0),
+    ],
+    &[
+        (1, 5, "init", 120, 60),
+        (42, 900, "Web Content", 4000, 1000),
+        (77, 910, "sshd", 9, 4),
+        (90, 101_500, "job", 500, 0),
+        (95, 930, "worker", 150, 50),
+        (100, 100_500, "late", 40, 10),
+    ],
+];
+
+/// The `stat` lines of processes that have memory of their own.
+fn stat_lines(processes: &[Listed]) -> String {
+    processes
+        .iter()
+        .map(|(pid, start, name, user, system)| {
+            // The fields from `state` on: `utime` is the 12th, `starttime` the 20th, then `vsize`.
+            let mut fields = vec!["0".to_owned(); 22];
+            fields[0] = "S".to_owned();
+            fields[11] = user.to_string();
+            fields[12] = system.to_string();
+            fields[19] = start.to_string();
+            fields[20] = "4096".to_owned();
+            format!("{pid} ({name}) {}\n", fields.join(" "))
+        })
+        .collect()
+}
+
+/// A mapping of `smaps`: the path as the kernel writes it, `Rss`, `Swap` and `Anonymous` in kB.
+type Mapping = (&'static str, u64, u64, u64);
+
+/// The answer to the memory command; a process without mappings cannot be read.
+fn smaps(processes: &[(u32, &[Mapping])]) -> String {
+    let mut text = String::new();
+    for (pid, mappings) in processes {
+        text.push_str(&format!("=== {pid}\n"));
+        if mappings.is_empty() {
+            text.push_str("=== unreadable\n");
+        }
+        for (path, rss, swap, anonymous) in *mappings {
+            text.push_str(&format!(
+                "55d0c0000000-55d0c0001000 rw-p 00000000 00:00 0 {path}\nRss: {rss} kB\nSwap: {swap} kB\nAnonymous: {anonymous} kB\n"
+            ));
+        }
+    }
+    text
+}
+
+const LIBC: &str = "/usr/lib/libc.so.6";
+
+/// The memory of the first and of the last snapshot, for the processes of the first and the last
+/// of [`PROCESS_SAMPLES`].
+fn process_memory() -> [String; 2] {
+    [
+        smaps(&[
+            (
+                1,
+                &[
+                    ("[heap]", 100, 20, 100),
+                    ("", 40, 10, 40),
+                    (LIBC, 300, 0, 8),
+                ],
+            ),
+            (42, &[(LIBC, 300, 0, 0)]),
+            (77, &[("[heap]", 10, 0, 10)]),
+            (90, &[("[heap]", 15, 0, 15)]),
+            (95, &[(LIBC, 20, 0, 0)]),
+        ]),
+        smaps(&[
+            (
+                1,
+                &[("[heap]", 150, 30, 150), ("", 60, 0, 60), (LIBC, 300, 0, 8)],
+            ),
+            (42, &[("[heap]", 80, 0, 80), (LIBC, 300, 0, 0)]),
+            (77, &[]),
+            (90, &[("[heap]", 35, 0, 35)]),
+            (95, &[(LIBC, 50, 0, 0)]),
+            (100, &[("[heap]", 25, 0, 25)]),
+        ]),
+    ]
+}
+
+/// Records process samples with these `stat` lines; `memory` answers the memory commands.
+fn process_recording(
+    dir: &Path,
+    args: &[&str],
+    processes: [String; 3],
+    memory: &[String],
+) -> PathBuf {
+    let samples = ["1000.00 500.00", "1010.00 505.00", "1020.00 510.00"]
+        .into_iter()
+        .zip(&processes)
+        .map(|(uptime, lines)| process_sample(uptime, lines));
+    let counters = format!(
+        "1000.00 500.00\ncpu 1 2 3 4\ncpu0 1 2 3 4\n{}",
+        NEW_KERNEL[0]
+    );
+    fs::create_dir_all(dir).expect("own directory");
+    let device = FakeDevice::new([Ok(counters)])
+        .answering("=== processes", samples)
+        .answering("/smaps", memory.iter().cloned().map(Ok));
+    let mut all = vec!["-t", "13"];
+    all.extend(args);
+    let outcome = record(dir, &all, &device, &FakeClock::new());
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    outcome.result().to_owned()
+}
+
+/// A recording of [`PROCESS_SAMPLES`] and [`process_memory`].
+fn sample_processes(dir: &Path) -> PathBuf {
+    process_recording(dir, &[], PROCESS_SAMPLES.map(stat_lines), &process_memory())
+}
+
+/// The lines of a KPI file as their fields, joined by one space.
+fn rows_of(directory: &Path, name: &str) -> Vec<String> {
+    fields(&directory.join(name))
+        .iter()
+        .map(|line| line.join(" "))
+        .collect()
+}
+
+const PROCESS_TOP_HEADER: &str =
+    "PID Command CPU_% TotalTime_Delta UserTime_Delta SystemTime_Delta Samples";
+
+fn memory_header(name: &str) -> String {
+    format!("ProcId ProcName {name}_Start {name}_End {name}_Delta")
+}
+
+/// @verifies: REQ-KPI-006 -- asserts response "list in KPI_ProcTop.txt the 20 processes with the
+///     highest process load in a recording"
+///
+/// STATEMENT: The KPI summary shall list in KPI_ProcTop.txt the 20 processes with the highest
+/// process load in a recording.
+#[test]
+fn req_req_kpi_006_busiest_processes() {
+    // Given: a recording of a few processes, and one of 21, the ID 200 + n using n ticks a sample
+    let dir = TempDir::new().expect("temporary directory");
+    let few = sample_processes(&dir.path().join("few"));
+    let many = [1, 2, 3].map(|sample| {
+        let processes: Vec<Listed> = (1..=21)
+            .map(|n| (200 + n, 7, "job", u64::from(n) * sample, 0))
+            .collect();
+        stat_lines(&processes)
+    });
+    let many = process_recording(&dir.path().join("many"), &["--no-memory"], many, &[]);
+
+    // When: both are summarised
+    let codes = [&few, &many].map(|directory| summary(directory).0);
+
+    // Then: the processes with load by falling load, at most the 20 highest
+    assert_eq!(codes, [0, 0]);
+    assert_eq!(
+        rows_of(&few, PROCESS_TOP),
+        [
+            PROCESS_TOP_HEADER,
+            "42 Web_Content 200.00 4000 3000 1000 3",
+            "95 worker 10.00 200 150 50 3",
+            "100 late 5.00 50 40 10 2",
+            "1 init 1.50 30 20 10 3",
+            "90 job 1.00 10 10 0 2",
+        ]
+    );
+    let listed = column(&fields(&many.join(PROCESS_TOP)), "PID");
+    let expected: Vec<String> = (202..=221).rev().map(|pid| pid.to_string()).collect();
+    assert_eq!(listed, expected);
+}
+
+/// @verifies: REQ-KPI-007 -- asserts response "give in KPI_MemoryTop_Total.txt the memory of each
+///     process in the first and in the last snapshot of a recording"
+///
+/// STATEMENT: The KPI summary shall give in KPI_MemoryTop_Total.txt the memory of each process in
+/// the first and in the last snapshot of a recording.
+#[test]
+fn req_req_kpi_007_memory_of_the_processes() {
+    // Given: a recording in which processes grow, start, end and reuse an ID
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = sample_processes(dir.path());
+
+    // When: it is summarised
+    let code = summary(&directory).0;
+
+    // Then: each process has its memory in both snapshots and the difference
+    assert_eq!(code, 0);
+    assert_eq!(
+        rows_of(&directory, "KPI_MemoryTop_Total.txt"),
+        [
+            memory_header("MemTotal").as_str(),
+            "1 init 470 540 70",
+            "42 Web_Content 300 380 80",
+            "77 sshd 10 NaN NaN",
+            "90 job 15 NaN NaN",
+            "90 job NaN 35 NaN",
+            "95 worker 20 50 30",
+            "100 late NaN 25 NaN",
+        ]
+    );
+}
+
+/// @verifies: REQ-KPI-008 -- asserts response "give in separate KPI files the heap memory and the
+///     anonymous memory of each process in the first and in the last snapshot of a recording"
+///
+/// STATEMENT: The KPI summary shall give in separate KPI files the heap memory and the anonymous
+/// memory of each process in the first and in the last snapshot of a recording.
+#[test]
+fn req_req_kpi_008_heap_and_anonymous_memory() {
+    // Given: a recording of processes with and without heap and anonymous memory
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = sample_processes(dir.path());
+
+    // When: it is summarised
+    let code = summary(&directory).0;
+
+    // Then: four files, each with one column of one of the two libraries
+    assert_eq!(code, 0);
+    let heap = |first: &str, others: [&str; 5]| {
+        std::iter::once(first)
+            .chain(others)
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let unchanged = [
+        "77 sshd 10 NaN NaN",
+        "90 job 15 NaN NaN",
+        "90 job NaN 35 NaN",
+        "100 late NaN 25 NaN",
+    ];
+    let [a, b, c, d] = unchanged;
+    let expected = [
+        heap("1 init 120 180 60", ["42 Web_Content 0 80 80", a, b, c, d]),
+        heap("1 init 100 150 50", ["42 Web_Content 0 80 80", a, b, c, d]),
+        vec!["1 init 50 60 10".to_owned()],
+        vec!["1 init 40 60 20".to_owned()],
+    ];
+    for ((file, name), rows) in PROCESS_MEMORY.into_iter().zip(expected) {
+        let written = rows_of(&directory, file);
+        assert_eq!(written[0], memory_header(name), "{file}");
+        assert_eq!(written[1..], rows, "{file}");
+    }
+}
+
+#[test]
+fn snapshots_of_one_uptime_differ_by_their_marker() {
+    let dir = TempDir::new().expect("temporary directory");
+    let directory = sample_processes(dir.path());
+    for name in ["sysProc.csv", "sysSmaps.csv"] {
+        change(&directory, name, ";1020.00;", ";1000.00;");
+    }
+
+    assert_eq!(summary(&directory).0, 0);
+
+    let rows = rows_of(&directory, "KPI_MemoryTop_Total.txt");
+    assert_eq!(rows[1], "1 init 470 540 70");
+    assert_eq!(rows[4..6], ["90 job 15 NaN NaN", "90 job NaN 35 NaN"]);
+}
+
+#[test]
+fn process_memory_left_out_of_the_recording() {
+    let dir = TempDir::new().expect("temporary directory");
+    let processes = PROCESS_SAMPLES.map(stat_lines);
+    let directory = process_recording(dir.path(), &["--no-memory"], processes, &[]);
+
+    let (code, out, err) = summary(&directory);
+
+    assert_eq!((code, err.as_str()), (0, ""));
+    let paths: String = [CPU, MEMORY, PROCESS_TOP]
+        .map(|name| format!("{}\n", directory.join(name).display()))
+        .concat();
+    assert_eq!(out, paths);
+    assert_eq!(rows_of(&directory, PROCESS_TOP).len(), 6);
+    for (file, _) in PROCESS_MEMORY {
+        assert!(!directory.join(file).exists(), "{file}");
+    }
+}
+
+#[test]
+fn an_idle_device_without_heap_and_anonymous_memory() {
+    let dir = TempDir::new().expect("temporary directory");
+    let idle = stat_lines(&[(1, 5, "init", 100, 50)]);
+    let memory = smaps(&[(1, &[(LIBC, 300, 0, 8)])]);
+    let processes = [idle.clone(), idle.clone(), idle];
+    let directory = process_recording(dir.path(), &[], processes, &[memory]);
+
+    assert_eq!(summary(&directory).0, 0);
+
+    assert_eq!(rows_of(&directory, PROCESS_TOP), [PROCESS_TOP_HEADER]);
+    let [others @ .., (total, _)] = PROCESS_MEMORY;
+    for (file, name) in others {
+        assert_eq!(rows_of(&directory, file), [memory_header(name)], "{file}");
+    }
+    assert_eq!(rows_of(&directory, total)[1..], ["1 init 300 300 0"]);
+}
+
+#[test]
+fn a_process_row_that_cannot_be_read() {
+    // File, text to replace, replacement, line and what was expected
+    for (name, from, to, line, expected) in [
+        (
+            "sysProc.csv",
+            ";1;init;",
+            ";x;init;",
+            2,
+            "a whole number in the column 'pid', found 'x'",
+        ),
+        (
+            "sysProc.csv",
+            ";1;init;",
+            ";;init;",
+            2,
+            "a whole number in the column 'pid', found none",
+        ),
+        (
+            "sysSmaps.csv",
+            ";42;Web Content;",
+            ";43;Web Content;",
+            5,
+            "a process of sysProc.csv with the ID 43 in this snapshot",
+        ),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        let directory = sample_processes(dir.path());
+        let file = change(&directory, name, from, to);
+
+        let (code, _, err) = summary(&directory);
+
+        assert_eq!(
+            (code, err),
+            (
+                1,
+                format!(
+                    "error: {}, line {line}: expected {expected}\n",
+                    file.display()
+                )
+            )
+        );
+        assert!(!directory.join(CPU).exists());
+    }
 }

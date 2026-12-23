@@ -22,6 +22,7 @@ Get the few numbers that describe a recording.
 |---|---|---|---|---|
 | `FEAT-SYSPERF-SUMMARY-CPU` | CPU load | Experimental | see how busy the device was in each phase | `summary`, `KPI_CpuLoad.txt` |
 | `FEAT-SYSPERF-SUMMARY-MEMORY` | Memory usage | Experimental | see how much memory was used in each phase | `summary`, `KPI_MemoryUsage.txt` |
+| `FEAT-SYSPERF-SUMMARY-PROCESS` | Process KPIs | Experimental | find the processes that use the most CPU time; see whose memory grows | `summary`, `KPI_ProcTop.txt`, `KPI_MemoryTop_*.txt` |
 
 ## `FEAT-SYSPERF-DEVICE` Devices (Experimental)
 

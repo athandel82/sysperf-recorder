@@ -27,6 +27,10 @@
 | counter load | the share of the CPU time between two CPU samples in which the cores were not idle, by the counters of the `cpu` line of `/proc/stat`; `guest` and `guest_nice` are part of `user` and `nice`; for a phase, over all its intervals together |
 | used memory | `MemTotal` minus `MemFree` |
 | really used memory | `MemTotal` minus `MemAvailable`; on a kernel without `MemAvailable`, minus `MemFree`, `Buffers` and `Cached`, plus `Shmem` |
+| process load | CPU time (`utime` + `stime`) a process used between the first and the last process sample that lists it, in percent of the time between them; 100 % is one core |
+| process memory | `Total` added up over the libraries of a process |
+| heap memory | the memory of the library `[heap]` of a process |
+| anonymous memory | the memory of the library `[anonymous]` of a process |
 | interrupt signal | SIGINT (Ctrl-C), SIGTERM or SIGHUP (closed terminal), unless it was ignored when the program started, as with `nohup` |
 | host key | the key with which an SSH host proves who it is |
 | known_hosts | the file `~/.ssh/known_hosts`, which records the host keys the user trusts |
