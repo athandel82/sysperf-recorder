@@ -648,17 +648,19 @@ fn check_name(name: &str) -> Result<(), CaptureError> {
 }
 
 /// Checks, before a recording, what would make [`CaptureSession::create`] fail: the recording name,
-/// and whether a directory can be created in `result_dir`, which is created if it is missing.
+/// and whether a directory with a name of that length can be created in `result_dir`, which is
+/// created if it is missing.
 ///
 /// # Errors
 ///
 /// [`CaptureError::Name`] for an empty name or one with `/`; [`CaptureError::File`] when
-/// `result_dir` or a directory in it cannot be created.
+/// `result_dir` or a directory in it cannot be created, for example because the name is too long.
 pub fn check_target(result_dir: &Path, name: &str) -> Result<(), CaptureError> {
     check_name(name)?;
     fs::create_dir_all(result_dir).map_err(file_error(result_dir))?;
-    // Only an attempt tells: permission bits say nothing about root or a read-only file system.
-    let attempt = result_dir.join(format!(".sysperf-recorder-{}", std::process::id()));
+    // Only an attempt tells: permission bits say nothing about root or a read-only file system, and
+    // the longest name differs between file systems. `.` and 13 digits are as long as a start time.
+    let attempt = result_dir.join(format!(".{:013}_{name}", std::process::id()));
     fs::create_dir(&attempt)
         .and_then(|()| fs::remove_dir(&attempt))
         .map_err(file_error(&attempt))

@@ -579,8 +579,14 @@ fn req_req_cli_009_startup_of_this_machine() {
 
 #[test]
 fn startup_checks_the_name_and_the_result_directory_before_the_restart() {
-    // Not even root can create a directory in /proc.
-    for (name, result_dir, cause) in [("a/b", None, "'a/b'"), ("X", Some("/proc"), "/proc")] {
+    // With the start time one byte more than a file system takes.
+    let long = "X".repeat(241);
+    for (name, result_dir, cause) in [
+        ("a/b", None, "'a/b'"),
+        // Not even root can create a directory in /proc.
+        ("X", Some("/proc"), "/proc"),
+        (&long, None, "File name too long"),
+    ] {
         let dir = TempDir::new().expect("temporary directory");
         let device = restarting_device();
         let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {

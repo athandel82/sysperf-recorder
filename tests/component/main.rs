@@ -698,6 +698,24 @@ mod capture_session {
 
         assert!(matches!(&result, Err(CaptureError::File { path, .. }) if *path == parent));
     }
+
+    #[test]
+    fn the_target_check_accepts_a_name_exactly_when_a_recording_does() {
+        // Around the 255 bytes that most file systems allow, of which the start time takes 15.
+        for length in [1, 239, 240, 241, 255] {
+            let dir = TempDir::new().expect("temporary directory");
+            let name = "X".repeat(length);
+
+            let checked = sysperf_recorder::check_target(dir.path(), &name);
+
+            let left = fs::read_dir(dir.path()).expect("a directory").count();
+            assert_eq!(left, 0, "{length}");
+            let mut device = FakeDevice::new([]);
+            let clock = FakeClock::new();
+            let created = CaptureSession::create(dir.path(), &name, "a", &mut device, &clock);
+            assert_eq!(checked.is_ok(), created.is_ok(), "{length}");
+        }
+    }
 }
 
 mod configuration {
