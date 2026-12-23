@@ -50,7 +50,7 @@ Purpose: the one place where a tester's input and the program's errors meet the 
 Used by: testers and test automation, through the sysperf-recorder program.
 
 Main features:
-- Commands: running a scenario.
+- Commands: running a scenario, summarising a recording.
 - Messages: where the result is and why a command failed.
 
 Terms: see the glossary.
@@ -106,6 +106,17 @@ TITLE: Recording without process memory
 STATEMENT: When process memory is excluded, the command line shall skip the process memory samples of the scenario.
 RATIONALE: Reading the memory of all processes takes long and adds load on a small device.
 COMMENT: Option --no-memory. sysSmaps.csv then holds only its column names.
+
+[REQUIREMENT]
+UID: REQ-CLI-007
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Summary of a recording
+STATEMENT: When the summary command is given, the command line shall print the path of each KPI file written for the named result directory.
+RATIONALE: The tester would have to search for the new files among those of the recording.
+COMMENT: The KPI files lie in the result directory; older ones are replaced. The Python tool prints one sentence.
 
 [[/SECTION]]
 

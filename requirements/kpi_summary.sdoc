@@ -1,0 +1,126 @@
+[DOCUMENT]
+TITLE: KPI summary
+
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Approved, Implemented, Deprecated)
+    REQUIRED: True
+  - TITLE: FEATURE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: VERIFICATION_METHOD
+    TYPE: SingleChoice(test, analysis, review)
+    REQUIRED: True
+  - TITLE: TEST_LEVELS
+    TYPE: String
+    REQUIRED: False
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: RATIONALE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+
+[TEXT]
+STATEMENT: >>>
+Overview (informative; not a requirement).
+
+Purpose: turns the CSV files of a recording into a few numbers a tester can compare.
+
+Used by: the command line; testers read the files.
+
+Main features:
+- System KPIs: the CPU load and the memory usage of each phase.
+- Unusable Recordings: when nothing is calculated.
+
+Terms: see the glossary.
+
+Not specified here: how the CSV files are recorded, and plots.
+
+Owner: kpi_summary in the architecture document.
+<<<
+
+[[SECTION]]
+TITLE: System KPIs
+
+[REQUIREMENT]
+UID: REQ-KPI-001
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: CPU load
+STATEMENT: The KPI summary shall give in KPI_CpuLoad.txt the mean, the smallest and the largest CPU load of each phase with CPU samples.
+RATIONALE: The tester could not tell from the counters how busy the device was.
+COMMENT: Columns CpuLoad.mean, CpuLoad.min and CpuLoad.max; CpuLoad.len is the number of samples. The term CPU load is defined in the glossary. The mean is weighted by the length of the intervals. The Python tool gives values such as -1824 %.
+
+[REQUIREMENT]
+UID: REQ-KPI-002
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Counter load
+STATEMENT: The KPI summary shall give in KPI_CpuLoad.txt the counter load of each phase with CPU samples.
+RATIONALE: A wrong idle time of the kernel would go unnoticed without a second source.
+COMMENT: Column CpuLoad2.mean. The term counter load is defined in the glossary. The Python tool leaves out nice and steal.
+
+[REQUIREMENT]
+UID: REQ-KPI-003
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-MEMORY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Memory usage
+STATEMENT: The KPI summary shall give in KPI_MemoryUsage.txt the mean used memory and the mean really used memory of each phase with memory samples.
+RATIONALE: The tester could not tell how much memory the device has left.
+COMMENT: In percent of the total memory and in MB of 1024 kB, with the total memory and the number of samples. The terms used memory and really used memory are defined in the glossary.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Unusable Recordings
+
+[REQUIREMENT]
+UID: REQ-KPI-004
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Foreign directory
+STATEMENT: If a directory holds no recording of sysperf-recorder, the KPI summary shall fail with an error naming its test.log.
+RATIONALE: The files of the Python tool have the same names but wrong values, and the KPIs would look right.
+COMMENT: Recognised by the first line of test.log, or by its absence. A failed recording is a recording and is summarised.
+
+[REQUIREMENT]
+UID: REQ-KPI-005
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Unreadable row
+STATEMENT: If a row of a CSV file cannot be read, the KPI summary shall fail with an error naming the file and the line.
+RATIONALE: A KPI calculated from the other rows would be wrong without a sign.
+COMMENT: A row that has not one field per column, or lacks a number a KPI needs. A last row without its line break is left out instead: the recording ended while it was written.
+
+[[/SECTION]]

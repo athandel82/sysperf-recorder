@@ -127,7 +127,7 @@ fn a_recording_has_the_files_and_columns_of_the_python_tool() {
             let outcome = record(dir.path(), scenario, kernel);
 
             // Then: the files written while recording are there; Python writes its summary
-            // files into the same directory, which this program does not yet
+            // files into the same directory, which here the command `summary` does
             assert_eq!(outcome.code, 0, "{case}: {}", outcome.err);
             let result = outcome.result();
             let files: Vec<String> = directories(result)

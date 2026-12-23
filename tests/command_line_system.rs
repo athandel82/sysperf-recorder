@@ -61,6 +61,44 @@ fn req_req_cli_001_name_and_time() {
     assert_eq!(sysperf_recorder::Clock::elapsed(&clock).as_secs(), 9);
 }
 
+/// @verifies: REQ-CLI-007 -- trigger "the summary command is given", asserts response "print the
+/// path of each KPI file written for the named result directory"
+///
+/// STATEMENT: When the summary command is given, the command line shall print the path of each KPI
+/// file written for the named result directory.
+#[test]
+fn req_req_cli_007_summary_of_a_recording() {
+    // Given: a recording that holds an older, longer KPI file
+    let dir = TempDir::new().expect("temporary directory");
+    let memory = "MemTotal: 2048000 kB\nMemFree: 1024000 kB\nMemAvailable: 1536000 kB\n";
+    let answer = sample().map(|text| {
+        let cpu = text.split("MemTotal").next().expect("the CPU part");
+        format!("{cpu}{memory}")
+    });
+    let device = FakeDevice::new([answer]);
+    let directory = record(dir.path(), &["-t", "5"], &device, &FakeClock::new())
+        .result()
+        .to_owned();
+    let cpu = directory.join("KPI_CpuLoad.txt");
+    fs::write(&cpu, "old\n".repeat(99)).expect("own directory");
+    let connect = |_: &Host| -> Result<Box<dyn DeviceConnection>, ConnectionError> {
+        panic!("a summary needs no device")
+    };
+
+    // When: the summary command is given
+    let named = directory.to_str().expect("UTF-8 path");
+    let (code, out, err) = run_args(&["summary", named], &connect, &FakeClock::new());
+
+    // Then: the output is the paths of the two files, and the old one is replaced
+    let paths = format!(
+        "{}\n{}\n",
+        cpu.display(),
+        directory.join("KPI_MemoryUsage.txt").display()
+    );
+    assert_eq!((code, out, err.as_str()), (0, paths, ""));
+    assert_eq!(lines_of(&cpu).len(), 2);
+}
+
 /// @verifies: REQ-CLI-002 -- trigger "a recording ends", asserts response "print the path of its
 /// result directory"
 ///
@@ -209,6 +247,7 @@ fn wrong_arguments_exit_with_2_and_a_usage_text() {
     for args in [
         &[][..],
         &["test", "nothing"],
+        &["summary"],
         &["test", "base_load", "-t", "0"],
     ] {
         let (code, out, err) = run_args(args, &connect, &FakeClock::new());
@@ -229,6 +268,7 @@ fn help_goes_to_standard_output_and_exits_with_0() {
 
     assert_eq!(code, 0);
     assert!(out.contains("test"), "{out}");
+    assert!(out.contains("summary"), "{out}");
     assert_eq!(err, "");
 }
 

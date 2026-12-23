@@ -10,6 +10,7 @@ use clap::{Parser, Subcommand, ValueEnum, value_parser};
 use crate::capture_session::{CaptureError, CaptureSession, Clock};
 use crate::configuration::{Configuration, ConfigurationError, Host};
 use crate::device_connection::{ConnectionError, DeviceConnection};
+use crate::kpi_summary::{SummaryError, summarise};
 
 /// Connects to a device; [`crate::connect`] is the real one.
 pub type Connect<'a> = &'a dyn Fn(&Host) -> Result<Box<dyn DeviceConnection>, ConnectionError>;
@@ -52,6 +53,11 @@ enum Command {
         /// Do not record the memory of the single processes.
         #[arg(long)]
         no_memory: bool,
+    },
+    /// Calculate the KPI files of a recording and write them into its directory.
+    Summary {
+        /// The result directory of the recording.
+        directory: PathBuf,
     },
 }
 
@@ -116,6 +122,9 @@ pub fn run(args: impl IntoIterator<Item = OsString>, system: System) -> u8 {
             };
             run_scenario(&test, &config, connect, clock, out)
         }
+        Ok(Arguments {
+            command: Command::Summary { directory },
+        }) => run_summary(&directory, out),
         Err(usage) if usage.use_stderr() => {
             // A failed write to `err` is ignored: nothing is left to report it to.
             let _ = write!(err, "{}", usage.render());
@@ -144,6 +153,8 @@ enum Failure {
     Connection(#[from] ConnectionError),
     #[error(transparent)]
     Capture(#[from] CaptureError),
+    #[error(transparent)]
+    Summary(#[from] SummaryError),
     #[error("cannot write the output: {0}")]
     Output(std::io::Error),
 }
@@ -208,4 +219,15 @@ fn run_scenario(
 
     recorded?;
     printed.map_err(Failure::Output)
+}
+
+/// Summarises a recording and prints where its KPI files are.
+///
+/// @satisfies: REQ-CLI-007 -- trigger "the summary command is given", response "print the path of
+///     each KPI file written for the named result directory"
+fn run_summary(directory: &Path, out: &mut dyn Write) -> Result<(), Failure> {
+    for file in summarise(directory)? {
+        writeln!(out, "{}", file.display()).map_err(Failure::Output)?;
+    }
+    Ok(())
 }

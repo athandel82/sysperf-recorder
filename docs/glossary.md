@@ -20,7 +20,13 @@
 | core | a `cpu<N>` line of `/proc/stat` |
 | idle share | difference of the idle time divided by difference of the uptime and by the number of cores, between the CPU counters of two samples of one CSV file, rounded to a whole percent and limited to 0 to 100; none for the first sample or when the uptime did not grow |
 | result directory | the directory of one recording |
-| result file | a file the program writes into the result directory |
+| result file | a file a recording writes into the result directory |
+| phase | a part of a scenario, named by its marker |
+| KPI file | a text file with values calculated from the CSV files of a recording |
+| CPU load | 100 % minus the idle share, for the time between two CPU samples |
+| counter load | the share of the CPU time between two CPU samples in which the cores were not idle, by the counters of the `cpu` line of `/proc/stat`; `guest` and `guest_nice` are part of `user` and `nice`; for a phase, over all its intervals together |
+| used memory | `MemTotal` minus `MemFree` |
+| really used memory | `MemTotal` minus `MemAvailable`; on a kernel without `MemAvailable`, minus `MemFree`, `Buffers` and `Cached`, plus `Shmem` |
 | interrupt signal | SIGINT (Ctrl-C), SIGTERM or SIGHUP (closed terminal), unless it was ignored when the program started, as with `nohup` |
 | host key | the key with which an SSH host proves who it is |
 | known_hosts | the file `~/.ssh/known_hosts`, which records the host keys the user trusts |

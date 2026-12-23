@@ -14,6 +14,15 @@ Record how a device behaves during a test.
 | `FEAT-SYSPERF-RECORD-PROCESS` | Process recording | Experimental | see what each process used over time; find the library that uses memory | `sysProc.csv`, `sysSmaps.csv`, `--no-memory` |
 | `FEAT-SYSPERF-RECORD-CONFIG` | Configuration | Experimental | set the device and the place of the results | `config.yaml` |
 
+## `FEAT-SYSPERF-SUMMARY` Summary (Experimental)
+
+Get the few numbers that describe a recording.
+
+| ID | Sub-feature | Status | Capabilities | Surfaces |
+|---|---|---|---|---|
+| `FEAT-SYSPERF-SUMMARY-CPU` | CPU load | Experimental | see how busy the device was in each phase | `summary`, `KPI_CpuLoad.txt` |
+| `FEAT-SYSPERF-SUMMARY-MEMORY` | Memory usage | Experimental | see how much memory was used in each phase | `summary`, `KPI_MemoryUsage.txt` |
+
 ## `FEAT-SYSPERF-DEVICE` Devices (Experimental)
 
 Choose the device to record.

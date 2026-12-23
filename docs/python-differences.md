@@ -1,7 +1,7 @@
 # Differences from the Python tool `perf_capture`
 
 This list covers the functions ported so far: the `test` command with `base_load` and `short`, the configuration file, the SSH
-connection and the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`. SSH was tested only against a server inside the test process, not against a real device.
+connection, the CPU, memory, process and process memory recording with its `testinfo.yaml` and `test.log`, and the `summary` command with the CPU and memory KPIs. SSH was tested only against a server inside the test process, not against a real device.
 
 | Difference | Reason |
 |---|---|
@@ -49,7 +49,18 @@ connection and the CPU, memory, process and process memory recording with its `t
 | Kernel threads and zombies are not asked for their memory | they have none of their own |
 | `idle_proc` of `sysSmaps.csv` is the idle share since the previous snapshot, empty in the first | Python gives the average since boot, not divided by the number of cores |
 | In a snapshot the process sample is taken before the process memory sample | the memory rows need its names; Python's `Test_Start` reads the memory first |
-| Only the files written while recording are there; the summary files are not written yet | the summary is not ported yet |
+| `test` does not write the summary files; the command `summary` writes `KPI_CpuLoad.txt` and `KPI_MemoryUsage.txt`, the others are missing so far | the rest of the summary is not ported yet |
+| The CPU load of a KPI file is 100 minus `idle_proc`, which is divided by the number of cores | Python's idle share gives values such as -1824 % |
+| The mean CPU load is weighted by the length of the intervals | a skipped sample makes an interval longer, which must count for the time it covers |
+| `CpuLoad2.mean` counts `nice` and `steal` | both are CPU time that is not idle |
+| An interval in which the uptime (`CpuLoad`) or the counters (`CpuLoad2`) did not grow is left out | the device restarted, so the interval measures nothing |
+| Really used memory is `MemTotal` − `MemAvailable`, on an old kernel without it `MemTotal` − (`MemFree` + `Buffers` + `Cached` − `Shmem`) | Python counts shared memory, which cannot be dropped, as available |
+| `MemTotal(MB)` is the mean over the rows; Python takes the first row | the columns of a row then fit together |
+| The KPI files have no row numbers and two decimals | the row number means nothing |
+| Recordings of the Python tool are refused | its `sysMem.csv` is filled by position and its `idle_proc` is not divided by the cores; neither can be repaired |
+| An unreadable row, or a missing or empty file, is an error with exit status 1 | Python logs it and goes on, and the KPIs would be wrong without a sign |
+| `summary` prints the path of each KPI file | the tester need not search for them |
+| `-r/--relative` is not offered | in Python it changes only the plots |
 | The `-m/--memory` option is not offered | it has no effect in Python |
 | One connection reads the samples in turn, so a slow process sample can delay or skip CPU samples | Python uses a second thread |
 | Counters are written as the kernel prints them (`42`, not `42.0`) | same value |

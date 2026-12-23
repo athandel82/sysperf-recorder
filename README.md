@@ -3,8 +3,9 @@
 Records performance data of Linux devices. Successor of the Python tool `perf_capture`, in development.
 
 What works today: the scenarios `base_load` and `short` record the **CPU counters, the memory, the processes and the
-memory of each process per library**, of **the machine the program runs on** or of **a device reached over SSH**. ADB
-devices and summaries are not there yet.
+memory of each process per library**, of **the machine the program runs on** or of **a device reached over SSH**. The
+command `summary` calculates the **CPU load and memory usage** of a recording. ADB devices and the other summaries are
+not there yet.
 
 ## Use
 
@@ -146,12 +147,54 @@ memory of processes could not be read (`Process memory not readable: <n> of <m> 
 `Recording failed: <cause>`; the cause can be an interrupt signal. A log without either line belongs to an incomplete
 recording (the program was ended by force, or the power was lost).
 
+## Summary
+
+```sh
+cargo run --release -- summary result/20260102030405_IDLE
+```
+
+The command reads `sysStat.csv` and `sysMem.csv` of a result directory, needs no device, writes two files into that
+directory (replacing older ones) and prints their paths. They are text tables with one row for each phase that has samples
+in the file, so `Test_Start` and `Test_End` of `base_load` have none. Values have two decimals; `NaN` marks a value that
+cannot be calculated, such as the CPU load when the only sample of a phase is the first of the recording.
+
+A recording that failed can be summarised. One made with the Python tool cannot (its values are wrong); the first line of
+`test.log` tells them apart. A last CSV row without its line break is left out.
+
+`KPI_CpuLoad.txt`:
+
+| Column | Meaning |
+|---|---|
+| `marker` | the phase |
+| `CpuLoad.mean` | mean of 100 − `idle_proc` in percent of all cores, weighted by the seconds (`uptime`) of each interval |
+| `CpuLoad2.mean` | counter load in percent: share of the ticks of all counters except `guest` and `guest_nice` that were not `idle`, over all intervals together |
+| `CpuLoad.min`, `CpuLoad.max` | smallest and largest 100 − `idle_proc` in percent |
+| `CpuLoad.len` | number of samples |
+
+An interval is the time between two rows and belongs to the phase it ends in.
+
+`KPI_MemoryUsage.txt` holds means over the samples of the phase; 1 MB is 1024 kB.
+
+| Column | Meaning |
+|---|---|
+| `marker` | the phase |
+| `MemUsed.mean(%)`, `MemUsed.mean(MB)` | used memory, `MemTotal` − `MemFree`, in percent of the total and in MB |
+| `MemReallyUsed.mean(%)`, `MemReallyUsed.mean(MB)` | `MemTotal` − `MemAvailable`: what programs cannot get. A kernel before 3.14 has no `MemAvailable`; then `MemFree` + `Buffers` + `Cached` − `Shmem` counts as available |
+| `MemTotal(MB)` | total memory in MB |
+| `count` | number of samples |
+
+On an almost empty device really used memory can be slightly above used memory, because the kernel keeps a reserve.
+
+To check a value by hand, take the rows of one phase from the CSV file: `CpuLoad.mean` is the sum of
+(100 − `idle_proc`) × (seconds since the previous row) divided by the sum of those seconds; `MemUsed.mean(MB)` is the mean
+of (`MemTotal` − `MemFree`) / 1024.
+
 ## Exit status
 
 | Code | Meaning |
 |---|---|
-| 0 | the recording succeeded |
-| 1 | it failed, was interrupted or a result file is missing at its end; the cause is one line on standard error, and rows already written are kept |
+| 0 | the command succeeded |
+| 1 | it failed, a recording was interrupted or a result file is missing at its end; the cause is one line on standard error, and rows already written are kept |
 | 2 | wrong arguments |
 
 ## Documentation
