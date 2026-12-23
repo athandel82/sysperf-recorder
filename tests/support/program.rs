@@ -4,6 +4,7 @@
 // No test target uses every helper.
 #![allow(dead_code)]
 
+use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -19,6 +20,23 @@ use crate::support::local_config;
 /// shorter than the hanging commands of the tests, which would else end by themselves.
 const LIMIT: Duration = Duration::from_secs(30);
 
+/// The built program with `args`, run in `dir` in a process group of its own.
+fn command(dir: &Path, before: &str, args: &[&str]) -> Command {
+    // `env` takes back signals the test run ignores, as under `nohup`.
+    let mut command = Command::new("env");
+    command
+        .args(["--default-signal=INT,TERM,HUP", "sh", "-c"])
+        .arg(format!("{before} exec \"$0\" \"$@\""))
+        .arg(env!("CARGO_BIN_EXE_sysperf-recorder"))
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    command
+}
+
 /// The running program; dropping it kills its process group.
 pub struct Program(Option<Child>);
 
@@ -27,21 +45,20 @@ impl Program {
     /// `before` is shell text run first, such as a `trap`.
     pub fn start(dir: &Path, before: &str, scenario: &str, args: &[&str]) -> Self {
         fs::write(dir.join("config.yaml"), local_config(dir)).expect("writable test directory");
-        // `env` takes back signals the test run ignores, as under `nohup`.
-        let child = Command::new("env")
-            .args(["--default-signal=INT,TERM,HUP", "sh", "-c"])
-            .arg(format!("{before} exec \"$0\" \"$@\""))
-            .arg(env!("CARGO_BIN_EXE_sysperf-recorder"))
-            .args(["test", scenario])
-            .args(args)
-            .current_dir(dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .spawn()
-            .expect("the built program runs");
-        Self(Some(child))
+        let mut all = vec!["test", scenario];
+        all.extend(args);
+        Self::spawn(&mut command(dir, before, &all))
+    }
+
+    /// Starts the program with `args` in `dir`, with `config` as its `config.yaml`, `path` as its
+    /// `PATH` and `home` as its `HOME`.
+    pub fn start_as(dir: &Path, config: &str, path: &OsStr, home: &Path, args: &[&str]) -> Self {
+        fs::write(dir.join("config.yaml"), config).expect("writable test directory");
+        Self::spawn(command(dir, "", args).env("PATH", path).env("HOME", home))
+    }
+
+    fn spawn(command: &mut Command) -> Self {
+        Self(Some(command.spawn().expect("the built program runs")))
     }
 
     /// Sends `signal` to the program's process group, as a terminal does.

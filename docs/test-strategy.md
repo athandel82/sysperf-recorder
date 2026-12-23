@@ -2,9 +2,10 @@
 
 **Status:** Proposed
 
-Unit, component, property and acceptance tests exist. `tests/parity_system.rs` carries no requirement link: it checks a whole recording against
-the Python tool's file names and column names, with a new and an old kernel. A folder or file marked "planned" is created with its first test; planned
-folders are named relative to `tests/`.
+Unit, component, property and acceptance tests exist. Two test targets carry no requirement link: `tests/parity_system.rs` checks a whole recording
+against the Python tool's file names and column names, with a new and an old kernel; `tests/scenarios_system.rs` runs the built program with each
+scenario over a local, an SSH and an ADB connection. A folder or file marked "planned" is created with its first test; planned folders are named
+relative to `tests/`.
 
 ## Test levels and entry points
 
@@ -32,6 +33,7 @@ tries the same texts, and it writes no regression file: a text that once failed 
 | Device | `System::connect` (`Connect`), giving a `DeviceConnection` | `FakeDevice` in `tests/support/mod.rs`; `device_output` there answers as a healthy device and panics on a command the program is not known to run |
 | SSH host | its address in the configuration, and `ConnectOptions` passed to `connect` (SSH files, time limits) | `SshServer` in `tests/support/ssh_server.rs`, in the test process on a free port of `127.0.0.1` |
 | ADB device (the `adb` program) | `ConnectOptions::adb`, passed to `connect` | `fake_adb` in `tests/support/adb.rs`: a shell script that notes its arguments and by default runs the device command with `sh` |
+| Programs of the device, for the built program | `PATH` and `HOME` of the program | scripts that `tests/scenarios_system.rs` writes with `fake_program` and puts first in `PATH`: `cat` (answers the uptime), `reboot`, `top`, `sync`, `tee`, `dd`, and `fake_adb`; its `SshServer` runs the commands with that `PATH`. No test runs a real `reboot` or drops the page cache |
 | Clock | `System::clock` (`Clock`) | `FakeClock` in `tests/support/mod.rs` |
 | Signals | `ConnectOptions::interrupt` and `SystemClock::new` | `Interrupt::trigger`; a real signal to the built program, which `tests/support/program.rs` runs, or to the test process after `Interrupt::on_signals` |
 
