@@ -17,12 +17,12 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | `host.username` is mandatory for SSH | Python logs in with an empty user name, which fails without naming the missing setting |
 | The configuration needs the section `host` | Python then tries `localhost` over SSH with an empty user name, which fails without naming the missing section |
 | `host.port` must be a number from 1 to 65535, which is checked before connecting | Python fails without naming the setting |
-| An empty `host.name` or `result_dir` is an error | the message names the setting; an empty `result_dir` would put the results into the current directory |
+| An empty `host.name`, `host.serial` or `result_dir` is an error | the message names the setting; an empty `result_dir` would put the results into the current directory |
 | A key without a value counts as left out | Python uses its default only when the key is absent |
 | A host key is checked against `~/.ssh/known_hosts`; an unknown one is refused unless `host.accept_new_host_key` is `true`, a changed one always | Python accepts every key silently, so the password can go to another machine |
 | The password is tried first, then the key files | the configured way first; Python tries keys first, with the same result |
 | Without `host.password` no password is tried; an empty one is configured as `""` | Python then tries an empty one, which nobody asked for |
-| No SSH agent, no encrypted key files, no key certificates, no keyboard-interactive login | the configuration has a password; simplest way that works |
+| No SSH agent, no encrypted key files, no key certificates, no keyboard-interactive login, no key files in `~/ssh` | the configuration has a password; simplest way that works. Python also looks in `~/ssh`, which its SSH library means for Windows |
 | An SSH server cannot be reached that offers only SHA-1 or NIST curve (`ecdh-sha2-nistp256`, `-nistp384`, `-nistp521`) key exchange, or only CBC or AES-128-GCM encryption, nor one with only SHA-1 or MD5 message authentication, unless it offers ChaCha20-Poly1305 or AES-256-GCM, which need none | SHA-1, MD5 and CBC are outdated; the NIST curves and AES-128-GCM are not among the defaults of the SSH library used here. Python accepts all of these, but SHA-1 key exchange only with an older version of its SSH library |
 | Commands run without a terminal | with Python's terminal, error messages mix with the values |
 | Connecting and logging in may take 20 s, a command 30 s, over SSH, ADB and locally | Python allows 10 s for the TCP connection and its library's own times for the login, and waits for a command forever |
@@ -101,6 +101,7 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | The snapshots of the memory files are the first and the last of the recording; a process that one does not hold is `NaN` there and in `Delta` | Python takes the snapshots in which the process appears, so a new process shows a change of 0 |
 | With only one snapshot, `End` and `Delta` are `NaN` | a failed recording has no change to show |
 | `KPI_MemoryTop_Total.txt` holds the sum over all libraries of the process | Python compares the first library of the first snapshot with the last library of the last one |
+| In the heap and anonymous memory files, a process without that memory in a first or last snapshot that holds it has 0 there | Python takes the first and the last snapshot in which the process has such memory, so memory seen in one snapshot only shows a change of 0 |
 | An empty `Total` or `Anonymous` makes the value of that process and snapshot `NaN` | a sum without the missing part would be too small |
 | A process, startup or memory file without a process to list holds only its column names | Python writes no file then, or leaves an old one |
 | White space in a process name is `_` in the KPI files, an empty name `-` | the columns of the text table would shift |
