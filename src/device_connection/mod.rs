@@ -58,7 +58,8 @@ pub enum ConnectionError {
         /// How the command ended.
         status: String,
         /// What it said: the first line of its standard error. Over ADB, the first that is not
-        /// empty and does not start with `* `, and without such a line the last line of its output.
+        /// empty and does not start with `* `; without such a line the last line of its output if
+        /// that is a message of a shell or a program, else that the output is not shown.
         message: String,
     },
     /// The name lookup, the TCP connection or the SSH handshake failed, or `adb` could not run a

@@ -311,6 +311,70 @@ fn check(connection: Connection, scenario: Scenario, dlt: bool) {
     assert_eq!(!calls(dir).is_empty(), connection == Connection::Adb);
 }
 
+/// A `top` that fails, over a device that gives no message on standard error: neither the program's
+/// messages nor its files hold the output.
+fn check_failed_top(connection: Connection, old_adb: bool) {
+    let dir = TempDir::new().expect("temporary directory");
+    let dir = dir.path();
+    let path = fake_device(dir);
+    fake_program(
+        dir,
+        "top",
+        "echo '    7 root /opt/app --password=made-up-secret'; exit 1",
+    );
+    if old_adb {
+        // Old devices run the command in a terminal, which mixes standard error into the output.
+        fake_adb(dir, "exec sh -c \"$command\" 2>&1");
+    }
+    let server = ssh_server(dir, path.clone());
+    fs::create_dir(dir.join(".ssh")).expect("writable test directory");
+    let known_hosts = server.known_hosts_line(server.host_key());
+    fs::write(dir.join(".ssh/known_hosts"), known_hosts).expect("writable test directory");
+    let config = match connection {
+        Connection::Local => local_config(dir),
+        Connection::Ssh => server.config(dir, ""),
+        Connection::Adb => format!(
+            "host:\n  connection: adb\nresult_dir: {}\n",
+            dir.join("result").display()
+        ),
+    };
+
+    let args = ["test", "top_compare", "-t", "1"];
+    let output = Program::start_as(dir, &config, &path, dir, &args).end();
+
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert!(err.contains("command failed (exit status: 1)"), "{err}");
+    let results = directories(&dir.join("result"));
+    let [result] = results.as_slice() else {
+        panic!("one result directory: {results:?}");
+    };
+    let folder = result.to_str().expect("UTF-8 path");
+    let summary = Program::start_as(dir, &config, &path, dir, &["summary", folder]).end();
+    let summary_err = String::from_utf8_lossy(&summary.stderr);
+    assert_eq!(summary.status.code(), Some(0), "{summary_err}");
+    for text in [
+        err.into_owned(),
+        summary_err.into_owned(),
+        fs::read_to_string(result.join("test.log")).expect("test.log"),
+        fs::read_to_string(result.join("report.md")).expect("report.md"),
+    ] {
+        assert!(!text.contains("made-up-secret"), "{text}");
+    }
+}
+
+#[test]
+fn a_failed_command_shows_no_output_over_any_connection() {
+    for (connection, old_adb) in [
+        (Connection::Local, false),
+        (Connection::Ssh, false),
+        (Connection::Adb, false),
+        (Connection::Adb, true),
+    ] {
+        check_failed_top(connection, old_adb);
+    }
+}
+
 macro_rules! combinations {
     ($($test:ident: $connection:ident $scenario:ident;)*) => {$(
         #[test]

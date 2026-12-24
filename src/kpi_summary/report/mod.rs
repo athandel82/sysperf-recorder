@@ -161,20 +161,31 @@ fn meta(input: &Input, figures: &Figures) -> Text {
     meta
 }
 
-/// A failure text, without what follows the status of a failed command: over ADB that can be a
-/// command line with a password, and a report is passed on.
+/// A failure text, without what it quotes of the device or of `adb`: that can be a command line
+/// with a password, and a report is passed on. `test.log` keeps the whole text.
 fn cut(text: &str) -> String {
-    let Some((before, after)) = text.split_once("command failed") else {
+    // The text after each of these is quoted; the earliest one in the text counts.
+    let quoting = ["command failed (", "cannot connect: ", ", found '"];
+    let first = quoting
+        .into_iter()
+        .filter_map(|mark| {
+            text.split_once(mark)
+                .map(|(before, after)| (mark, before, after))
+        })
+        .min_by_key(|(_, before, _)| before.len());
+    let Some((mark, before, after)) = first else {
         return text.to_owned();
     };
-    if !after.starts_with(" (") {
-        return text.to_owned();
-    }
-    // A status can hold brackets itself, so it ends at the first one before a colon.
-    match after.split_once("): ") {
-        Some((status, _)) => format!("{before}command failed{status}); see test.log"),
-        None => format!("{before}command failed; see test.log"),
-    }
+    let kept = match mark {
+        // A status can hold brackets itself, so it ends at the first one before a colon.
+        "command failed (" => match after.split_once("): ") {
+            Some((status, _)) => format!("command failed ({status})"),
+            None => "command failed".to_owned(),
+        },
+        "cannot connect: " => "cannot connect".to_owned(),
+        _ => String::new(),
+    };
+    format!("{before}{kept}; see test.log")
 }
 
 /// How the recording ended, with the cause of a failure ready to show.
@@ -191,7 +202,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_failure_text_ends_after_the_status_of_a_command() {
+    fn a_failure_text_ends_before_what_it_quotes() {
         for (text, expected) in [
             ("connection lost", "connection lost"),
             ("command failed", "command failed"),
@@ -204,6 +215,15 @@ mod tests {
                 "not restarted: h: command failed (signal: 9 (SIGKILL)); see test.log",
             ),
             ("command failed (secret", "command failed; see test.log"),
+            (
+                "h: cannot connect: secret",
+                "h: cannot connect; see test.log",
+            ),
+            (
+                "expected a line, found 'cannot connect: secret'",
+                "expected a line; see test.log",
+            ),
+            ("expected a line, found none", "expected a line, found none"),
         ] {
             assert_eq!(cut(text), expected, "{text}");
         }

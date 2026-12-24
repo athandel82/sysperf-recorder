@@ -27,6 +27,8 @@
     started is ended with it; the terminal's signal does not reach the group.
   - Over ADB the device's shell reports the exit status in the output — older devices make `adb` exit with 0 always, and
     a lost device must not look like a complete answer.
+  - Of the output of a failed command over ADB only a message of a shell or a program is shown, its last line — old
+    devices mix standard error into the output, and the rest can hold passwords.
   - Only the size of the DLT file tells whether anything was received — a forwarded port accepts a connection although
     no daemon listens.
   - The port forwarding of another one is never replaced or removed — it serves another recording or person.

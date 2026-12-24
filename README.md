@@ -309,6 +309,9 @@ itself.
 - *Unauthorised device:* accept the question on the device about USB debugging from this machine, then start again. A
   missing, offline or unauthorised device fails before a result directory is made.
 - *Process memory:* reading that of processes of other users needs root, for example after `adb root`.
+- *A failed command:* the error gives its exit status and the message of `adb` or of the device's shell or program.
+  Where `adb` gives no message, as with old devices, only a last line of the output that starts like such a message,
+  such as `top: ...`, is shown; other output can hold passwords. Run the command in `adb shell` to see all of it.
 
 **Time limits:** 20 seconds for the first command, which checks that the device answers, and 30 seconds for each later
 one. A command that passes its limit, or is running when a signal arrives, may go on on the device. During a recording

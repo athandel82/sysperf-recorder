@@ -184,6 +184,38 @@ fn a_failed_command_shows_its_status_and_no_more() {
 }
 
 #[test]
+fn a_failure_text_from_the_device_or_adb_is_not_shown() {
+    for (cause, cut) in [
+        (
+            "adb device: cannot connect: /opt/app --password=secret",
+            "adb device: cannot connect; see test.log",
+        ),
+        (
+            "unexpected /proc data: expected a process line, found '/opt/app --password=secret'",
+            "unexpected /proc data: expected a process line; see test.log",
+        ),
+        (
+            "unexpected uptime of the device: expected the uptime and the idle time, found \
+             '--password=secret'",
+            "unexpected uptime of the device: expected the uptime and the idle time; see test.log",
+        ),
+    ] {
+        let mut recording = Recording::idle(20);
+        recording.log = vec![
+            format!("WARNING  Connection lost, connecting again: {cause}"),
+            format!("ERROR    Recording failed: {cause}"),
+        ];
+
+        let report = report(&recording);
+
+        has(&report, &format!("`{cut}`. Next:"));
+        has(&report, &format!("ERROR    Recording failed: {cut}`"));
+        has(&report, &format!("connecting again: {cut}`"));
+        assert!(!report.contains("secret"), "{report}");
+    }
+}
+
+#[test]
 fn only_the_rows_before_a_restart_count() {
     let mut recording = Recording::idle(20);
     recording.processes = vec![

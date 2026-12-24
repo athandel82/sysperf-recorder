@@ -14,6 +14,16 @@ use crate::interrupt::Interrupt;
 /// Starts the line with which the device's shell ends an answer.
 const END: &str = "=== exit ";
 
+/// The shells of a device and the programs the device commands run, which start their messages
+/// with their name.
+const PROGRAMS: [&str; 14] = [
+    "sh", "-sh", "ash", "bash", "dash", "mksh", "busybox", "cat", "grep", "reboot", "sync", "tee",
+    "dd", "top",
+];
+
+/// Stands for an output that is not shown.
+const NOT_SHOWN: &str = "no message on standard error, and the output is not shown";
+
 /// An ADB device.
 pub(super) struct AdbConnection {
     program: PathBuf,
@@ -115,10 +125,13 @@ fn answer(host: &str, output: &Output, interrupt: &Interrupt) -> Result<String, 
         Some((answer, status)) => ConnectionError::CommandFailed {
             host,
             status: format!("exit status: {status}"),
-            // A terminal mixes standard error into the answer.
+            // A terminal mixes standard error into the answer. The rest of it is data of the
+            // device, which can hold passwords.
             message: said.unwrap_or_else(|| {
                 let last = answer.lines().rfind(|line| !line.is_empty());
-                last.unwrap_or_default().to_owned()
+                last.filter(|line| is_message(line))
+                    .unwrap_or(NOT_SHOWN)
+                    .to_owned()
             }),
         },
         None if !output.status.success() => ConnectionError::Unreachable {
@@ -126,6 +139,15 @@ fn answer(host: &str, output: &Output, interrupt: &Interrupt) -> Result<String, 
             cause: said.unwrap_or_else(|| format!("adb ended with {}", output.status)),
         },
         None => ConnectionError::NoExitStatus { host },
+    })
+}
+
+/// Whether `line` is a message of a shell or a program, such as `/system/bin/sh: top: not found`.
+/// A row of `top` or of a file starts differently, even when it names such a program.
+fn is_message(line: &str) -> bool {
+    line.split_once(": ").is_some_and(|(name, _)| {
+        let program = name.rsplit('/').next().unwrap_or_default();
+        !name.contains(char::is_whitespace) && PROGRAMS.contains(&program)
     })
 }
 
@@ -200,7 +222,39 @@ mod tests {
                 output(0, "x\r\nsh: top: not found\r\n\r\n=== exit 127\r\n", ""),
                 Err(failed(127, "sh: top: not found")),
             ),
-            (output(0, "=== exit 1\n", ""), Err(failed(1, ""))),
+            (output(0, "=== exit 1\n", ""), Err(failed(1, NOT_SHOWN))),
+            (
+                output(0, "/system/bin/sh: top: not found\n=== exit 1\n", ""),
+                Err(failed(1, "/system/bin/sh: top: not found")),
+            ),
+            (
+                output(0, "-sh: reboot: not found\n=== exit 1\n", ""),
+                Err(failed(1, "-sh: reboot: not found")),
+            ),
+            (
+                output(0, "top: Permission denied\n=== exit 1\n", ""),
+                Err(failed(1, "top: Permission denied")),
+            ),
+            (
+                output(0, "  7 root /opt/app --password=secret\n=== exit 1\n", ""),
+                Err(failed(1, NOT_SHOWN)),
+            ),
+            (
+                output(
+                    0,
+                    "top: broken\n  7 root /opt/app --password=secret\n=== exit 1\n",
+                    "",
+                ),
+                Err(failed(1, NOT_SHOWN)),
+            ),
+            (
+                output(0, "  7 root /opt/sh: --password=secret\n=== exit 1\n", ""),
+                Err(failed(1, NOT_SHOWN)),
+            ),
+            (
+                output(0, "password: secret\n=== exit 1\n", ""),
+                Err(failed(1, NOT_SHOWN)),
+            ),
             (
                 output(1, "a\n", &format!("{daemon}error: closed\n")),
                 Err(unreachable("error: closed")),

@@ -136,7 +136,7 @@ fn a_command_with_exit_quotes_and_dollars_reaches_the_device_unchanged() {
     let dir = TempDir::new().expect("temporary directory");
     let options = fake_adb(dir.path(), HEALTHY);
     let mut device = connect(&device(), &options).expect("a device");
-    let command = "a='x y'; echo \"$a\" '$a'; exit 1";
+    let command = "a='x y'; echo \"sh: $a\" '$a'; exit 1";
 
     let result = device.execute(command);
 
@@ -145,11 +145,27 @@ fn a_command_with_exit_quotes_and_dollars_reaches_the_device_unchanged() {
         Err(ConnectionError::CommandFailed {
             host: "adb device".to_owned(),
             status: "exit status: 1".to_owned(),
-            message: "x y $a".to_owned(),
+            message: "sh: x y $a".to_owned(),
         })
     );
     let sent = calls(dir.path()).pop().expect("a call");
     assert_eq!(sent[1], format!("(\n{command}\n)\necho \"=== exit $?\""));
+}
+
+#[test]
+fn a_failed_command_does_not_show_a_line_of_its_output() {
+    let dir = TempDir::new().expect("temporary directory");
+    let options = fake_adb(dir.path(), HEALTHY);
+    let mut device = connect(&device(), &options).expect("a device");
+
+    let result = device.execute("echo '  7 root /opt/app --password=secret'; exit 1");
+
+    let error = result.expect_err("a failure").to_string();
+    assert_eq!(
+        error,
+        "adb device: command failed (exit status: 1): no message on standard error, \
+         and the output is not shown"
+    );
 }
 
 #[test]

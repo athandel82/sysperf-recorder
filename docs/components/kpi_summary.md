@@ -29,8 +29,8 @@
   - The report is data first, and a writer lays it out — a further format needs only a writer.
   - Only `svg` knows the SVG format, and it knows nothing of recordings — a chart changes in one place.
   - Text from the device is marked in the report's data and escaped by the writer — a process name must not become markup.
-  - A failure text is cut after the status of the command — the rest is output of the device, which can hold passwords,
-    and a report is passed on.
+  - A failure text is cut before what it quotes: after the status of a failed command, after `cannot connect` and before
+    a `/proc` line that was found — the quoted text can hold passwords, and a report is passed on. `test.log` keeps it.
   - The report shows program names from `sysProc.csv`, never text of the column `COMMAND` of `top` — it can hold
     passwords, and a report is passed on.
   - What only the report needs never fails a summary: it is missing, and the report says why.
