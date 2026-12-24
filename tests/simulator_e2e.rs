@@ -3,6 +3,8 @@
 
 #[path = "support/device_model.rs"]
 mod device_model;
+#[path = "support/file_tree.rs"]
+mod file_tree;
 #[path = "support/program.rs"]
 mod program;
 #[path = "support/simulator.rs"]

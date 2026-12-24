@@ -1,6 +1,7 @@
 # Architecture — sysperf-recorder
 
 Component cards are in [components/](components/). A component imports only layers below its own.
+What is read from a device and run on it, per kernel generation: [compatibility.md](compatibility.md).
 
 | Layer (top to bottom) | Components | Role |
 |---|---|---|

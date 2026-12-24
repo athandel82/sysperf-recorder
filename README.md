@@ -26,6 +26,12 @@ That needs a current stable Rust toolchain ([rustup](https://rustup.rs)) and a C
 it in one step; with the built program write its path instead. What else a feature needs (`adb`, `dlt-receive`) stands
 in its section.
 
+## Supported systems
+
+Devices with Linux 3.0 to 6.12, with the full tools or those of BusyBox. This was checked against the kernel sources and
+against samples written from them, not on real devices of each of these kernels. [Compatibility](docs/compatibility.md)
+lists what the program needs on each and what it does when a part is missing.
+
 ## Use
 
 Write a `config.yaml`:
@@ -213,8 +219,12 @@ sysStat.csv:            10:15:30;Test_Main;...;83;...
 ```
 
 Both numbers are the share of all cores that was not idle, waiting for the disk (`wa`) included. They differ a little
-because `top` covers only 3 of the 4 seconds between the two rows. The line has another form with other `top` programs,
-such as that of BusyBox.
+because `top` covers only 3 of the 4 seconds between the two rows.
+
+The `top` of BusyBox prints this line as `CPU:  12% usr   3% sys ...  84% idle ...`: take 100 − `idle` of it. Its column
+`%CPU` of a process is a share of **all cores**, that of the `top` of procps a share of **one core**. BusyBox also prints
+the whole command line of each process, which can hold passwords: look through `top.txt` before you pass it on. On a
+kernel before 5.16, `idle_proc` can be wrong, see [Compatibility](docs/compatibility.md).
 
 ## Reading from the storage
 
@@ -328,7 +338,9 @@ a line break is left out too; its lines count as not understood in `test.log`.
 
 Do not add up `Total` over processes: memory that processes share counts in each of them. `Pss` divides shared memory
 among them and can be added up. Kernel threads and zombies have no memory of their own and no row. Reading the memory of
-processes of other users needs root; `test.log` says for each snapshot how many processes are missing for that reason.
+processes of other users needs root; `test.log` says for each snapshot how many processes could not be read
+(`Process memory not readable`). The cause is a missing right or, when it is all processes also as root, a kernel built
+without `CONFIG_PROC_PAGE_MONITOR`, which has no `smaps`.
 
 A value the kernel does not provide is an empty field.
 
@@ -465,7 +477,9 @@ and only `..._Delta` is a difference.
 - With one snapshot only, as after a failed recording or for `startup`, `End` and `Delta` are `NaN`.
 - A process without heap (or anonymous memory) in a snapshot that holds it has 0 there. The heap and anonymous files list
   only processes that have such memory in one of the two snapshots.
-- Named anonymous memory, such as Android's `[anon:libc_malloc]`, counts only in `KPI_MemoryTop_Total.txt`.
+- Named anonymous memory, such as Android's `[anon:libc_malloc]` (`[anon:…]`), counts only in `KPI_MemoryTop_Total.txt`,
+  and so do the thread stacks that Linux 3.4 to 4.4 names `[stack:<tid>]`: `KPI_MemoryTop_AnonTotal.txt` and
+  `KPI_MemoryTop_AnonDelta.txt` are without them.
 - An empty `Total` or `Anonymous` of a library makes the value of the process `NaN`.
 - With `--no-memory` the five files are not written.
 
@@ -532,6 +546,7 @@ recording (the uptime falls), the plots and their values end before that, and a 
 
 - [Example reports](examples/README.md), from synthetic data
 - [Differences from the Python tool](docs/python-differences.md)
+- [Compatibility with Linux 3.x to 6.x](docs/compatibility.md)
 - [Features](docs/features.md)
 - [Glossary](docs/glossary.md)
 

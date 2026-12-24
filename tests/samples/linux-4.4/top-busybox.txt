@@ -1,0 +1,12 @@
+Mem: 512000K used, 512000K free, 20480K shrd, 51200K buff, 204800K cached
+CPU: 10.0% usr  5.0% sys  0.0% nic 83.0% idle  1.0% io  0.0% irq  1.0% sirq
+Load average: 0.50 0.20 0.10 1/60 430
+  PID  PPID USER     STAT   VSZ %VSZ CPU %CPU COMMAND
+  420     1 root     S    10240  1.0   0  5.0 /opt/my app/bin/my app --level 3
+    1     0 root     S     1024  0.1   0  0.0 init
+Mem: 512000K used, 512000K free, 20480K shrd, 51200K buff, 204800K cached
+CPU: 18.0% usr  5.0% sys  0.0% nic 75.0% idle  1.0% io  0.0% irq  1.0% sirq
+Load average: 0.50 0.20 0.10 1/60 430
+  PID  PPID USER     STAT   VSZ %VSZ CPU %CPU COMMAND
+  420     1 root     S    10240  1.0   0 20.0 /opt/my app/bin/my app --level 3
+    1     0 root     S     1024  0.1   0  0.0 init

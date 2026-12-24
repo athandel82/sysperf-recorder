@@ -16,8 +16,9 @@ use crate::device_model::{
     CORES, LIBRARY_RSS, MEM_TOTAL, Memory, PROCESSES, Process, cpu, files, mem_available, mem_free,
     top_list, uptime_file,
 };
+use crate::file_tree::confined;
 use crate::program::Program;
-use crate::simulator::{SimulatedDevice, confined};
+use crate::simulator::SimulatedDevice;
 use crate::support::kpi::fields;
 use crate::support::{directories, fake_program, lines_of};
 

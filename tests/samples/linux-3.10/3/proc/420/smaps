@@ -1,0 +1,96 @@
+00010000-00210000 r-xp 00000000 b3:02 977                                /opt/my app/bin/my app
+Size:               2048 kB
+Rss:                 400 kB
+Pss:                 400 kB
+Shared_Clean:          0 kB
+Shared_Dirty:          0 kB
+Private_Clean:       400 kB
+Private_Dirty:         0 kB
+Referenced:          400 kB
+Anonymous:             0 kB
+AnonHugePages:         0 kB
+Swap:                  0 kB
+KernelPageSize:        4 kB
+MMUPageSize:           4 kB
+Locked:                0 kB
+VmFlags: rd wr mr mw me ac 
+008a0000-00aa0000 rw-p 00000000 00:00 0                                  [heap]
+Size:               2048 kB
+Rss:                2600 kB
+Pss:                2600 kB
+Shared_Clean:          0 kB
+Shared_Dirty:          0 kB
+Private_Clean:         0 kB
+Private_Dirty:      2600 kB
+Referenced:         2600 kB
+Anonymous:          2600 kB
+AnonHugePages:         0 kB
+Swap:                100 kB
+KernelPageSize:        4 kB
+MMUPageSize:           4 kB
+Locked:                0 kB
+VmFlags: rd wr mr mw me ac 
+40000000-40200000 rw-p 00000000 00:00 0 
+Size:               2048 kB
+Rss:                 540 kB
+Pss:                 540 kB
+Shared_Clean:          0 kB
+Shared_Dirty:          0 kB
+Private_Clean:        20 kB
+Private_Dirty:       520 kB
+Referenced:          540 kB
+Anonymous:           520 kB
+AnonHugePages:         0 kB
+Swap:                  0 kB
+KernelPageSize:        4 kB
+MMUPageSize:           4 kB
+Locked:                0 kB
+VmFlags: rd wr mr mw me ac 
+41000000-41200000 rw-p 00000000 00:00 0                                  [stack:421]
+Size:               2048 kB
+Rss:                  64 kB
+Pss:                  64 kB
+Shared_Clean:          0 kB
+Shared_Dirty:          0 kB
+Private_Clean:         0 kB
+Private_Dirty:        64 kB
+Referenced:           64 kB
+Anonymous:            64 kB
+AnonHugePages:         0 kB
+Swap:                  0 kB
+KernelPageSize:        4 kB
+MMUPageSize:           4 kB
+Locked:                0 kB
+VmFlags: rd wr mr mw me ac 
+42000000-42200000 rw-p 00000000 00:00 0 
+Size:               2048 kB
+Rss:                  32 kB
+Pss:                  32 kB
+Shared_Clean:          0 kB
+Shared_Dirty:          0 kB
+Private_Clean:         0 kB
+Private_Dirty:        32 kB
+Referenced:           32 kB
+Anonymous:            32 kB
+AnonHugePages:         0 kB
+Swap:                  0 kB
+KernelPageSize:        4 kB
+MMUPageSize:           4 kB
+Locked:                0 kB
+VmFlags: rd wr mr mw me ac 
+be000000-be200000 rw-p 00000000 00:00 0                                  [stack]
+Size:               2048 kB
+Rss:                  16 kB
+Pss:                  16 kB
+Shared_Clean:          0 kB
+Shared_Dirty:          0 kB
+Private_Clean:         0 kB
+Private_Dirty:        16 kB
+Referenced:           16 kB
+Anonymous:            16 kB
+AnonHugePages:         0 kB
+Swap:                  0 kB
+KernelPageSize:        4 kB
+MMUPageSize:           4 kB
+Locked:                0 kB
+VmFlags: rd wr mr mw me ac 

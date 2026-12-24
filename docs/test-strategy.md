@@ -7,7 +7,9 @@ and lie in `tests/acceptance/`; unlinked edge cases of the same entry point stay
 `tests/integration/` run whole recordings: `simulator_e2e.rs` runs the built program with each scenario against a
 simulated device in a process of its own, over SSH, and compares the rows and KPI files with the load that device
 simulates, also across a restart, a lost connection and an unexpected restart; despite its name it is an integration
-test, run by default, because the device is a fake; `parity_system.rs` checks one against the Python tool's file names and column
+test, run by default, because the device is a fake; `compat_system.rs` records and summarises the samples of
+`tests/samples/`, one load in the form of five kernels, compares every KPI file with values calculated by hand and
+records every sample folder it finds, comparing the CSV files with the sample's own files; `parity_system.rs` checks one against the Python tool's file names and column
 names, with a new and an old kernel; `scenarios_system.rs` runs the built program with each scenario over a local, an
 SSH and an ADB connection; `kpi_system.rs` compares every line of every KPI file of two recordings, with a new kernel on
 4 cores and an old one on 2, with values calculated by hand; `robustness_system.rs` checks that a failed or interrupted
@@ -30,12 +32,12 @@ with its first test; planned folders are named relative to `tests/`.
 | E2E | `tests/e2e/` (`#[ignore]`) | the binary on a real system | on demand and in the audit gate, `cargo test -- --ignored` |
 | Property | `tests/property/` | the public parsers on generated texts | `cargo test` |
 | Fuzz (optional) | planned: `fuzz/` | the entry point under mutated seed inputs | not planned until there is an input |
-| Compat (optional) | planned: `compat/` | the reader of a format another tool owns | not planned until there is one |
+| Compat | `tests/integration/compat_system.rs` with `tests/samples/` | `run(args)` of the library on a `SampleDevice`; a further sample needs only its folder | `cargo test` |
 
 In `component/`, `property/` and `e2e/` the folder is one Cargo test target through its `main.rs`. The acceptance
 tests are one target, `tests/acceptance.rs`, except `ssh_security_system`, which like each integration file has a
 target of its name, `tests/<name>.rs`. These
-root files only name the modules (that of `simulator_e2e` also the fakes only it uses): a new file needs its line there,
+root files only name the modules (those of `simulator_e2e` and `compat_system` also the fakes only they use): a new file needs its line there,
 or it never runs. They lie beside `tests/support/`,
 which holds the shared fakes, and include it by one path, so that coverage does not count the support code once more.
 
@@ -50,6 +52,7 @@ tries the same texts, and it writes no regression file: a text that once failed 
 | Device | `System::connect` (`Connect`), giving a `DeviceConnection` | `FakeDevice` in `tests/support/mod.rs`; `device_output` there answers as a healthy device and panics on a command the program is not known to run |
 | SSH host | its address in the configuration, and `ConnectOptions` passed to `connect` (SSH files, time limits) | `SshServer` in `tests/support/ssh_server.rs`, in the test process on a free port of `127.0.0.1` |
 | Simulated device (SSH host with changing load) | its address in the configuration | `SimulatedDevice` in `tests/support/simulator.rs`, a process of its own; its model, pure functions of the uptime, in `tests/support/device_model.rs`. It runs each command text with `sh` on a tree of the model's files: a command that names an absolute path outside the tree, other than `/dev/null`, or `..` is refused and not run, as are other constructs that could leave it; `PATH` holds only fakes and wrappers of the few real programs the commands need. This checks the text and is no sandbox. In `simulator_e2e.rs` the built program runs with failing `reboot`, `sync`, `tee`, `dd` and `top` first in its `PATH`, so that a fault that ran device commands here would not restart this machine or drop its page cache |
+| Device with the files of a kernel generation | `System::connect` | `SampleDevice` in `tests/support/sample_device.rs`: it runs each command text, checked as for the simulated device (`tests/support/file_tree.rs`), on the tree of a sample folder and answers `top` with a file of the sample. `PATH` holds only wrappers of `cat` and `grep`. With `SAMPLE_BUSYBOX=<path of a BusyBox>` the wrappers and the shell are that BusyBox; no test run sets it, so this run is started by hand |
 | ADB device (the `adb` program) | `ConnectOptions::adb`, passed to `connect` | `fake_adb` in `tests/support/adb.rs`: a shell script that notes its arguments and by default runs the device command with `sh` |
 | Programs of the device, for the built program | `PATH` and `HOME` of the program | scripts that `tests/integration/scenarios_system.rs` writes with `fake_program` and puts first in `PATH`: `cat` (answers the uptime), `reboot`, `top`, `sync`, `tee`, `dd`, `fake_adb` and, with `--dlt`, `fake_dlt`; over SSH, that file's `ssh_server` answers each command with what `sh` gives with that `PATH`. No test runs a real `reboot` or drops the page cache |
 | DLT daemon (the `dlt-receive` program) | `System::dlt`, and `ConnectOptions::dlt_receive` passed to `dlt_receiver` | `fake_dlt` in `tests/support/dlt.rs`: a shell script that notes its arguments and then runs the body of the test |
