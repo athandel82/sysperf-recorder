@@ -1,9 +1,11 @@
 //! The tables and lists below the findings.
 
+use std::collections::BTreeSet;
+
 use super::super::STARTUP_WINDOWS;
 use super::super::courses::{Course, Trend};
 use super::super::cpu::intervals;
-use super::super::processes::{CLOCK_TICKS, ProcessRow};
+use super::super::processes::{CLOCK_TICKS, Process, ProcessRow};
 use super::super::startup::processes_in;
 use super::charts::{Chart, PROCESS_CPU, PROCESS_MEMORY};
 use super::health::{Check, Figures, Swap};
@@ -12,8 +14,11 @@ use super::top_output::{self, Busiest, Unusable};
 use super::{Block, Input, Text, cut};
 use crate::configuration::Limits;
 
-/// The most rows of a process table.
+/// The most rows of a process table; the memory table adds the largest to them.
 const LISTED_ROWS: usize = 20;
+
+/// The most processes that are listed for their peak memory.
+const LARGEST_ROWS: usize = 10;
 
 /// The most warnings and errors of the log that are listed.
 const LISTED_LOG_LINES: usize = 5;
@@ -310,17 +315,16 @@ fn health(figures: &Figures) -> Block {
     table(["Check", "Figure", "Limit", "Result"], rows)
 }
 
-/// A process table with its sentence, cut to [`LISTED_ROWS`].
+/// A process table with its sentence, and the number of processes that `rows` leaves out.
 fn process_table<const N: usize>(
     sentence: &str,
     header: [&str; N],
-    mut rows: Vec<Vec<Text>>,
+    rows: Vec<Vec<Text>>,
+    left_out: usize,
 ) -> Vec<Block> {
     if rows.is_empty() {
         return vec![Block::Paragraph(Text::plain("No process to list."))];
     }
-    let left_out = rows.len().saturating_sub(LISTED_ROWS);
-    rows.truncate(LISTED_ROWS);
     let mut blocks = vec![Block::Paragraph(Text::plain(sentence)), table(header, rows)];
     if left_out > 0 {
         let text = if left_out == 1 {
@@ -351,6 +355,8 @@ fn processes_by_cpu(figures: &Figures) -> Vec<Block> {
         .collect();
     // Stable: equal ones stay in the order of their IDs.
     loads.sort_by(|one, other| other.0.total_cmp(&one.0));
+    let left_out = loads.len().saturating_sub(LISTED_ROWS);
+    loads.truncate(LISTED_ROWS);
     let rows = loads
         .into_iter()
         .map(|(mean, course)| {
@@ -375,51 +381,81 @@ fn processes_by_cpu(figures: &Figures) -> Vec<Block> {
             "Peak at",
         ],
         rows,
+        left_out,
     )
 }
 
 /// @satisfies: REQ-KPI-019 -- response "list in report.md the 20 processes with the highest memory
-///     growth" via the sort and `process_table`
+///     growth" via the sort and the rows kept
+/// @satisfies: REQ-KPI-027 -- response "list in report.md the 10 processes with the highest peak
+///     memory, each with its peak memory and the time of it" via `Course::peak_rss`
 fn processes_by_memory(figures: &Figures) -> Vec<Block> {
-    let mut grown: Vec<(Trend, &Course)> = figures
+    // Without those that never had memory, such as kernel threads.
+    let mut listed: Vec<(Option<Trend>, (f64, f64), &Course)> = figures
         .courses
         .iter()
-        .filter_map(|course| Some((course.trend(0.0, 2)?, course)))
+        .filter_map(|course| {
+            let peak = course.peak_rss().filter(|peak| peak.0 > 0.0)?;
+            Some((course.trend(0.0, 2), peak, course))
+        })
         .collect();
-    // Stable: equal ones stay in the order of their IDs.
-    grown.sort_by(|one, other| other.0.growth().total_cmp(&one.0.growth()));
+    // Stable sorts: equal ones stay in the order of their IDs.
+    listed.sort_by(|one, other| other.1.0.total_cmp(&one.1.0));
+    let largest: BTreeSet<Process> = listed
+        .iter()
+        .take(LARGEST_ROWS)
+        .map(|(_, _, course)| course.process)
+        .collect();
+    // By growth, then by peak as sorted above; those without a growth come last.
+    let growth = |trend: &Option<Trend>| trend.map_or(f64::NEG_INFINITY, |trend| trend.growth());
+    listed.sort_by(|one, other| growth(&other.0).total_cmp(&growth(&one.0)));
+    let candidates = listed.len();
     let change = |value: Option<&f64>| {
         value.map_or_else(|| MISSING.to_owned(), |value| format!("{value:+.1}"))
     };
-    let rows = grown
+    let rows: Vec<Vec<Text>> = listed
         .into_iter()
-        .map(|(trend, course)| {
+        .enumerate()
+        .filter(|(i, (trend, _, course))| {
+            (trend.is_some() && *i < LISTED_ROWS) || largest.contains(&course.process)
+        })
+        .map(|(_, (trend, (peak, time), course))| {
+            let of_trend = |value: fn(&Trend) -> String| {
+                trend.as_ref().map_or_else(|| MISSING.to_owned(), value)
+            };
             process_row(
                 course,
                 [
-                    format!("{:.1}", trend.start),
-                    format!("{:.1}", trend.end),
-                    format!("{:+.1}", trend.growth()),
-                    format!("{:.1}", trend.per_minute),
+                    of_trend(|trend| format!("{:.1}", trend.start)),
+                    of_trend(|trend| format!("{:.1}", trend.end)),
+                    of_trend(|trend| format!("{:+.1}", trend.growth())),
+                    format!("{peak:.1}"),
+                    format!("{time:.0} s"),
+                    of_trend(|trend| format!("{:.1}", trend.per_minute)),
                     change(figures.with_swap.get(&course.process)),
                     change(figures.heap.get(&course.process)),
                 ],
             )
         })
         .collect();
+    let left_out = candidates.saturating_sub(rows.len());
     process_table(
-        "Start, end, growth: rss. With swap and heap: the memory maps at the start and the end.",
+        "The processes that grew most and the 10 largest. Start, end, growth, peak: rss in the \
+         process samples. With swap and heap: the memory maps at the start and the end.",
         [
             "Program",
             "PID",
             "Start MB",
             "End MB",
             "Growth MB",
+            "Peak MB",
+            "Peak at",
             "MB per minute",
             "With swap MB",
             "Of it heap MB",
         ],
         rows,
+        left_out,
     )
 }
 

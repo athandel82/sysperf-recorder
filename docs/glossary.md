@@ -27,7 +27,7 @@
 | phase | a part of a scenario, named by its marker |
 | KPI file | a text file or plot with values calculated from the files of a recording; the report and its charts are KPI files too |
 | report | `report.md`, the summary of a recording for a first look |
-| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth, change of memory with swap and heap, suspected leaks, each report chart, for a recording with a `top.txt` the output of `top`, for a startup recording the settling time and the processes of the startup |
+| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth and peak, change of memory with swap and heap, suspected leaks, each report chart, for a recording with a `top.txt` the output of `top`, for a startup recording the settling time and the processes of the startup |
 | busiest output of top | the output of `top` in `top.txt` whose second list shows the lowest idle share; without an idle share, the last output with a second list |
 | report chart | one of: CPU load over time, available memory over time, load of the processes, resident memory of the processes over time |
 | report limit | a value of the section `limits` from which on a check of the report counts as exceeded; `settled_load_percent` stands there too and is no check: below it the load counts as settled |
@@ -37,6 +37,7 @@
 | finding | an exceeded report limit, a restart during the recording, a failed or incomplete recording, or the processes that use the most CPU time. Order of urgency: critical memory, restart, failed or incomplete recording, short memory, suspected leaks (highest growth first), high CPU load, disk wait, swap, processes with the most CPU time |
 | suspected leak | a process whose resident memory rises as often, as much and as fast as the leak limits say, counted over at least 10 process samples from 120 seconds of uptime on |
 | memory growth | resident memory (`rss`) of a process in its last process sample minus that in its first |
+| peak memory | the highest resident memory (`rss`) of a process in a process sample; of equal ones the first |
 | CPU load | 100 % minus the idle share, for the time between two CPU samples; waiting for the disk (`iowait`) counts as load |
 | counter load | the share of the CPU time between two CPU samples in which the cores were not idle, by the counters of the `cpu` line of `/proc/stat`; `guest` and `guest_nice` are part of `user` and `nice`; for a phase, over all its intervals together; waiting for the disk (`iowait`) counts as load |
 | unreliable CPU load | a CPU load that differs from the counter load of the same interval by more than 10 percentage points; intervals under 1 second do not count |

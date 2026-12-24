@@ -552,9 +552,10 @@ cargo run --release -- summary -c config.yaml result/20260102030405_IDLE
 
 It holds, in this order: the verdict, at most 5 findings (the most urgent first, a line gives the number of further
 ones), the [charts](#charts-of-the-report), the key figures, what is missing and why, the checks, for a
-recording of a startup [how it went](#startup-in-the-report), two tables of at most 20 processes (by CPU time, and by
-growth of their memory), for `top_compare` the [busiest output of `top`](#comparing-with-top), the limits used and facts
-about the recording.
+recording of a startup [how it went](#startup-in-the-report), a table of at most 20 processes by CPU time, a table of
+the 20 processes whose memory grew most together with the 10 with the highest peak, each with its peak and when
+(processes without memory in RAM, such as kernel threads, are not in it), for `top_compare` the
+[busiest output of `top`](#comparing-with-top), the limits used and facts about the recording.
 
 | Verdict | Meaning |
 |---|---|

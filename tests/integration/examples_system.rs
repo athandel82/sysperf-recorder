@@ -172,6 +172,8 @@ fn each_recorded_example_tells_its_story() {
     assert!(report.contains("\n| – | 1380 |"), "top_compare: {report}");
     assert!(text("top_compare", "top.txt").contains("thumbnailer"));
     assert!(!text("top_compare", "sysProc.csv").contains("thumbnailer"));
+    let largest = "| `hmi_shell` | 602 | 140.8 | 155.5 | +14.6 | 169.9 | 31 s |";
+    assert!(report.contains(largest), "top_compare: {report}");
 
     let report = text("fsread_stress", "report.md");
     for expected in ["**⚠ Needs attention**", "**The CPU waits for the disk 21."] {

@@ -58,19 +58,19 @@ Mean over the recording; peak is the highest value between two process samples.
 
 ### Processes by memory
 
-Start, end, growth: rss. With swap and heap: the memory maps at the start and the end.
+The processes that grew most and the 10 largest. Start, end, growth, peak: rss in the process samples. With swap and heap: the memory maps at the start and the end.
 
-| Program | PID | Start MB | End MB | Growth MB | MB per minute | With swap MB | Of it heap MB |
-|---|---|---|---|---|---|---|---|
-| `media_server` | 533 | 133.0 | 218.2 | +85.2 | 8.5 | +175.0 | +149.2 |
-| `nav_engine` | 561 | 178.5 | 203.1 | +24.5 | 2.5 | +61.6 | +54.7 |
-| `systemd` | 1 | 10.8 | 10.8 | +0.0 | 0.0 | +0.0 | +0.0 |
-| `journald` | 212 | 8.1 | 8.1 | +0.0 | 0.0 | +0.0 | +0.0 |
-| `netlinkd` | 418 | 11.5 | 11.5 | +0.0 | 0.0 | +0.0 | +0.0 |
-| `hmi_shell` | 602 | 145.3 | 145.3 | +0.0 | 0.0 | +0.0 | +0.0 |
-| `sensor_hub` | 640 | 13.4 | 13.4 | +0.0 | 0.0 | +0.0 | +0.0 |
-| `ota_agent` | 702 | 26.0 | 26.0 | +0.0 | 0.0 | +0.0 | +0.0 |
-| `diag service` | 755 | 9.3 | 9.3 | +0.0 | 0.0 | +0.0 | +0.0 |
+| Program | PID | Start MB | End MB | Growth MB | Peak MB | Peak at | MB per minute | With swap MB | Of it heap MB |
+|---|---|---|---|---|---|---|---|---|---|
+| `media_server` | 533 | 133.0 | 218.2 | +85.2 | 218.2 | 600 s | 8.5 | +175.0 | +149.2 |
+| `nav_engine` | 561 | 178.5 | 203.1 | +24.5 | 203.1 | 600 s | 2.5 | +61.6 | +54.7 |
+| `hmi_shell` | 602 | 145.3 | 145.3 | +0.0 | 145.3 | 0 s | 0.0 | +0.0 | +0.0 |
+| `ota_agent` | 702 | 26.0 | 26.0 | +0.0 | 26.0 | 0 s | 0.0 | +0.0 | +0.0 |
+| `sensor_hub` | 640 | 13.4 | 13.4 | +0.0 | 13.4 | 0 s | 0.0 | +0.0 | +0.0 |
+| `netlinkd` | 418 | 11.5 | 11.5 | +0.0 | 11.5 | 0 s | 0.0 | +0.0 | +0.0 |
+| `systemd` | 1 | 10.8 | 10.8 | +0.0 | 10.8 | 0 s | 0.0 | +0.0 | +0.0 |
+| `diag service` | 755 | 9.3 | 9.3 | +0.0 | 9.3 | 0 s | 0.0 | +0.0 | +0.0 |
+| `journald` | 212 | 8.1 | 8.1 | +0.0 | 8.1 | 0 s | 0.0 | +0.0 | +0.0 |
 
 ### Limits used
 

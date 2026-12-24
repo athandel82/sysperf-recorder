@@ -67,7 +67,7 @@ empty name after the last `;` of a CSV header is no column.
 | `sysMem.csv` | `Unknown_1` to `Unknown_20` | the program never fills them |
 | `sysMem.csv` | `NFS_Unstable`, `Bounce`, `WritebackTmp`, `VmallocChunk` | 0 on a kernel as new as the scripted one, or without such storage |
 | `sysProc.csv` | `itrealvalue`, `nswap`, `cnswap` | the kernel always writes 0 |
-| `sysProc.csv` | `kstkesp`, `kstkeip` | since Linux 4.9 the kernel writes 0, except for a process that is dumping core or ending; older kernels gave the stack and instruction addresses |
+| `sysProc.csv` | `kstkesp`, `kstkeip` | 0 since Linux 4.9, except on later kernels for a process that is dumping core (seen in 4.14) or ending (seen in 5.2); older kernels gave the stack and instruction addresses to a reader that may trace the process |
 | `sysProc.csv` | `signal`, `exit_code` | 0 while a process runs normally |
 | `sysProc.csv` | `delayacct_blkio_ticks` | only with delay accounting switched on |
 | `sysProc.csv` | `guest_time`, `cguest_time` | only with virtual machines |

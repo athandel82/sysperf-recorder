@@ -116,6 +116,21 @@ impl Course {
         peak
     }
 
+    /// The highest resident memory in MB and its time, the first of equal ones; `None` without a
+    /// readable `rss` or page size.
+    pub(super) fn peak_rss(&self) -> Option<(f64, f64)> {
+        let mut peak: Option<(f64, f64)> = None;
+        for sample in &self.samples {
+            let Some(rss) = sample.rss else {
+                continue;
+            };
+            if peak.is_none_or(|(highest, _)| rss > highest) {
+                peak = Some((rss, sample.time));
+            }
+        }
+        peak
+    }
+
     /// The trend over the samples with resident memory from the uptime `from` on; `None` with
     /// fewer than `least` of them, or fewer than 2.
     pub(super) fn trend(&self, from: f64, least: usize) -> Option<Trend> {
@@ -205,5 +220,17 @@ mod tests {
         assert_eq!((fallen[0].ticks(), fallen[0].peak()), (None, None));
         assert_eq!(fallen[0].trend(0.0, 2), None);
         assert_eq!((one[0].mean(), one[0].trend(0.0, 0)), (None, None));
+    }
+
+    #[test]
+    fn peak_of_the_resident_memory() {
+        // Pages of 1024 kB: the rss is in MB
+        let rows = [row(100.0, 0, 10), row(160.0, 0, 16), row(220.0, 0, 16)];
+
+        let peak = |rows: &[ProcessRow], page_kb| courses(rows, 100.0, page_kb)[0].peak_rss();
+
+        assert_eq!(peak(&rows, Some(1024)), Some((16.0, 60.0)));
+        assert_eq!(peak(&rows[..1], Some(1024)), Some((10.0, 0.0)));
+        assert_eq!(peak(&rows, None), None);
     }
 }

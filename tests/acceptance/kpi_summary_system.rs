@@ -1719,6 +1719,101 @@ fn req_req_kpi_019_memory_growth() {
     assert_eq!(rows.last(), Some(&"1 more process is left out."));
 }
 
+/// @verifies: REQ-KPI-027 -- asserts response "list in report.md the 10 processes with the highest
+///     peak memory, each with its peak memory and the time of it"
+///
+/// STATEMENT: The KPI summary shall list in report.md the 10 processes with the highest peak memory,
+/// each with its peak memory and the time of it.
+#[test]
+fn req_req_kpi_027_peak_memory() {
+    // Given: pages of 16 kB, so 64 are 1 MB. p1 to p21 grow by 9n MB to 10 + 9n MB; `big` is large
+    // and reaches its peak in one sample; `once` is seen once; `kthread` has no memory; s1 to s9 are
+    // steady at 200 + 10n MB
+    let dir = TempDir::new().expect("temporary directory");
+    let mut recording = Recording::idle(50);
+    recording.page_kb = Some(16);
+    for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+        let i = i as u64;
+        *tasks = (1..=21)
+            .map(|n| task(n, &format!("p{n}"), 1, 640 + 64 * u64::from(n) * i))
+            .collect();
+        tasks.push(task(30, "big", 1, if i == 4 { 99_968 } else { 25_600 }));
+        if i == 6 {
+            tasks.push(task(31, "once", 1, 19_200));
+        }
+        tasks.push(task(40, "kthread", 1, 0));
+        tasks.extend(
+            (1..=9).map(|n| task(40 + n, &format!("s{n}"), 1, (200 + 10 * u64::from(n)) * 64)),
+        );
+    }
+
+    // When: it is summarised
+    let report = recording.report(dir.path());
+
+    // Then: beside a suspected leak, the 10 largest are listed with their peak and its time
+    assert!(
+        findings(&report)[0].ends_with("keeps growing: suspected leak"),
+        "{report}"
+    );
+    let rows = section(&report, "Processes by memory");
+    let found: Vec<String> = rows
+        .iter()
+        .filter(|line| line.starts_with("| `"))
+        .map(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            // Program, start, end, growth, peak, its time, MB per minute
+            [1, 3, 4, 5, 6, 7, 8].map(|i| cells[i]).join(" ")
+        })
+        .collect();
+    let growing = (2..=21).rev().map(|n| {
+        let (growth, peak) = (9 * n, 10 + 9 * n);
+        format!("`p{n}` 10.0 {peak}.0 +{growth}.0 {peak}.0 180 s")
+    });
+    let steady = (2..=9).rev().map(|n| {
+        let mb = 200 + 10 * n;
+        format!("`s{n}` {mb}.0 {mb}.0 +0.0 {mb}.0 0 s")
+    });
+    // The 10 highest peaks are those of `big`, `once` and s9 to s2; s1 has the eleventh
+    let largest: Vec<String> = found
+        .iter()
+        .filter(|row| {
+            ["`big`", "`once`", "`s"]
+                .iter()
+                .any(|name| row.starts_with(name))
+        })
+        .map(|row| {
+            let cells: Vec<&str> = row.split(' ').collect();
+            // Program, peak, its time
+            [0, 4, 5, 6].map(|i| cells[i]).join(" ")
+        })
+        .collect();
+    let ten: Vec<String> = ["`big` 1562.0 80 s".to_owned()]
+        .into_iter()
+        .chain(
+            (2..=9)
+                .rev()
+                .map(|n| format!("`s{n}` {}.0 0 s", 200 + 10 * n)),
+        )
+        .chain(["`once` 300.0 120 s".to_owned()])
+        .collect();
+    assert_eq!(largest, ten, "{report}");
+    // The table as a whole: above them the 20 processes that grew most (REQ-KPI-019), none of
+    // which is among the 10 largest.
+    // MB per minute is not part of the statement: compared without it
+    let without_slope: Vec<&str> = found
+        .iter()
+        .map(|row| row.rsplit_once(' ').expect("cells").0)
+        .collect();
+    let expected: Vec<String> = growing
+        .chain(["`big` 400.0 400.0 +0.0 1562.0 80 s".to_owned()])
+        .chain(steady)
+        .chain(["`once` – – – 300.0 120 s".to_owned()])
+        .collect();
+    assert_eq!(without_slope, expected, "{report}");
+    assert!(found[29].ends_with(" –"), "{report}");
+    assert_eq!(rows.last(), Some(&"2 more processes are left out."));
+}
+
 /// @verifies: REQ-KPI-020 -- asserts response "name in report.md the missing report part and the
 ///     reason"
 ///

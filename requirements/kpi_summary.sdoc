@@ -245,7 +245,18 @@ TEST_LEVELS: integration
 TITLE: Memory growth of the processes
 STATEMENT: The KPI summary shall list in report.md the 20 processes with the highest memory growth.
 RATIONALE: A process that slowly takes all memory would go unnoticed.
-COMMENT: The term memory growth is defined in the glossary. Needs the page size, which only a recording with process memory holds.
+COMMENT: The term memory growth is defined in the glossary. Processes whose resident memory is 0 in every process sample, such as kernel threads, are not listed. Needs the page size, which only a recording with process memory holds.
+
+[REQUIREMENT]
+UID: REQ-KPI-027
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Peak memory of the processes
+STATEMENT: The KPI summary shall list in report.md the 10 processes with the highest peak memory, each with its peak memory and the time of it.
+RATIONALE: A large process that does not grow would go unnoticed, and so would one that needs much memory only for a while.
+COMMENT: The term peak memory is defined in the glossary. In one table with the processes of REQ-KPI-019. Needs the page size, which only a recording with process memory holds.
 
 [REQUIREMENT]
 UID: REQ-KPI-020
