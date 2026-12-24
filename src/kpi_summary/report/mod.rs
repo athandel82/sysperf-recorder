@@ -5,6 +5,7 @@ mod details;
 mod health;
 pub(super) mod markdown;
 mod svg;
+mod top_output;
 
 pub(super) use charts::Chart;
 
@@ -37,6 +38,8 @@ pub(super) struct Input<'r> {
     /// The content of `test.log`.
     pub(super) log: &'r str,
     pub(super) baseline: Option<String>,
+    /// The content of `top.txt`, empty when it cannot be read; `None` without one.
+    pub(super) top: Option<&'r str>,
     /// The names of the `KPI_StartupTop` files written.
     pub(super) startup_files: &'r [&'r str],
 }

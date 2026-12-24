@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, HashSet};
 
 use super::super::courses::{Course, Trend, courses};
-use super::super::cpu::{Load, counter_loads};
+use super::super::cpu::{CpuRow, Load, counter_loads};
 use super::super::memory::KB_PER_MB;
 use super::super::process_memory::{Content, changes};
-use super::super::processes::Process;
+use super::super::processes::{Process, ProcessRow};
 use super::super::timeline::before_restart;
 use super::{Finding, Input, Text, failure};
 use crate::configuration::Limits;
@@ -95,6 +95,10 @@ pub(super) struct Leak {
 /// All that is calculated from a recording before it is judged.
 pub(super) struct Figures<'r> {
     pub(super) limits: &'r Limits,
+    /// The CPU samples before a restart.
+    pub(super) cpu_rows: &'r [CpuRow],
+    /// The rows of the process samples before a restart.
+    pub(super) process_rows: &'r [ProcessRow],
     /// Seconds from the first sample to the last.
     pub(super) duration: Option<f64>,
     pub(super) cpu: Option<CpuFigures>,
@@ -213,6 +217,8 @@ impl<'r> Figures<'r> {
 
         Self {
             limits,
+            cpu_rows: cpu,
+            process_rows: processes,
             cpu_course,
             memory_course,
             duration: duration.map(|last| last - start),

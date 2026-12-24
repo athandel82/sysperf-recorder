@@ -8,7 +8,7 @@ use tempfile::TempDir;
 
 use crate::support;
 
-use support::report::{ENDED, Recording, findings, report_of, section, task, verdict};
+use support::report::{ENDED, Recording, findings, report_of, section, task, top_output, verdict};
 
 fn example(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -452,4 +452,61 @@ fn a_chart_of_an_earlier_summary_is_removed() {
     recording.report(dir.path());
 
     assert_eq!(charts(dir.path()), ["process-memory.svg"]);
+}
+
+#[test]
+fn no_argument_of_a_command_line_of_top_is_passed_on() {
+    let mut recording = Recording::idle(20);
+    for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+        *tasks = vec![task(1, "init", 100 * i as u64, 10)];
+    }
+    let dir = TempDir::new().expect("temporary directory");
+    recording.write(dir.path());
+    // Process 7 is not in sysProc.csv and its command line begins with the password.
+    let top = top_output(1024.0, true, 40, &[(1, 30), (7, 20)])
+        .replace("/usr/bin/cmd1\n", "init --password=secret\n")
+        .replace("/usr/bin/cmd7\n", "secret --password=secret\n");
+    fs::write(dir.path().join("top.txt"), top).expect("own directory");
+
+    let report = report_of(dir.path());
+
+    has(&report, "| `init` | 1 | 30.0 | 2.0 |");
+    has(&report, "| – | 7 | 20.0 | 2.0 | – |");
+    assert!(!report.contains("secret"), "{report}");
+    for name in charts(dir.path()) {
+        let svg = fs::read_to_string(dir.path().join(format!("report-{name}"))).expect("a chart");
+        assert!(!svg.contains("secret"), "{svg}");
+    }
+}
+
+#[test]
+fn an_output_of_top_that_shows_nothing_is_named_with_the_reason() {
+    let without_cpu = "=== 00:16:44\nCPU:  1% usr 99% idle\n  PID  PPID USER  STAT  VSZ %VSZ COMMAND\n\n\
+                       CPU:  1% usr 99% idle\n  PID  PPID USER  STAT  VSZ %VSZ COMMAND\n    1     0 root  S  1024  2% init\n";
+    for (content, reason) in [
+        (
+            Some(without_cpu.as_bytes()),
+            "the `top` of the device prints no `%CPU` (BusyBox built without it)",
+        ),
+        (
+            Some(&b"=== 00:16:44\n\xff\x00 PID COMMAND\nnonsense\n"[..]),
+            "no output of `top.txt` was understood; the file holds what the device printed",
+        ),
+        (Some(&b""[..]), "`top.txt` is empty or cannot be read"),
+        // A directory cannot be read as a file.
+        (None, "`top.txt` is empty or cannot be read"),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+        Recording::idle(20).write(dir.path());
+        let top = dir.path().join("top.txt");
+        match content {
+            Some(content) => fs::write(top, content).expect("own directory"),
+            None => fs::create_dir(top).expect("own directory"),
+        }
+
+        let report = report_of(dir.path());
+
+        has(&report, &format!("- output of `top`: {reason}"));
+        assert!(section(&report, "top").is_empty(), "{report}");
+    }
 }

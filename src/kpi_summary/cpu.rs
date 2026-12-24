@@ -27,6 +27,8 @@ const COMPARABLE_SECONDS: f64 = 1.0;
 /// What a row of `sysStat.csv` says about the CPU load.
 pub(super) struct CpuRow {
     marker: String,
+    /// The time of day of the sample, empty without the column: only the report needs it.
+    pub(super) host_time: String,
     /// Seconds since the device started.
     pub(super) uptime: f64,
     /// The idle share since the previous row, in percent.
@@ -73,6 +75,18 @@ pub(super) struct CpuLoad {
 }
 
 impl CpuRow {
+    #[cfg(test)]
+    pub(super) fn at(host_time: &str) -> Self {
+        Self {
+            marker: String::new(),
+            host_time: host_time.to_owned(),
+            uptime: 0.0,
+            idle_share: None,
+            idle: 0.0,
+            busy: [0.0; COUNTERS],
+        }
+    }
+
     pub(super) fn read(row: &Row) -> Result<Self, String> {
         let mut busy = [0.0; COUNTERS];
         for (value, (counter, always)) in busy.iter_mut().zip(BUSY) {
@@ -84,6 +98,7 @@ impl CpuRow {
         }
         Ok(Self {
             marker: row.text("marker")?.to_owned(),
+            host_time: row.text("host_time").map(str::to_owned).unwrap_or_default(),
             uptime: row.number("uptime")?,
             idle_share: row.optional("idle_proc")?,
             idle: row.number("idle")?,
@@ -247,6 +262,7 @@ mod tests {
     fn row(marker: &str, uptime: f64, share: Option<f64>, idle: f64, total: f64) -> CpuRow {
         CpuRow {
             marker: marker.to_owned(),
+            host_time: String::new(),
             uptime,
             idle_share: share,
             idle,

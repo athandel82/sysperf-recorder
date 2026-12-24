@@ -27,7 +27,8 @@
 | phase | a part of a scenario, named by its marker |
 | KPI file | a text file or plot with values calculated from the files of a recording; the report and its charts are KPI files too |
 | report | `report.md`, the summary of a recording for a first look |
-| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth, change of memory with swap and heap, suspected leaks, each report chart |
+| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth, change of memory with swap and heap, suspected leaks, each report chart, for a recording with a `top.txt` the output of `top` |
+| busiest output of top | the output of `top` in `top.txt` whose second list shows the lowest idle share; without an idle share, the last output with a second list |
 | report chart | one of: CPU load over time, available memory over time, load of the processes, resident memory of the processes over time |
 | report limit | a value of the section `limits` from which on a check of the report counts as exceeded |
 | verdict | `Unhealthy`: the lowest available memory is below the critical limit; else `Needs attention`: another report limit is exceeded; else `Unclear`: the recording failed or is incomplete, or CPU load or available memory could not be checked; else `Healthy` |

@@ -199,6 +199,7 @@ pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryEr
         notes.push("the device restarted: CpuLoad2 and Memory end before that".to_owned());
     }
 
+    let top = top_text(directory);
     let report = report::build(&report::Input {
         cpu: &cpu_rows,
         memory: &memory_rows,
@@ -207,6 +208,7 @@ pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryEr
         limits,
         log: &log_text,
         baseline: baseline(directory),
+        top: top.as_deref(),
         startup_files: &startup_files,
     });
     let markdown = report::markdown::render(&report);
@@ -253,6 +255,16 @@ fn baseline(directory: &Path) -> Option<String> {
     }
     let text = fs::read_to_string(directory.join("testinfo.yaml")).ok()?;
     serde_saphyr::from_str::<TestInfo>(&text).ok()?.baseline
+}
+
+/// The content of `top.txt`, with invalid characters replaced; `None` without the file. What
+/// cannot be read is empty: only the report needs it.
+fn top_text(directory: &Path) -> Option<String> {
+    match fs::read(directory.join("top.txt")) {
+        Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => Some(String::new()),
+    }
 }
 
 /// The message of a line of `test.log`, after its date, time and level; the level is padded.

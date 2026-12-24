@@ -92,7 +92,8 @@ impl Recording {
             fs::write(directory.join(name), text).expect("own directory");
         };
         let mut stat =
-            "marker;uptime;idle_proc;user;nice;system;idle;iowait;irq;softirq;steal\n".to_owned();
+            "host_time;marker;uptime;idle_proc;user;nice;system;idle;iowait;irq;softirq;steal\n"
+                .to_owned();
         let mut memory =
             "marker;uptime;MemTotal;MemFree;MemAvailable;Buffers;Cached;SwapTotal;SwapFree\n"
                 .to_owned();
@@ -108,7 +109,8 @@ impl Recording {
             }
             before = Some(sample.uptime);
             let uptime = sample.uptime;
-            stat += &format!("Test_Main;{uptime:.2};;{user};0;0;{idle};{wait};0;0;0\n");
+            let time = host_time(uptime);
+            stat += &format!("{time};Test_Main;{uptime:.2};;{user};0;0;{idle};{wait};0;0;0\n");
             memory += &format!(
                 "Test_Main;{uptime:.2};1000000;100000;{};0;0;500000;{}\n",
                 sample.available,
@@ -152,6 +154,47 @@ impl Recording {
         self.write(directory);
         report_of(directory)
     }
+}
+
+/// The `host_time` of the CPU sample at `uptime`: the recording's clock counts the same seconds.
+pub fn host_time(uptime: f64) -> String {
+    let seconds = uptime as u64;
+    let (hours, minutes) = (seconds / 3600 % 24, seconds / 60 % 60);
+    format!("{hours:02}:{minutes:02}:{:02}", seconds % 60)
+}
+
+/// One output of `top` as `top.txt` holds it, with a first list that a report must not use.
+/// `rows` are process IDs, each with its `%CPU`; every command line is `/usr/bin/cmd<pid>`.
+pub fn top_output(uptime: f64, busybox: bool, idle: u32, rows: &[(u32, u32)]) -> String {
+    let device = if busybox {
+        format!("CPU:  12% usr   3% sys   0% nic {idle}% idle   0% io   0% irq   0% sirq")
+    } else {
+        format!("%Cpu(s): 12.0 us,  3.0 sy,  0.0 ni, {idle}.0 id,  0.0 wa")
+    };
+    let list = |rows: &[(u32, u32)]| {
+        let mut list = if busybox {
+            "  PID  PPID USER     STAT   VSZ %VSZ CPU %CPU COMMAND\n".to_owned()
+        } else {
+            "    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n"
+                .to_owned()
+        };
+        for &(pid, cpu) in rows {
+            list += &if busybox {
+                format!("{pid:>5}     1 root     S <  1024   2%   0 {cpu:>3}% /usr/bin/cmd{pid}\n")
+            } else {
+                format!(
+                    "{pid:>7} root  20  0  1024  400  300 S {cpu}.0 2.0 0:01.00 /usr/bin/cmd{pid}\n"
+                )
+            };
+        }
+        list
+    };
+    let first = list(&[(999, 99)]);
+    format!(
+        "=== {}\n{device}\n{first}\n{device}\n{}",
+        host_time(uptime),
+        list(rows)
+    )
 }
 
 /// Summarises a result directory, which must succeed, and returns the report.

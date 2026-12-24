@@ -12,7 +12,7 @@ use support::kpi::{
     Listed, PLOT_FILES, Picture, device_a_samples, fields, is_kpi_file, picture, record_scenario,
     rows_of, smaps, stat_lines, summary, without_kpi_files,
 };
-use support::report::{Recording, findings, report_of, section, task, verdict};
+use support::report::{Recording, findings, report_of, section, task, top_output, verdict};
 use support::{FakeClock, FakeDevice, lines_of, process_sample, record};
 
 const CPU_PLOT: &str = "CpuLoad2.png";
@@ -1839,4 +1839,68 @@ fn req_req_kpi_021_report_charts() {
     .map(|name| without.path().join(name).exists())
     .collect();
     assert_eq!(charts, [true, false, true, true], "{report_without}");
+}
+
+/// @verifies: REQ-KPI-022 -- trigger "a recording holds an output of top", asserts response "list
+///     in report.md the program names of the first 10 processes in the busiest output of top"
+///
+/// STATEMENT: When a recording holds an output of top, the KPI summary shall list in report.md the
+/// program names of the first 10 processes in the busiest output of top.
+#[test]
+fn req_req_kpi_022_output_of_top() {
+    // `top` of procps gives shares of one core, that of BusyBox shares of all of the 2 cores.
+    for (busybox, cores, unit) in [(false, 1, "one core"), (true, 2, "all cores")] {
+        // Given: 11 processes, process n of which uses n % of one core around the busier output
+        // and nothing else, and two outputs of top
+        let mut recording = Recording::idle(20);
+        recording.cores = cores;
+        // The row after the one of the busier output
+        recording.system[7].load = 60.0;
+        for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+            *tasks = (1..=11)
+                .map(|pid| {
+                    task(
+                        pid,
+                        &format!("proc{pid}"),
+                        20 * u64::from(pid) * u64::from(i > 1),
+                        10,
+                    )
+                })
+                .collect();
+        }
+        let dir = TempDir::new().expect("temporary directory");
+        recording.write(dir.path());
+        let quiet: Vec<(u32, u32)> = (1..=11).map(|pid| (pid, 1)).collect();
+        let busy: Vec<(u32, u32)> = (1..=11).rev().map(|pid| (pid, pid + 20)).collect();
+        let top = top_output(1004.0, busybox, 80, &quiet) + &top_output(1024.0, busybox, 40, &busy);
+        fs::write(dir.path().join("top.txt"), top).expect("own directory");
+
+        // When
+        let report = report_of(dir.path());
+
+        // Then: the first 10 rows of the busier output, by the names of the recording
+        let top = section(&report, "top");
+        let rows: Vec<&str> = top
+            .iter()
+            .filter(|line| line.starts_with("| `"))
+            .copied()
+            .collect();
+        let expected: Vec<String> = (2..=11)
+            .rev()
+            .map(|pid| {
+                let load = f64::from(pid) / f64::from(cores);
+                format!("| `proc{pid}` | {pid} | {}.0 | 2.0 | {load:.1} |", pid + 20)
+            })
+            .collect();
+        assert_eq!(rows, expected, "{report}");
+        let text = top.join("\n");
+        for part in [
+            format!("% of {unit}"),
+            "Output 2 of 2, of 00:17:04".to_owned(),
+            "by `top` 60.0 %, by the counters 60.0 %".to_owned(),
+        ] {
+            assert!(text.contains(&part), "{part}\n{report}");
+        }
+        assert!(!report.contains("cmd"), "{report}");
+    }
 }

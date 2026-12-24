@@ -254,6 +254,11 @@ the whole command line of each process, which can hold passwords: look through `
 kernel before 5.16, `idle_proc` can be wrong (see [Summary](#summary)): compare with `Total_CPU_Load` of the next
 row of `CpuLoad2.txt` there.
 
+The [report](#report) of such a recording does this for the busiest output, the one whose second list shows the lowest
+idle share. It lists the first 10 processes with their program names from `sysProc.csv`, the CPU and memory use `top`
+gives, and the CPU load the recording gives for the same process, and takes the load of the device from the CPU counters.
+It leaves out command lines. A process that the process sample at or before the output does not list has `–` as its name.
+
 ## Reading from the storage
 
 ```sh
@@ -536,7 +541,8 @@ cargo run --release -- summary -c config.yaml result/20260102030405_IDLE
 
 It holds, in this order: the verdict, at most 5 findings (the most urgent first, a line gives the number of further
 ones), the [charts](#charts-of-the-report), the key figures, what is missing and why, the checks, two tables of at most 20 processes (by CPU time, and by
-growth of their memory), the limits used and facts about the recording.
+growth of their memory), for `top_compare` the [busiest output of `top`](#comparing-with-top), the limits used and facts
+about the recording.
 
 | Verdict | Meaning |
 |---|---|
@@ -562,8 +568,9 @@ Each value is a number of 0 or more, a percent value at most 100, and `memory_cr
 
 A part without samples is listed under "Not in this report" with the reason: one process sample gives no process loads,
 `--no-memory` gives no process memory (the page size of `rss` comes from it), a suspected leak needs 10 process samples
-after the first 120 seconds of uptime, and what came after a restart of the device is not counted. A recording without
-any sample has no report.
+after the first 120 seconds of uptime, and what came after a restart of the device is not counted. A `top.txt` that is
+empty, not understood, or from a BusyBox `top` built without `%CPU` is listed there too. A recording without any sample
+has no report.
 
 The report leaves out what follows the status of a failed device command; `test.log` has it. Limits of the data: a long
 busy startup can give "Needs attention", and the other findings are no proof of a fault.

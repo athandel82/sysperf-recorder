@@ -268,6 +268,17 @@ STATEMENT: The KPI summary shall draw each report chart for which a recording ho
 RATIONALE: The tester could not see when a finding began or how it went on.
 COMMENT: The four report charts are defined in the glossary. SVG files that report.md shows.
 
+[REQUIREMENT]
+UID: REQ-KPI-022
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Output of top in the report
+STATEMENT: When a recording holds an output of top, the KPI summary shall list in report.md the program names of the first 10 processes in the busiest output of top.
+RATIONALE: The tester could not compare the report with the tool they know, or would pass on passwords from command lines.
+COMMENT: The term busiest output of top is defined in the glossary. With the CPU use top gives, the load the recording gives for the same process, and a description of how they differ. A process that sysProc.csv does not list has its ID and no name.
+
 [[/SECTION]]
 
 [[SECTION]]

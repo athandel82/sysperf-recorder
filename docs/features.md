@@ -24,7 +24,7 @@ Get the few numbers that describe a recording.
 | `FEAT-SYSPERF-SUMMARY-CPU` | CPU load | Experimental | see how busy the device was in each phase; see when it was busy and with what | `test`, `summary`, `KPI_CpuLoad.txt`, `CpuLoad2.png`, `CpuLoad2.txt` |
 | `FEAT-SYSPERF-SUMMARY-MEMORY` | Memory usage | Experimental | see how much memory was used in each phase; see how the memory changed | `test`, `summary`, `KPI_MemoryUsage.txt`, `Memory.png`, `Memory.txt` |
 | `FEAT-SYSPERF-SUMMARY-PROCESS` | Process KPIs | Experimental | find the processes that use the most CPU time; find the processes that use the most CPU time while the device starts; see whose memory grows | `test`, `summary`, `KPI_ProcTop.txt`, `KPI_StartupTop_*.txt`, `KPI_MemoryTop_*.txt` |
-| `FEAT-SYSPERF-SUMMARY-REPORT` | Report | Experimental | see at a glance whether the device is healthy and what to look at first; see whose memory keeps growing; set the limits; see when a problem began | `test`, `summary`, `summary --config`, `config.yaml` section `limits`, `report.md`, `report-*.svg` |
+| `FEAT-SYSPERF-SUMMARY-REPORT` | Report | Experimental | see at a glance whether the device is healthy and what to look at first; see whose memory keeps growing; set the limits; see when a problem began; compare with `top` | `test`, `summary`, `summary --config`, `config.yaml` section `limits`, `report.md`, `report-*.svg`, `top.txt` |
 
 ## `FEAT-SYSPERF-DEVICE` Devices (Experimental)
 

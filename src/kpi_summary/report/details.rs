@@ -1,8 +1,11 @@
 //! The tables and lists below the findings.
 
 use super::super::courses::{Course, Trend};
+use super::super::cpu::intervals;
+use super::super::processes::{CLOCK_TICKS, ProcessRow};
 use super::charts::{Chart, PROCESS_CPU, PROCESS_MEMORY};
 use super::health::{Check, Figures, Swap};
+use super::top_output::{self, Busiest, Unusable};
 use super::{Block, Input, Text, cut};
 use crate::configuration::Limits;
 
@@ -11,6 +14,9 @@ const LISTED_ROWS: usize = 20;
 
 /// The most warnings and errors of the log that are listed.
 const LISTED_LOG_LINES: usize = 5;
+
+/// The most processes of the output of `top` that are listed.
+const LISTED_TOP_ROWS: usize = 10;
 
 /// What stands for a value that is missing.
 const MISSING: &str = "–";
@@ -22,13 +28,20 @@ pub(super) fn sections(
     charts: &[Chart],
 ) -> Vec<(Text, Vec<Block>)> {
     let mut sections = vec![("Details", vec![key_figures(figures)])];
-    let missing = missing(figures, charts);
+    let top = input
+        .top
+        .map(|text| top_output::busiest(text, figures.cpu_rows));
+    let unusable = top.as_ref().and_then(|top| top.as_ref().err().copied());
+    let missing = missing(figures, charts, unusable);
     if !missing.is_empty() {
         sections.push(("Not in this report", vec![Block::List(missing)]));
     }
     sections.push(("Health", vec![health(figures)]));
     sections.push(("Processes by CPU", processes_by_cpu(figures)));
     sections.push(("Processes by memory", processes_by_memory(figures)));
+    if let Some(Ok(top)) = &top {
+        sections.push(("top", top_section(figures, top)));
+    }
     if !input.startup_files.is_empty() {
         let text = format!(
             "The processes that used the most CPU time while the device started: {}.",
@@ -104,7 +117,7 @@ fn key_figures(figures: &Figures) -> Block {
 ///
 /// @satisfies: REQ-KPI-020 -- trigger "a recording lacks the samples for a report part", response
 ///     "name in report.md the missing report part and the reason"
-fn missing(figures: &Figures, charts: &[Chart]) -> Vec<Text> {
+fn missing(figures: &Figures, charts: &[Chart], top: Option<Unusable>) -> Vec<Text> {
     let drawn = |file| charts.iter().any(|chart| chart.file == file);
     let mut missing = Vec::new();
     let mut add = |part: &str, reason: &str| missing.push(Text::plain(format!("{part}: {reason}")));
@@ -182,6 +195,18 @@ fn missing(figures: &Figures, charts: &[Chart]) -> Vec<Text> {
             "what came after a restart",
             "the device restarted during the recording",
         );
+    }
+    if let Some(unusable) = top {
+        let reason = match unusable {
+            Unusable::Empty => "`top.txt` is empty or cannot be read",
+            Unusable::WithoutCpu => {
+                "the `top` of the device prints no `%CPU` (BusyBox built without it)"
+            }
+            Unusable::NotUnderstood => {
+                "no output of `top.txt` was understood; the file holds what the device printed"
+            }
+        };
+        add("output of `top`", reason);
     }
     missing
 }
@@ -361,6 +386,131 @@ fn processes_by_memory(figures: &Figures) -> Vec<Block> {
         ],
         rows,
     )
+}
+
+/// The process samples at or before `uptime` and the next one after it.
+fn samples_around(rows: &[ProcessRow], uptime: f64) -> (&[ProcessRow], Option<&[ProcessRow]>) {
+    let mut before: &[ProcessRow] = &[];
+    for sample in rows.chunk_by(|one, other| one.snapshot == other.snapshot) {
+        if sample.first().is_some_and(|row| row.uptime > uptime) {
+            return (before, Some(sample));
+        }
+        before = sample;
+    }
+    (before, None)
+}
+
+/// The load of a process between two process samples, in percent of one core.
+fn load_between(before: &ProcessRow, after: &[ProcessRow]) -> Option<f64> {
+    let after = after.iter().find(|row| row.process == before.process)?;
+    let seconds = after.uptime - before.uptime;
+    let ticks = (after.user.saturating_add(after.system))
+        .checked_sub(before.user.saturating_add(before.system))?;
+    (seconds > 0.0).then(|| ticks as f64 / CLOCK_TICKS / seconds * 100.0)
+}
+
+/// A share in percent, or what stands for a missing one.
+fn percent(value: Option<f64>) -> String {
+    value.map_or_else(|| MISSING.to_owned(), |value| format!("{value:.1}"))
+}
+
+/// The busiest output of `top` beside the loads of the recording.
+///
+/// @satisfies: REQ-KPI-022 -- trigger "a recording holds an output of top", response "list in
+///     report.md the program names of the first 10 processes in the busiest output of top"
+fn top_section(figures: &Figures, top: &Busiest) -> Vec<Block> {
+    let output = &top.output;
+    let uptime = top
+        .sample
+        .and_then(|i| figures.cpu_rows.get(i))
+        .map(|row| row.uptime);
+    let (before, after) = uptime.map_or((&[][..], None), |uptime| {
+        samples_around(figures.process_rows, uptime)
+    });
+    // The load of BusyBox is a share of all cores, so that of the recording is made one too.
+    let divisor = if output.busybox {
+        figures.cpu.as_ref().and_then(|cpu| cpu.cores)
+    } else {
+        Some(1.0)
+    };
+    let rows = output
+        .rows
+        .iter()
+        .take(LISTED_TOP_ROWS)
+        .map(|found| {
+            let process = before.iter().find(|row| row.process.pid == found.pid);
+            let load = process
+                .zip(after)
+                .and_then(|(process, after)| load_between(process, after))
+                .zip(divisor)
+                .map(|(load, divisor)| load / divisor);
+            vec![
+                process.map_or_else(
+                    || Text::plain(MISSING),
+                    |process| Text::device(&process.name),
+                ),
+                Text::plain(found.pid.to_string()),
+                Text::plain(format!("{:.1}", found.cpu)),
+                Text::plain(percent(found.memory)),
+                Text::plain(percent(load)),
+            ]
+        })
+        .collect();
+    let unit = if output.busybox {
+        "all cores"
+    } else {
+        "one core"
+    };
+    let counters = top.sample.and_then(|i| {
+        // The row after the one `top` ran after.
+        Some(intervals(figures.cpu_rows).get(i + 1)?.shares()?.load)
+    });
+    let load = |value: Option<f64>| {
+        value.map_or_else(|| MISSING.to_owned(), |value| format!("{value:.1} %"))
+    };
+    let which = if output.idle.is_some() {
+        "the busiest one"
+    } else {
+        "the last one, because `top` gives no load of the device"
+    };
+    let shown = format!(
+        "Output {} of {}, of {}, {which}. Load of the device: by `top` {}, by the \
+         counters {}.",
+        output.number,
+        top.outputs,
+        output.time,
+        load(output.idle.map(|idle| 100.0 - idle)),
+        load(counters),
+    );
+    let memory = output.memory_column.unwrap_or("%MEM");
+    let header = [
+        "Program".to_owned(),
+        "PID".to_owned(),
+        format!("CPU by `top`, % of {unit}"),
+        format!("Memory by `top`, {memory}"),
+        format!("CPU by the recording, % of {unit}"),
+    ];
+    let mut difference = format!(
+        "`top` measures for 3 seconds, starting after a CPU sample, while the recording takes about \
+         4 seconds for the device and up to about 20 seconds for the processes, so short bursts \
+         differ. `%CPU` of this `top` is a share of {unit}. The first list of each output is not \
+         used, and command lines are left out. {MISSING} as program: the process sample before \
+         this output does not list the process."
+    );
+    if output.skipped > 0 {
+        difference.push_str(&format!(
+            " Rows without a number as PID or `%CPU`, left out: {}.",
+            output.skipped
+        ));
+    }
+    vec![
+        Block::Paragraph(Text::plain(shown)),
+        Block::Table {
+            header: header.map(Text::plain).into(),
+            rows,
+        },
+        Block::Paragraph(Text::plain(difference)),
+    ]
 }
 
 fn limits_used(limits: &Limits) -> Vec<Block> {

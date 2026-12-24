@@ -31,4 +31,6 @@
   - Text from the device is marked in the report's data and escaped by the writer — a process name must not become markup.
   - A failure text is cut after the status of the command — the rest is output of the device, which can hold passwords,
     and a report is passed on.
+  - The report shows program names from `sysProc.csv`, never text of the column `COMMAND` of `top` — it can hold
+    passwords, and a report is passed on.
   - What only the report needs never fails a summary: it is missing, and the report says why.
