@@ -1,0 +1,3 @@
+# The mappings of a sample are data of a device: their hexadecimal addresses are no words.
+[files]
+extend-exclude = ["**/tests/samples/**/smaps"]

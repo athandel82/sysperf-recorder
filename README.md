@@ -32,6 +32,31 @@ Devices with Linux 3.0 to 6.12, with the full tools or those of BusyBox. This wa
 against samples written from them, not on real devices of each of these kernels. [Compatibility](docs/compatibility.md)
 lists what the program needs on each and what it does when a part is missing.
 
+### Sending a sample of a device
+
+`tools/collect-sample.sh` saves what the program reads from a device, so that the device can be added to the tests. It
+needs `sh`, `sed`, `cat`, `grep`, `mkdir`, `rm`, `uname`, `id`, `sleep` and, if there is one, `top` (BusyBox has them
+all), and changes nothing on the device but the new folder it is given. Run it from this repository:
+
+```sh
+ssh root@<device> 'sh -s /tmp/sample' < tools/collect-sample.sh
+ssh root@<device> 'tar -C /tmp -cf - sample' | tar -xf -
+ssh root@<device> 'rm -r /tmp/sample'
+```
+
+Run it as `root`, else the memory of other users' processes is missing.
+
+- **Saved:** `uname -srm`; `/etc/issue`; twice, a few seconds apart, `/proc/uptime`, the `cpu` lines of `/proc/stat`,
+  `/proc/meminfo` and the `stat` of every process; the first 40 mappings of the `smaps` of 3 processes; the output of
+  `top`.
+- **Masked before it is saved:** in process names, paths, names of anonymous memory, user names and `/etc/issue`, each
+  letter becomes `x` and each digit `0` (`top` keeps digits in process rows). Spaces and punctuation stay.
+- **Not saved:** command lines, environment, host name, network addresses.
+- **Left in:** the kernel release of `uname -srm`, which can identify a vendor, process numbers, user numbers, sizes,
+  times and the length of names.
+
+Read the folder `sample` before you pass it on.
+
 ## Use
 
 Write a `config.yaml`:

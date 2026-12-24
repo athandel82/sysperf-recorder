@@ -1,5 +1,6 @@
 //! Records and summarises the samples of `tests/samples/`, one load in the form of five kernels.
-//! It carries no requirement link.
+//! It also runs `tools/collect-sample.sh`, which makes such a sample on a device. It carries no
+//! requirement link.
 //!
 //! The load has 2 cores and three moments, 4 seconds apart. In the first interval 200 of 800 clock
 //! ticks are busy, in the second 400 of 800. Where the idle time of `/proc/uptime` is right, the
@@ -7,17 +8,20 @@
 //! of 8 seconds, which is limited to 100 % (D0017).
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::env;
+use std::fs::{self, File};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output};
 
 use sysperf_recorder::{ConnectionError, DeviceConnection, Host};
 use tempfile::TempDir;
 
-use crate::sample_device::{SampleDevice, moments};
+use crate::sample_device::{SampleDevice, busybox, moments};
 use crate::support;
 
 use support::kpi::rows_of;
-use support::{FakeClock, lines_of, local_config, run_config};
+use support::{FakeClock, fake_program, lines_of, local_config, run_config};
 
 /// What differs between the samples.
 struct Form {
@@ -492,4 +496,279 @@ fn every_sample_is_recorded_as_it_is() {
     for sample in found {
         check_sample(&sample);
     }
+}
+
+/// The programs the script needs beside the shell's own.
+const SCRIPT_PROGRAMS: [&str; 9] = [
+    "cat", "grep", "id", "mkdir", "rm", "sed", "sleep", "top", "uname",
+];
+
+fn collect_script() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/collect-sample.sh")
+}
+
+/// A shell for the script that finds `fakes`, pairs of name and script, before the real programs.
+/// With `SAMPLE_BUSYBOX` the shell and the real programs are that BusyBox.
+fn shell(dir: &Path, fakes: &[(&str, &str)]) -> Command {
+    let mut path = vec![dir.join("bin")];
+    let mut shell = match &busybox() {
+        Some(busybox) => {
+            for name in SCRIPT_PROGRAMS {
+                let body = format!("exec '{}' {name} \"$@\"", busybox.display());
+                fake_program(dir, name, &body);
+            }
+            let mut shell = Command::new(busybox);
+            shell.arg("sh");
+            shell
+        }
+        None => {
+            path.extend(env::split_paths(&env::var_os("PATH").expect("a PATH")));
+            Command::new("/bin/sh")
+        }
+    };
+    for (name, body) in fakes {
+        fake_program(dir, name, body);
+    }
+    shell
+        .env_clear()
+        .env("PATH", env::join_paths(path).expect("a PATH"));
+    shell
+}
+
+fn text_of(file: &Path) -> String {
+    fs::read_to_string(file).unwrap_or_else(|error| panic!("{}: {error}", file.display()))
+}
+
+fn assert_saved(output: &Output) {
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!((output.status.code(), err.as_ref()), (Some(0), ""));
+}
+
+/// Every file beneath `folder`.
+fn files_of(folder: &Path) -> Vec<PathBuf> {
+    support::directories(folder)
+        .into_iter()
+        .flat_map(|entry| {
+            if entry.is_dir() {
+                files_of(&entry)
+            } else {
+                vec![entry]
+            }
+        })
+        .collect()
+}
+
+/// A process the test started, ended with it.
+struct Started(Child);
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn the_script_saves_a_sample_of_this_machine() {
+    let dir = TempDir::new().expect("temporary directory");
+    let program = dir.path().join("Geheim42");
+    // A child writes it: a file opened here could be inherited by another test's child.
+    let copied = Command::new("sh")
+        .args(["-c", "cp \"$(command -v sleep)\" \"$0\""])
+        .arg(&program)
+        .status()
+        .expect("sh runs");
+    assert!(copied.success());
+    let secret = Started(Command::new(&program).arg("61").spawn().expect("it starts"));
+    let sample = dir.path().join("sample");
+    let home = dir.path().join("home");
+    fs::create_dir(&home).expect("writable");
+
+    // A folder named from the current one, as in the README's command for a device.
+    let output = shell(dir.path(), &[])
+        .arg(collect_script())
+        .arg("sample")
+        .current_dir(dir.path())
+        .env("HOME", &home)
+        .output()
+        .expect("sh runs");
+
+    assert_saved(&output);
+    let mode = fs::metadata(&sample).expect("the folder").permissions();
+    assert_eq!(mode.mode() & 0o777, 0o700);
+    // Nothing is written beside the sample, and nothing of `top` stays in it.
+    assert!(support::directories(&home).is_empty());
+    assert!(!sample.join("procps").exists());
+    let pid = secret.0.id();
+    let stat = text_of(&sample.join(format!("1/proc/{pid}/stat")));
+    assert!(stat.starts_with(&format!("{pid} (xxxxxx00) ")), "{stat}");
+    for file in files_of(&sample) {
+        let text = String::from_utf8_lossy(&fs::read(&file).expect("a file")).into_owned();
+        assert!(!text.contains("Geheim"), "{}", file.display());
+    }
+    check_sample(&sample);
+}
+
+/// The fields of a `stat` line after the name and the state.
+const STAT_FIELDS: &str = "1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 2 1 1";
+
+#[test]
+fn the_script_masks_names_and_keeps_forms() {
+    let dir = TempDir::new().expect("temporary directory");
+    let root = dir.path().join("root");
+    let write = |file: &str, text: &str| {
+        let file = root.join(file);
+        fs::create_dir_all(file.parent().expect("a folder")).expect("writable");
+        fs::write(file, text).expect("writable");
+    };
+    write("etc/issue", "Geheim OS 12\n");
+    write("proc/uptime", "100.00 50.00\n");
+    write("proc/stat", "cpu  1 2 3 4\ncpu0 1 2 3 4\nctxt 5\n");
+    write("proc/meminfo", "MemTotal:  1024 kB\n");
+    let stats = [
+        ("700", "(Sec ret9)", "(xxx xxx0)"),
+        ("701", "(a) S 1 (Geheim7)", "(x) x 0 (xxxxxx0)"),
+        ("702", "(Geh\neim)", "(xxx\nxxx)"),
+    ];
+    for (pid, name, _) in stats {
+        write(
+            &format!("proc/{pid}/stat"),
+            &format!("{pid} {name} S {STAT_FIELDS}\n"),
+        );
+    }
+    let start = "1f00-2f00 r-xp 00000000 08:02 12   ";
+    let mappings = [
+        (
+            "/opt/Geheim9/a b.so (deleted)",
+            "/xxx/xxxxxx0/x x.xx (deleted)",
+        ),
+        ("[anon:Geheim1]", "[anon:xxxxxx0]"),
+        ("[anon_shmem:Geheim]", "[anon_shmem:xxxxxx]"),
+        ("[heap]", "[heap]"),
+        ("[stack:421]", "[stack:421]"),
+        ("", ""),
+        ("[geheim]", "[xxxxxx]"),
+    ];
+    let mut smaps = String::new();
+    let mut masked = String::new();
+    for (name, saved) in mappings {
+        smaps += &format!("{start}{name}\n");
+        masked += &format!("{start}{saved}\n");
+    }
+    // The last two lines are no mapping of the kernel: nothing of them is kept.
+    smaps += "Rss:        4 kB\nVmFlags: rd wr \n1f-2f Geheim\nGeheim\n";
+    masked += "Rss:        4 kB\nVmFlags: rd wr \n0x-0x xxxxxx\nxxxxxx\n";
+    write("proc/700/smaps", &smaps);
+    let sample = dir.path().join("sample");
+
+    let output = shell(dir.path(), &[("top", "echo Geheim")])
+        .arg(collect_script())
+        .arg(&sample)
+        .env("SYSPERF_ROOT", &root)
+        .output()
+        .expect("sh runs");
+
+    assert_saved(&output);
+    let saved = |file: &str| text_of(&sample.join(file));
+    assert_eq!(saved("1/etc/issue"), "xxxxxx xx 00\n");
+    assert_eq!(saved("top.txt"), "x\n");
+    for moment in ["1", "2"] {
+        let proc = |file: &str| saved(&format!("{moment}/proc/{file}"));
+        assert_eq!(proc("uptime"), "100.00 50.00\n");
+        assert_eq!(proc("stat"), "cpu  1 2 3 4\ncpu0 1 2 3 4\n");
+        assert_eq!(proc("meminfo"), "MemTotal:  1024 kB\n");
+        for (pid, _, name) in stats {
+            let expected = format!("{pid} {name} S {STAT_FIELDS}\n");
+            assert_eq!(proc(&format!("{pid}/stat")), expected);
+        }
+        assert_eq!(proc("700/smaps"), masked);
+    }
+}
+
+/// A `top` that first reads its standard input to the end and then prints two blocks with rows
+/// that try to get a text out.
+const HOSTILE_TOP: &str = r#"[ -z "$(cat)" ] || exit 1   # it was given the rest of the script
+[ "$1" = -V ] && { echo 'top from procps-ng 4.0.2'; exit; }
+i=0
+while [ $i -lt 2 ]; do i=$((i+1))
+cat <<'E'
+top - 10:00:01 up 1 day,  1:02,  2 users,  load average: 0.50, 0.20, 0.10
+Tasks:   3 total,   1 running,   2 sleeping,   0 stopped,   0 zombie
+Mem: Geheim
+
+  PID USER      PR  NI    VIRT    RES    SHR S  %CPU %MEM     TIME+ COMMAND
+  420 joe42     20   0   10240   3600    400 S  40.0  0.4   0:05.00 app --pin 4711 PID COMMAND
+    7 4711      20   0   10240   3600    400 S  40.0  0.4   0:05.00 Geheim
+    8 4joe-1    20   0   10240   3600    400 S  40.0  0.4   0:05.00 PID USER COMMAND
+Mem: Geheim
+Tasks: Geheim
+CPU: 4711
+Geheim 4711
+    5 root      20   0   10240   3600    400 S  40.0  0.4   0:05.00 Geheim7 b
+PID                                                                      COMMAND
+PID Geheim COMMAND
+    9 root      20   0   10240   3600    400 S  40.0  0.4   0:05.00 Geheim
+
+E
+done"#;
+
+/// What is saved of one block of `HOSTILE_TOP`.
+const MASKED_BLOCK: &str = "\
+top - 10:00:01 up 1 day,  1:02,  2 users,  load average: 0.50, 0.20, 0.10
+Tasks:   3 total,   1 running,   2 sleeping,   0 stopped,   0 zombie
+x
+
+  PID USER      PR  NI    VIRT    RES    SHR S  %CPU %MEM     TIME+ COMMAND
+  420 xxxxx     20   0   10240   3600    400 x  40.0  0.4   0:05.00 x
+    7 4711      20   0   10240   3600    400 x  40.0  0.4   0:05.00 x
+    8 xxxxxx    20   0   10240   3600    400 x  40.0  0.4   0:05.00 x
+x
+x
+x
+x
+    5 xxxx      20   0   10240   3600    400 x  40.0  0.4   0:05.00 x
+x
+x
+    9 xxxx      20   0   10240   3600    400 x  40.0  0.4   0:05.00 x
+
+";
+
+#[test]
+fn hostile_rows_of_top_are_masked() {
+    let dir = TempDir::new().expect("temporary directory");
+    let sample = dir.path().join("sample");
+
+    // The script comes from standard input, as over SSH. What follows it is more than a shell reads
+    // ahead, so a `top` that is given this input finds some.
+    let input = dir.path().join("input");
+    let rest = "# rest\n".repeat(10_000);
+    fs::write(&input, text_of(&collect_script()) + &rest).expect("writable");
+    let output = shell(dir.path(), &[("top", HOSTILE_TOP)])
+        .arg("-s")
+        .arg(&sample)
+        .stdin(File::open(&input).expect("the input"))
+        .output()
+        .expect("sh runs");
+
+    assert_saved(&output);
+    assert_eq!(text_of(&sample.join("top.txt")), MASKED_BLOCK.repeat(2));
+    let about = text_of(&sample.join("about.txt"));
+    assert!(about.contains("\ntools: procps-ng 4.0.2\n"), "{about}");
+}
+
+#[test]
+fn the_script_saves_nothing_when_sed_cannot_mask() {
+    let dir = TempDir::new().expect("temporary directory");
+    let sample = dir.path().join("sample");
+
+    let output = shell(dir.path(), &[("sed", "exec cat")])
+        .arg(collect_script())
+        .arg(&sample)
+        .output()
+        .expect("sh runs");
+
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert_eq!(err.lines().count(), 1, "{err}");
+    assert!(!sample.exists());
 }

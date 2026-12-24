@@ -21,6 +21,12 @@ pub fn moments(sample: &Path) -> usize {
         .count()
 }
 
+/// The BusyBox of `SAMPLE_BUSYBOX`, if that is set.
+pub fn busybox() -> Option<PathBuf> {
+    env::var_os("SAMPLE_BUSYBOX")
+        .map(|file| fs::canonicalize(file).expect("the BusyBox of SAMPLE_BUSYBOX"))
+}
+
 /// Runs each command text on the tree of the present moment; `top` answers with a file of the
 /// sample. The present moment is the first until the second CPU sample is asked for; each further
 /// CPU sample moves on by one, up to the last.
@@ -37,8 +43,7 @@ impl SampleDevice {
     /// programs are wrappers in `bin`, a folder of the test's own; with `SAMPLE_BUSYBOX` set to a
     /// BusyBox, the wrappers and the shell are that BusyBox.
     pub fn new(sample: &Path, top_file: &Path, bin: &Path) -> Self {
-        let busybox = env::var_os("SAMPLE_BUSYBOX")
-            .map(|file| fs::canonicalize(file).expect("the BusyBox of SAMPLE_BUSYBOX"));
+        let busybox = busybox();
         let shell = match &busybox {
             Some(busybox) => vec![busybox.clone().into_os_string(), "sh".into()],
             None => vec!["/bin/sh".into()],

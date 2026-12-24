@@ -14,7 +14,10 @@ A form is told by its fields, never by the version number: vendor kernels carry 
   and `top` (not `reboot`, `sync`, `tee` and `dd`); `top` of procps 4.0.2; and logins to Dropbear servers. All on a
   kernel newer than those of this table.
 - **Samples:** `tests/samples/` holds files of 3.0, 3.10, 4.4, 5.10 and 6.12, written by hand from the sources, not taken
-  from devices. The test `compat_system` records and summarises them.
+  from devices, and `linux-7.0-container`, collected with `tools/collect-sample.sh` in a container on a 7.0 kernel, which
+  stands for none of these kernels. The test `compat_system` records and summarises them.
+- **A further sample:** collect it as the [README](../README.md#sending-a-sample-of-a-device) says, read it, and put the
+  folder into `tests/samples/` under a name of its own; the test takes it without a code change.
 
 ## Files of the kernel
 
