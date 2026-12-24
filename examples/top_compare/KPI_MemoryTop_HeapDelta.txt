@@ -1,0 +1,10 @@
+ProcId      ProcName  HeapDelta_Start  HeapDelta_End  HeapDelta_Delta
+     1       systemd             3100           3100                0
+   212      journald             2400           2600              200
+   418      netlinkd             4200           4200                0
+   533  media_server            61000          66000             5000
+   561    nav_engine            92000          94000             2000
+   602     hmi_shell            71000          86000            15000
+   640    sensor_hub             6200           6200                0
+   702     ota_agent             9800           9800                0
+   755  diag_service             3300           3300                0

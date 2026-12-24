@@ -1,0 +1,543 @@
+=== 10:30:00
+top - 10:30:00 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.9 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2404.1 free,    551.0 used,    884.7 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3193.4 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  168076 166268   4328 S  34.0   4.2  27:32.40 nav_engine
+    533 root      20   0  133020 131216  21464 S  31.0   3.3  25:08.77 media_server
+    602 root      20   0  146020 144212  23212 S  16.0   3.6  12:56.00 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:38.80 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:15.84 netlinkd
+    212 root      20   0    9736   7928   2052 S   3.0   0.2   2:28.41 journald
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:36.50 ota_agent
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.24 diag service
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:18.00 kworker/u8:2
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.00 systemd
+
+top - 10:30:03 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.5 us,  5.5 sy,  0.1 ni, 75.0 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2401.6 free,    553.2 used,    885.0 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3191.2 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    533 root      20   0  134332 132528  21464 S  30.0   3.3  25:09.67 media_server
+    561 root      20   0  168824 167016   4328 S  30.0   4.2  27:33.30 nav_engine
+    602 root      20   0  146132 144324  23212 S  15.0   3.6  12:56.45 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.0   0.3   5:38.98 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:15.96 netlinkd
+    212 root      20   0    9784   7976   2052 S   3.0   0.2   2:28.50 journald
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.30 diag service
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.03 systemd
+    702 root      25   5   31636  23632   3180 S   1.0   0.6   1:36.53 ota_agent
+   1042 root      20   0       0      0      0 S   1.0   0.0   0:18.03 kworker/u8:2
+=== 10:30:04
+top - 10:30:04 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2400.3 free,    554.4 used,    885.1 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3190.0 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  169076 167268   4328 S  33.9   4.2  27:33.61 nav_engine
+    533 root      20   0  134768 132964  21464 S  30.9   3.3  25:09.97 media_server
+    602 root      20   0  146172 144364  23212 S  15.9   3.6  12:56.61 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:39.04 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:16.00 netlinkd
+    212 root      20   0    9800   7992   2052 S   3.0   0.2   2:28.53 journald
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.32 diag service
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:36.54 ota_agent
+   1042 root      20   0       0      0      0 S   1.9   0.0   0:18.04 kworker/u8:2
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.04 systemd
+
+top - 10:30:07 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.3 us,  5.5 sy,  0.1 ni, 75.1 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2397.8 free,    556.6 used,    885.4 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3187.8 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  169824 168016   4328 S  34.6   4.2  27:34.65 nav_engine
+    533 root      20   0  136080 134276  21464 S  26.0   3.4  25:10.75 media_server
+    602 root      20   0  146288 144480  23212 S  14.6   3.6  12:57.05 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.0   0.3   5:39.22 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:16.12 netlinkd
+    212 root      20   0    9852   8044   2052 S   3.0   0.2   2:28.62 journald
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.38 diag service
+    702 root      25   5   31636  23632   3180 S   1.0   0.6   1:36.57 ota_agent
+   1042 root      20   0       0      0      0 S   1.0   0.0   0:18.07 kworker/u8:2
+      1 root      20   0   12836  11032   2880 S   0.0   0.2   0:50.04 systemd
+=== 10:30:08
+top - 10:30:08 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2396.5 free,    557.8 used,    885.5 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3186.5 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170076 168268   4328 S  33.9   4.2  27:35.00 nav_engine
+    533 root      20   0  136520 134716  21464 S  30.9   3.4  25:11.01 media_server
+    602 root      20   0  146324 144516  23212 S  15.9   3.6  12:57.20 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:39.28 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:16.16 netlinkd
+    212 root      20   0    9868   8060   2052 S   3.0   0.2   2:28.65 journald
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.40 diag service
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:36.58 ota_agent
+   1042 root      20   0       0      0      0 S   1.9   0.0   0:18.09 kworker/u8:2
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.04 systemd
+
+top - 10:30:11 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  5.7 sy,  0.3 ni, 74.2 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2394.0 free,    560.0 used,    885.9 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3184.3 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170824 169016   4328 S  33.3   4.2  27:36.00 nav_engine
+    533 root      20   0  137832 136028  21464 S  27.3   3.4  25:11.83 media_server
+    602 root      20   0  146440 144632  23212 S  17.3   3.6  12:57.72 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.0   0.3   5:39.46 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.0   0.2   3:16.25 netlinkd
+    212 root      20   0    9916   8108   2052 S   2.0   0.2   2:28.71 journald
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:36.64 ota_agent
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.46 diag service
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:18.15 kworker/u8:2
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.07 systemd
+=== 10:30:12
+top - 10:30:12 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2394.7 free,    559.2 used,    886.0 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3185.1 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  171076 169268   4328 S  33.9   4.3  27:36.34 nav_engine
+    533 root      20   0  138268 136464  21464 S  30.9   3.4  25:12.11 media_server
+    602 root      20   0  146480 144672  23212 S  15.9   3.6  12:57.90 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:39.52 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:16.28 netlinkd
+    212 root      20   0    9936   8128   2052 S   2.9   0.2   2:28.74 journald
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.48 diag service
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:36.66 ota_agent
+   1042 root      20   0       0      0      0 S   1.9   0.0   0:18.17 kworker/u8:2
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.08 systemd
+
+top - 10:30:15 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 21.5 us,  7.1 sy,  0.3 ni, 69.2 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2392.2 free,    561.4 used,    886.3 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3182.9 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  171824 170016   4328 S  36.6   4.3  27:37.44 nav_engine
+    533 root      20   0  139580 137776  21464 S  36.0   3.5  25:13.19 media_server
+    602 root      20   0  146596 144788  23212 S  21.6   3.6  12:58.55 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:39.73 sensor_hub
+   1042 root      20   0       0      0      0 S   3.6   0.0   0:18.28 kworker/u8:2
+    212 root      20   0    9984   8176   2052 S   3.0   0.2   2:28.83 journald
+    418 root      20   0   13236  11432   2280 S   3.0   0.2   3:16.37 netlinkd
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:36.72 ota_agent
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.54 diag service
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.11 systemd
+=== 10:30:16
+top - 10:30:16 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2390.1 free,    563.3 used,    886.4 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3181.0 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  172076 170268   4328 S  33.9   4.3  27:37.82 nav_engine
+    533 root      20   0  140020 138216  21464 S  30.9   3.5  25:13.55 media_server
+    602 root      20   0  146632 144824  23212 S  16.0   3.6  12:58.78 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:39.80 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:16.40 netlinkd
+    212 root      20   0   10000   8192   2052 S   2.9   0.2   2:28.86 journald
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.56 diag service
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:18.32 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:36.74 ota_agent
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.12 systemd
+
+top - 10:30:19 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 20.5 us,  6.8 sy,  0.3 ni, 70.5 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2390.0 free,    563.2 used,    886.7 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3181.1 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  172824 171016   4328 S  36.3   4.3  27:38.91 nav_engine
+    533 root      20   0  138948 137144  21464 S  31.0   3.4  25:14.48 media_server
+    602 root      20   0  146748 144940  23212 S  21.3   3.6  12:59.42 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:40.01 sensor_hub
+    212 root      20   0   10052   8244   2052 S   4.0   0.2   2:28.98 journald
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:16.52 netlinkd
+   1042 root      20   0       0      0      0 S   3.0   0.0   0:18.41 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:36.80 ota_agent
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.15 systemd
+    755 root      20   0   11236   9432   2180 S   1.0   0.2   1:36.59 diag service
+=== 10:30:20
+top - 10:30:20 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2390.9 free,    562.2 used,    886.8 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3182.1 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  173076 171268   4328 S  34.0   4.3  27:39.28 nav_engine
+    533 root      20   0  138592 136788  21464 S  30.9   3.4  25:14.80 media_server
+    602 root      20   0  146788 144980  23212 S  16.0   3.6  12:59.64 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:40.08 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:16.56 netlinkd
+    212 root      20   0   10068   8260   2052 S   3.0   0.2   2:29.02 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:18.44 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:36.82 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:36.60 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.16 systemd
+
+top - 10:30:23 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 22.7 us,  7.3 sy,  0.1 ni, 68.0 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2390.7 free,    562.0 used,    887.1 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3182.2 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  173824 172016   4328 S  39.0   4.3  27:40.45 nav_engine
+    602 root      20   0  146904 145096  23212 S  31.6   3.6  13:00.59 hmi_shell
+    533 root      20   0  137520 135716  21464 S  28.0   3.4  25:15.64 media_server
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:40.29 sensor_hub
+   1042 root      20   0       0      0      0 S   5.0   0.0   0:18.59 kworker/u8:2
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:16.68 netlinkd
+    212 root      20   0   10116   8308   2052 S   3.3   0.2   2:29.12 journald
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.19 systemd
+    702 root      25   5   31636  23632   3180 S   1.0   0.6   1:36.85 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.0   0.2   1:36.63 diag service
+=== 10:30:24
+top - 10:30:24 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2389.5 free,    563.2 used,    887.2 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3181.1 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  174076 172268   4328 S  34.0   4.3  27:40.84 nav_engine
+    533 root      20   0  137160 135356  21464 S  30.9   3.4  25:15.92 media_server
+    602 root      20   0  146940 145132  23212 S  16.0   3.6  13:01.01 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:40.36 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:16.72 netlinkd
+    212 root      20   0   10136   8328   2052 S   3.0   0.2   2:29.16 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:18.64 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:36.86 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:36.64 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.20 systemd
+
+top - 10:30:27 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   1 running,   9 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 26.0 us,  8.4 sy,  0.3 ni, 63.5 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2384.9 free,    567.4 used,    887.5 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3176.8 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    602 root      20   0  152768 150960  23212 R  41.6   3.8  13:02.26 hmi_shell
+    533 root      20   0  136092 134288  21464 S  37.0   3.4  25:17.03 media_server
+    561 root      20   0  173576 171768   4328 S  35.0   4.3  27:41.89 nav_engine
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:40.57 sensor_hub
+   1042 root      20   0       0      0      0 S   5.3   0.0   0:18.80 kworker/u8:2
+    212 root      20   0   10184   8376   2052 S   5.0   0.2   2:29.31 journald
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:16.84 netlinkd
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:36.92 ota_agent
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.23 systemd
+    755 root      20   0   11236   9432   2180 S   1.0   0.2   1:36.67 diag service
+=== 10:30:28
+top - 10:30:28 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   1 running,   9 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2379.7 free,    572.5 used,    887.6 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3171.7 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  173408 171600   4328 S  34.0   4.3  27:42.23 nav_engine
+    533 root      20   0  135732 133928  21464 S  30.9   3.4  25:17.40 media_server
+    602 root      20   0  158520 156712  23212 R  16.0   3.9  13:02.76 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:40.64 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:16.88 netlinkd
+    212 root      20   0   10200   8392   2052 S   3.0   0.2   2:29.36 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:18.86 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:36.94 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:36.68 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.24 systemd
+
+top - 10:30:31 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   1 running,   9 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 30.6 us, 10.1 sy,  0.3 ni, 57.0 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2360.5 free,    588.8 used,    890.6 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3155.2 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    602 root      20   0  175768 173960  23212 R  68.0   4.4  13:04.80 hmi_shell
+    533 root      20   0  135588 133784  21464 S  37.0   3.4  25:18.51 media_server
+    561 root      20   0  172908 171100   4328 S  35.6   4.3  27:43.30 nav_engine
+    640 root      -51   0   15332  13524   1928 S   6.0   0.3   5:40.82 sensor_hub
+    212 root      20   0   10224   8416   2052 S   5.0   0.2   2:29.51 journald
+   1042 root      20   0       0      0      0 S   5.0   0.0   0:19.01 kworker/u8:2
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:17.00 netlinkd
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:37.00 ota_agent
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.74 diag service
+      1 root      20   0   12836  11032   2880 S   0.0   0.2   0:50.24 systemd
+=== 10:30:32
+top - 10:30:32 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  11 total,   2 running,   9 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 17.9 us,  6.1 sy,  0.3 ni, 73.4 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2317.0 free,    629.4 used,    893.4 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3114.2 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  172740 170932   4328 S  34.0   4.3  27:43.65 nav_engine
+    533 root      20   0  136160 134356  21464 S  31.0   3.4  25:18.88 media_server
+    602 root      20   0  181520 179712  23212 R  16.0   4.5  13:05.74 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:40.88 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:17.04 netlinkd
+    212 root      20   0   10216   8408   2052 S   3.0   0.2   2:29.56 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.06 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:37.02 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:36.76 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.24 systemd
+   1380 root      20   0   43236  41432   2480 R   0.0   1.0   0:00.00 thumbnailer
+
+top - 10:30:35 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  11 total,   2 running,   9 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 61.2 us, 20.2 sy,  0.1 ni, 14.5 id,  2.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2279.7 free,    658.4 used,    901.7 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3084.4 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    602 root      20   0  190732 188924  23212 R 131.3   4.8  13:09.68 hmi_shell
+   1380 root      20   0   62436  60632   2480 R  96.0   1.5   0:02.88 thumbnailer
+    561 root      20   0  172240 170432   4328 S  43.6   4.3  27:44.96 nav_engine
+    533 root      20   0  137876 136072  21464 S  31.0   3.4  25:19.81 media_server
+    212 root      20   0   10184   8376   2052 S   6.0   0.2   2:29.74 journald
+    640 root      -51   0   15332  13524   1928 S   6.0   0.3   5:41.06 sensor_hub
+   1042 root      20   0       0      0      0 S   5.6   0.0   0:19.23 kworker/u8:2
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:17.16 netlinkd
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.27 systemd
+    702 root      25   5   31636  23632   3180 S   1.0   0.6   1:37.05 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.0   0.2   1:36.79 diag service
+=== 10:30:36
+top - 10:30:36 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  11 total,   2 running,   9 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 18.0 us,  6.1 sy,  0.3 ni, 73.3 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2273.0 free,    662.4 used,    904.5 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3080.2 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   1380 root      20   0   68836  67032   2480 R  96.0   1.7   0:03.84 thumbnailer
+    561 root      20   0  172076 170268   4328 S  34.0   4.3  27:45.39 nav_engine
+    533 root      20   0  138448 136644  21464 S  31.0   3.4  25:20.12 media_server
+    602 root      20   0  188448 186640  23212 R  16.1   4.7  13:10.96 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:41.12 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:17.20 netlinkd
+    212 root      20   0   10176   8368   2052 S   3.0   0.2   2:29.80 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.28 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:37.06 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:36.80 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.28 systemd
+
+top - 10:30:39 up  1:23,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   1 running,   9 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 52.4 us, 17.2 sy,  0.3 ni, 27.0 id,  1.6 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2330.7 free,    596.4 used,    912.8 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3145.4 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    602 root      20   0  181592 179784  23212 R 107.6   4.5  13:14.19 hmi_shell
+    561 root      20   0  171576 169768   4328 S  38.3   4.3  27:46.54 nav_engine
+    533 root      20   0  140160 138356  21464 S  33.0   3.5  25:21.11 media_server
+    640 root      -51   0   15332  13524   1928 S   6.0   0.3   5:41.30 sensor_hub
+    212 root      20   0   10144   8336   2052 S   5.0   0.2   2:29.95 journald
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:17.32 netlinkd
+   1042 root      20   0       0      0      0 S   3.3   0.0   0:19.38 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:37.12 ota_agent
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.86 diag service
+      1 root      20   0   12836  11032   2880 S   0.0   0.2   0:50.28 systemd
+=== 10:30:40
+top - 10:30:40 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   1 running,   9 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 18.0 us,  6.1 sy,  0.3 ni, 73.3 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2329.0 free,    595.2 used,    915.6 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3146.2 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  171408 169600   4328 S  34.0   4.3  27:46.92 nav_engine
+    533 root      20   0  140732 138928  21464 S  31.0   3.5  25:21.44 media_server
+    602 root      20   0  179304 177496  23212 R  16.2   4.5  13:15.01 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:41.36 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:17.36 netlinkd
+    212 root      20   0   10136   8328   2052 S   3.0   0.2   2:30.00 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.40 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:37.14 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:36.88 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.28 systemd
+
+top - 10:30:43 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 25.5 us,  8.1 sy,  0.1 ni, 64.3 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2334.5 free,    589.7 used,    915.7 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3151.8 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    602 root      20   0  172448 170640  23212 S  44.6   4.3  13:16.35 hmi_shell
+    561 root      20   0  170908 169100   4328 S  41.0   4.3  27:48.15 nav_engine
+    533 root      20   0  142448 140644  21464 S  32.0   3.5  25:22.40 media_server
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:41.57 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:17.48 netlinkd
+    212 root      20   0   10104   8296   2052 S   3.0   0.2   2:30.09 journald
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.31 systemd
+    702 root      25   5   31636  23632   3180 S   1.0   0.6   1:37.17 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.0   0.2   1:36.91 diag service
+   1042 root      20   0       0      0      0 S   1.0   0.0   0:19.43 kworker/u8:2
+=== 10:30:44
+top - 10:30:44 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 18.0 us,  6.1 sy,  0.3 ni, 73.3 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2337.0 free,    587.1 used,    915.7 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3154.4 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170740 168932   4328 S  34.0   4.2  27:48.56 nav_engine
+    533 root      20   0  143020 141216  21464 S  31.0   3.5  25:22.72 media_server
+    602 root      20   0  170160 168352  23212 S  16.2   4.2  13:16.68 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:41.64 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:17.52 netlinkd
+    212 root      20   0   10096   8288   2052 S   3.0   0.2   2:30.12 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.44 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:37.18 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:36.92 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.32 systemd
+
+top - 10:30:47 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 21.4 us,  7.0 sy,  0.3 ni, 69.5 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2345.1 free,    578.9 used,    915.8 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3162.5 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170240 168432   4328 S  35.0   4.2  27:49.61 nav_engine
+    533 root      20   0  142080 140276  21464 S  33.0   3.5  25:23.71 media_server
+    602 root      20   0  163304 161496  23212 S  27.0   4.1  13:17.49 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:41.85 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:17.64 netlinkd
+    212 root      20   0   10064   8256   2052 S   3.0   0.2   2:30.21 journald
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:37.24 ota_agent
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:36.98 diag service
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.50 kworker/u8:2
+      1 root      20   0   12836  11032   2880 S   0.0   0.2   0:50.32 systemd
+=== 10:30:48
+top - 10:30:48 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 18.0 us,  6.1 sy,  0.3 ni, 73.3 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2346.2 free,    577.8 used,    915.9 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3163.7 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170076 168268   4328 S  34.0   4.2  27:49.96 nav_engine
+    533 root      20   0  141768 139964  21464 S  31.0   3.5  25:24.04 media_server
+    602 root      20   0  161020 159212  23212 S  16.2   4.0  13:17.72 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:41.92 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:17.68 netlinkd
+    212 root      20   0   10056   8248   2052 S   3.0   0.2   2:30.24 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.52 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:37.26 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:37.00 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.32 systemd
+
+top - 10:30:51 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 20.2 us,  6.5 sy,  0.3 ni, 71.1 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2347.0 free,    576.8 used,    916.0 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3164.6 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170076 168268   4328 S  36.3   4.2  27:51.05 nav_engine
+    533 root      20   0  140832 139028  21464 S  34.0   3.5  25:25.06 media_server
+    602 root      20   0  161020 159212  23212 S  20.0   4.0  13:18.32 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:42.13 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.0   0.2   3:17.77 netlinkd
+    212 root      20   0   10024   8216   2052 S   2.0   0.2   2:30.30 journald
+    702 root      25   5   31636  23632   3180 S   2.0   0.6   1:37.32 ota_agent
+    755 root      20   0   11236   9432   2180 S   2.0   0.2   1:37.06 diag service
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.35 systemd
+   1042 root      20   0       0      0      0 S   1.0   0.0   0:19.55 kworker/u8:2
+=== 10:30:52
+top - 10:30:52 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 18.0 us,  6.1 sy,  0.3 ni, 73.3 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2349.1 free,    574.7 used,    916.0 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3166.8 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170076 168268   4328 S  34.0   4.2  27:51.42 nav_engine
+    533 root      20   0  140520 138716  21464 S  31.0   3.5  25:25.40 media_server
+    602 root      20   0  161020 159212  23212 S  16.2   4.0  13:18.49 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:42.20 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:17.80 netlinkd
+    212 root      20   0   10016   8208   2052 S   3.0   0.2   2:30.32 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.56 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:37.34 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:37.08 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.36 systemd
+
+top - 10:30:55 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 19.5 us,  6.3 sy,  0.1 ni, 72.2 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2350.0 free,    573.7 used,    916.2 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3167.7 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170076 168268   4328 S  41.0   4.2  27:52.65 nav_engine
+    533 root      20   0  139580 137776  21464 S  27.0   3.5  25:26.21 media_server
+    602 root      20   0  161020 159212  23212 S  19.0   4.0  13:19.06 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   7.0   0.3   5:42.41 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:17.92 netlinkd
+    212 root      20   0    9984   8176   2052 S   2.0   0.2   2:30.38 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.62 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.0   0.6   1:37.37 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.0   0.2   1:37.11 diag service
+      1 root      20   0   12836  11032   2880 S   0.0   0.2   0:50.36 systemd
+=== 10:30:56
+top - 10:30:56 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 18.0 us,  6.1 sy,  0.3 ni, 73.3 id,  0.8 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2350.0 free,    573.6 used,    916.2 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3167.8 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170076 168268   4328 S  34.0   4.2  27:53.06 nav_engine
+    533 root      20   0  139268 137464  21464 S  31.0   3.4  25:26.48 media_server
+    602 root      20   0  161020 159212  23212 S  16.2   4.0  13:19.25 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.9   0.3   5:42.48 sensor_hub
+    418 root      20   0   13236  11432   2280 S   3.9   0.2   3:17.96 netlinkd
+    212 root      20   0    9976   8168   2052 S   3.0   0.2   2:30.40 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.64 kworker/u8:2
+    702 root      25   5   31636  23632   3180 S   1.9   0.6   1:37.38 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.9   0.2   1:37.12 diag service
+      1 root      20   0   12836  11032   2880 S   0.9   0.2   0:50.36 systemd
+
+top - 10:30:59 up  1:24,  1 user,  load average: 1.12, 0.94, 0.81
+Tasks:  10 total,   0 running,  10 sleeping,   0 stopped,   0 zombie
+%Cpu(s): 19.6 us,  6.1 sy,  0.1 ni, 72.2 id,  0.5 wa,  0.2 hi,  1.0 si,  0.0 st
+MiB Mem :   3840.0 total,   2350.8 free,    572.7 used,    916.3 buff/cache
+MiB Swap:   1023.9 total,   1017.9 free,      6.0 used.   3168.8 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    561 root      20   0  170076 168268   4328 S  39.0   4.2  27:54.23 nav_engine
+    533 root      20   0  138332 136528  21464 S  30.0   3.4  25:27.38 media_server
+    602 root      20   0  161020 159212  23212 S  18.0   4.0  13:19.79 hmi_shell
+    640 root      -51   0   15332  13524   1928 S   6.0   0.3   5:42.66 sensor_hub
+    418 root      20   0   13236  11432   2280 S   4.0   0.2   3:18.08 netlinkd
+    212 root      20   0    9944   8136   2052 S   2.0   0.2   2:30.46 journald
+   1042 root      20   0       0      0      0 S   2.0   0.0   0:19.70 kworker/u8:2
+      1 root      20   0   12836  11032   2880 S   1.0   0.2   0:50.39 systemd
+    702 root      25   5   31636  23632   3180 S   1.0   0.6   1:37.41 ota_agent
+    755 root      20   0   11236   9432   2180 S   1.0   0.2   1:37.15 diag service

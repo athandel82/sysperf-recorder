@@ -3,6 +3,10 @@
 
 #[path = "support/compare.rs"]
 mod compare_support;
+#[path = "support/example_device.rs"]
+mod example_device;
+#[path = "support/example_stories.rs"]
+mod example_stories;
 mod support;
 
 #[path = "integration/examples_system.rs"]

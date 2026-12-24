@@ -31,8 +31,13 @@ pub struct FakeClock {
 
 impl FakeClock {
     pub fn new() -> Self {
+        Self::at(jiff::civil::date(2026, 1, 2).at(3, 4, 5, 0))
+    }
+
+    /// A clock that starts at `start`.
+    pub fn at(start: jiff::civil::DateTime) -> Self {
         Self {
-            start: jiff::civil::date(2026, 1, 2).at(3, 4, 5, 0),
+            start,
             passed: Rc::default(),
         }
     }

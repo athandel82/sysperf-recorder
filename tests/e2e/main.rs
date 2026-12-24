@@ -1,7 +1,8 @@
 //! The built program on this machine, without a fake: needs `/proc` and about 15 seconds.
 
 // End-to-end tests are no measured level: never run with coverage, their lines would only count as untested.
-// `cargo llvm-cov` sets `coverage`; allowed here only, so that no other file can be left out unnoticed.
+// `cargo llvm-cov` sets `coverage`; allowed here and on `renewing` in `integration/examples_system.rs`
+// only, so that no other file can be left out unnoticed.
 #![allow(unexpected_cfgs)]
 #![cfg(not(coverage))]
 

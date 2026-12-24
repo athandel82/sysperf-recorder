@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" width="720" height="320" font-family="system-ui, sans-serif" stroke="none" role="img">
+<title>nav_engine and hmi_shell hold the most memory</title>
+<rect width="720" height="320" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="18.0" fill="#191919" text-anchor="start" font-weight="bold">nav_engine and hmi_shell hold the most memory</text>
+<line x1="64.0" y1="276.0" x2="540.0" y2="276.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="281.0" font-size="14.0" fill="#666666" text-anchor="end">0</text>
+<line x1="64.0" y1="225.0" x2="540.0" y2="225.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="230.0" font-size="14.0" fill="#666666" text-anchor="end">50</text>
+<line x1="64.0" y1="174.0" x2="540.0" y2="174.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="179.0" font-size="14.0" fill="#666666" text-anchor="end">100</text>
+<line x1="64.0" y1="123.0" x2="540.0" y2="123.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="128.0" font-size="14.0" fill="#666666" text-anchor="end">150</text>
+<line x1="64.0" y1="72.0" x2="540.0" y2="72.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="77.0" font-size="14.0" fill="#666666" text-anchor="end">200</text>
+<text x="64.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">0 s</text>
+<text x="183.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">10 s</text>
+<text x="302.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">20 s</text>
+<text x="421.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">30 s</text>
+<text x="540.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">40 s</text>
+<text x="16.0" y="48.0" font-size="13.0" fill="#666666" text-anchor="start">Memory in RAM (rss) in MB; grey: 8 other processes</text>
+<path d="M64.0,145.3 L183.0,140.9 L421.0,143.3 L540.0,137.6" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,252.5 L183.0,252.5 L421.0,252.5 L540.0,252.5" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,262.5 L183.0,262.5 L421.0,262.5 L540.0,262.5" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,264.6 L183.0,264.6 L421.0,264.6 L540.0,264.6" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,265.0 L183.0,265.0 L421.0,265.0 L540.0,265.0" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,266.6 L183.0,266.6 L421.0,266.6 L540.0,266.6" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,268.1 L183.0,267.9 L421.0,267.6 L540.0,267.7" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,276.0 L183.0,276.0 L421.0,276.0 L540.0,276.0" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,110.4 L183.0,107.9 L421.0,105.4 L540.0,107.1" fill="none" stroke="#eb6834" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="540.0" cy="107.1" r="5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<text x="552.0" y="105.1" font-size="15.0" fill="#191919" text-anchor="start" font-weight="bold">nav_engine</text>
+<text x="552.0" y="122.1" font-size="14.0" fill="#666666" text-anchor="start">165.6 MB</text>
+<path d="M64.0,132.4 L183.0,132.4 L421.0,132.4 L540.0,132.4" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="540.0" cy="132.4" r="5" fill="#2a78d6" stroke="#ffffff" stroke-width="2"/>
+<text x="552.0" y="143.1" font-size="15.0" fill="#191919" text-anchor="start" font-weight="bold">hmi_shell</text>
+<text x="552.0" y="160.1" font-size="14.0" fill="#666666" text-anchor="start">140.8 MB</text>
+</svg>

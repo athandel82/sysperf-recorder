@@ -12,7 +12,8 @@ their values as text, and write a **report** (`report.md`) that says whether the
 at first. The command `compare` says what got worse in a recording against an earlier one.
 Nothing of the summary of the Python tool is missing but its DLT files, which hold no data, and a few averages and ranges in the text files of the plots.
 
-[`examples/`](examples/README.md) shows what the reports look like, made from synthetic data.
+[`examples/`](examples/README.md) shows what the reports look like, among them recordings of the scenarios `short`,
+`top_compare` and `fsread_stress`, made from synthetic data.
 
 ## Get the program
 

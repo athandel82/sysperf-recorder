@@ -16,9 +16,10 @@ records every sample folder it finds, comparing the CSV files with the sample's 
 SSH and an ADB connection; `kpi_system.rs` compares every line of every KPI file of two recordings, with a new kernel on
 4 cores and an old one on 2, with values calculated by hand; `robustness_system.rs` checks that a failed or interrupted
 recording ends with a message and exit status 1 and can still be summarised, and that one goes on after a short loss of
-the SSH connection; `examples_system.rs` checks that the reports in
-`examples/` are what `summary` writes from their recordings, and the comparison there what `compare` writes, in their file names, text files and SVG charts (not in the
-content of the PNG pictures); `report_system.rs` checks `report.md` on the examples, on failed, interrupted and partial recordings and with hostile names, mostly on result files that `tests/support/report.rs` writes. SVG charts are tested as text: coordinates of single marks
+the SSH connection; `examples_system.rs` checks every file in
+`examples/`, pictures included, byte by byte: `short`, `top_compare` and `fsread_stress` against a new recording of
+`ExampleDevice`, and `load`, `startup` and `load-after` against what `summary` and `compare` write from their
+recordings; it also checks that each recorded report still tells its story. `report_system.rs` checks `report.md` on the examples, on failed, interrupted and partial recordings and with hostile names, mostly on result files that `tests/support/report.rs` writes. SVG charts are tested as text: coordinates of single marks
 calculated by hand, and which files exist; their look is checked by eye when the drawing changes. `compare_system.rs` checks
 `comparison.md` on the examples and on pairs of result files that differ in one thing. `tests/e2e/` records this machine with the built program
 over a local connection, keeps one core busy meanwhile and checks the KPI files against its own readings of `/proc`. It
@@ -56,6 +57,7 @@ tries the same texts, and it writes no regression file: a text that once failed 
 | Device | `System::connect` (`Connect`), giving a `DeviceConnection` | `FakeDevice` in `tests/support/mod.rs`; `device_output` there answers as a healthy device and panics on a command the program is not known to run |
 | SSH host | its address in the configuration, and `ConnectOptions` passed to `connect` (SSH files, time limits) | `SshServer` in `tests/support/ssh_server.rs`, in the test process on a free port of `127.0.0.1` |
 | Simulated device (SSH host with changing load) | its address in the configuration | `SimulatedDevice` in `tests/support/simulator.rs`, a process of its own; its model, pure functions of the uptime, in `tests/support/device_model.rs`. It runs each command text with `sh` on a tree of the model's files: a command that names an absolute path outside the tree, other than `/dev/null`, or `..` is refused and not run, as are other constructs that could leave it; `PATH` holds only fakes and wrappers of the few real programs the commands need. This checks the text and is no sandbox. In `simulator_e2e.rs` the built program runs with failing `reboot`, `sync`, `tee`, `dd` and `top` first in its `PATH`, so that a fault that ran device commands here would not restart this machine or drop its page cache |
+| Device of the examples | `System::connect` | `ExampleDevice` in `tests/support/example_device.rs`: it answers each command in Rust, as a pure function of the story in `tests/support/example_stories.rs` and of `FakeClock`, runs no `sh` and panics on an unknown command |
 | Device with the files of a kernel generation | `System::connect` | `SampleDevice` in `tests/support/sample_device.rs`: it runs each command text, checked as for the simulated device (`tests/support/file_tree.rs`), on the tree of a sample folder and answers `top` with a file of the sample. `PATH` holds only wrappers of `cat` and `grep`. With `SAMPLE_BUSYBOX=<path of a BusyBox>` the wrappers and the shell are that BusyBox, also for the tests of the collection script; no test run sets it, so this run is started by hand |
 | ADB device (the `adb` program) | `ConnectOptions::adb`, passed to `connect` | `fake_adb` in `tests/support/adb.rs`: a shell script that notes its arguments and by default runs the device command with `sh` |
 | Programs of the device, for the built program | `PATH` and `HOME` of the program | scripts that `tests/integration/scenarios_system.rs` writes with `fake_program` and puts first in `PATH`: `cat` (answers the uptime), `reboot`, `top`, `sync`, `tee`, `dd`, `fake_adb` and, with `--dlt`, `fake_dlt`; over SSH, that file's `ssh_server` answers each command with what `sh` gives with that `PATH`. No test runs a real `reboot` or drops the page cache |
@@ -104,8 +106,9 @@ before a commit, and fails below a floor.
 ## Plots
 
 A plot is tested in two ways: its values as text, from the text file written with it, and single pixels at places
-calculated from the layout: the colour a sample has there. A picture is never compared as a whole. When the layout
-changes, the constants of those calculations change with it.
+calculated from the layout: the colour a sample has there. When the layout changes, the constants of those calculations
+change with it. The one exception is the pictures of `examples/`: like every file there, they are compared byte
+by byte, so that the committed ones cannot go stale.
 
 ## E2E scope
 

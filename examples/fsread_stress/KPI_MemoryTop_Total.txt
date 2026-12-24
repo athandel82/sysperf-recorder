@@ -1,0 +1,10 @@
+ProcId      ProcName  MemTotal_Start  MemTotal_End  MemTotal_Delta
+     1       systemd           11032         11032               0
+   212      journald            7928          8128             200
+   418      netlinkd           11432         11432               0
+   533  media_server          131216        136216            5000
+   561    nav_engine          166268        168268            2000
+   602     hmi_shell          144212        144212               0
+   640    sensor_hub           13524         13524               0
+   702     ota_agent           29832         29832               0
+   755  diag_service            9432          9432               0

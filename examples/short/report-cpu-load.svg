@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" width="720" height="320" font-family="system-ui, sans-serif" stroke="none" role="img">
+<title>CPU load stayed below 80 %</title>
+<rect width="720" height="320" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="18.0" fill="#191919" text-anchor="start" font-weight="bold">CPU load stayed below 80 %</text>
+<line x1="64.0" y1="276.0" x2="696.0" y2="276.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="281.0" font-size="14.0" fill="#666666" text-anchor="end">0 %</text>
+<line x1="64.0" y1="235.2" x2="696.0" y2="235.2" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="240.2" font-size="14.0" fill="#666666" text-anchor="end">20 %</text>
+<line x1="64.0" y1="194.4" x2="696.0" y2="194.4" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="199.4" font-size="14.0" fill="#666666" text-anchor="end">40 %</text>
+<line x1="64.0" y1="153.6" x2="696.0" y2="153.6" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="158.6" font-size="14.0" fill="#666666" text-anchor="end">60 %</text>
+<line x1="64.0" y1="112.8" x2="696.0" y2="112.8" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="117.8" font-size="14.0" fill="#666666" text-anchor="end">80 %</text>
+<line x1="64.0" y1="72.0" x2="696.0" y2="72.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="77.0" font-size="14.0" fill="#666666" text-anchor="end">100 %</text>
+<text x="64.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">0 s</text>
+<text x="222.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">10 s</text>
+<text x="380.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">20 s</text>
+<text x="538.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">30 s</text>
+<text x="696.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">40 s</text>
+<text x="16.0" y="48.0" font-size="13.0" fill="#666666" text-anchor="start">Load of all 4 cores</text>
+<path d="M64.0,276.0 L64.0,237.4 L127.2,237.4 L127.2,237.2 L190.4,237.2 L190.4,235.2 L253.6,235.2 L253.6,227.0 L316.8,227.0 L316.8,231.6 L380.0,231.6 L380.0,234.9 L443.2,234.9 L443.2,233.7 L506.4,233.7 L506.4,236.9 L569.6,236.9 L569.6,236.7 L632.8,236.7 L632.8,276.0 Z" fill="#dbe9f9"/>
+<path d="M64.0,237.4 L127.2,237.4 L127.2,237.2 L190.4,237.2 L190.4,235.2 L253.6,235.2 L253.6,227.0 L316.8,227.0 L316.8,231.6 L380.0,231.6 L380.0,234.9 L443.2,234.9 L443.2,233.7 L506.4,233.7 L506.4,236.9 L569.6,236.9 L569.6,236.7 L632.8,236.7" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round"/>
+<line x1="64.0" y1="112.8" x2="696.0" y2="112.8" stroke="#191919" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="696.0" y="105.8" font-size="14.0" fill="#191919" text-anchor="end">80 % limit</text>
+<circle cx="285.2" cy="227.0" r="5" fill="#2a78d6" stroke="#ffffff" stroke-width="2"/>
+<text x="295.2" y="219.0" font-size="15.0" fill="#191919" text-anchor="start" font-weight="bold">24.0 % at 16 s</text>
+</svg>
