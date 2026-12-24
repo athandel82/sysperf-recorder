@@ -257,6 +257,17 @@ STATEMENT: If a recording lacks the samples for a report part, the KPI summary s
 RATIONALE: The tester would take a figure that is missing for a figure without a problem.
 COMMENT: The term report part is defined in the glossary. For example one snapshot, a recording without process memory, or a CSV file without samples. A recording without any CPU, memory or process sample has no report.
 
+[REQUIREMENT]
+UID: REQ-KPI-021
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Report charts
+STATEMENT: The KPI summary shall draw each report chart for which a recording holds the samples.
+RATIONALE: The tester could not see when a finding began or how it went on.
+COMMENT: The four report charts are defined in the glossary. SVG files that report.md shows.
+
 [[/SECTION]]
 
 [[SECTION]]

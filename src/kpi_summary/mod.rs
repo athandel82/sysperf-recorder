@@ -209,7 +209,11 @@ pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryEr
         baseline: baseline(directory),
         startup_files: &startup_files,
     });
-    contents.push((REPORT, report::markdown::render(&report).into_bytes()));
+    let markdown = report::markdown::render(&report);
+    for chart in report.charts {
+        contents.push((chart.file, chart.svg.into_bytes()));
+    }
+    contents.push((REPORT, markdown.into_bytes()));
 
     // An older file beside the new ones would be taken for one of them.
     for name in file_names().filter(|name| !contents.iter().any(|(written, _)| written == name)) {
@@ -237,6 +241,7 @@ fn file_names() -> impl Iterator<Item = &'static str> {
         .chain(STARTUP_WINDOWS.iter().map(|(name, _)| *name))
         .chain(process_memory::file_names())
         .chain(["CpuLoad2.txt", "CpuLoad2.png", "Memory.txt", "Memory.png"])
+        .chain(report::CHART_FILES)
         .chain([REPORT])
 }
 

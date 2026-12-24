@@ -7,6 +7,14 @@ Baseline `synthetic-1.0` · start `2026-12-22 09:30:00` · 136 s · 4 cores
 1. **`nav_engine` and `media_server` use 51.6 % of the CPU time of all processes**  
    Peaks 108.2 % and 74.8 % of one core. Next: start here if the load has to go down.
 
+![CPU load was at or above 80 % for 20 s](report-cpu-load.svg)
+
+![Memory is not short: at least 72 % stayed available](report-memory-available.svg)
+
+![`nav_engine` and `media_server` use the most CPU](report-process-cpu.svg)
+
+![`nav_engine` and `hmi_shell` hold the most memory](report-process-memory.svg)
+
 ## Details
 
 | Mean CPU load | Lowest available memory | Disk wait | Suspected leaks |

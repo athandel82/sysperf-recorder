@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" width="720" height="320" font-family="system-ui, sans-serif" stroke="none" role="img">
+<title>nav_engine and media_server use the most CPU</title>
+<rect width="720" height="320" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="18.0" fill="#191919" text-anchor="start" font-weight="bold">nav_engine and media_server use the most CPU</text>
+<rect x="16.0" y="41.0" width="18.0" height="11.0" fill="#c2c2c2"/>
+<text x="40.0" y="52.0" font-size="14.0" fill="#666666" text-anchor="start">bar: mean</text>
+<line x1="128.0" y1="39.0" x2="128.0" y2="54.0" stroke="#191919" stroke-width="3"/>
+<text x="138.0" y="52.0" font-size="14.0" fill="#666666" text-anchor="start">mark: highest between two samples</text>
+<text x="690.0" y="52.0" font-size="14.0" fill="#666666" text-anchor="end">100 % = one core</text>
+<line x1="250.0" y1="60.0" x2="250.0" y2="297.0" stroke="#666666" stroke-width="1"/>
+<text x="250.0" y="313.0" font-size="13.0" fill="#666666" text-anchor="middle">0 %</text>
+<line x1="396.7" y1="60.0" x2="396.7" y2="297.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="396.7" y="313.0" font-size="13.0" fill="#666666" text-anchor="middle">50 %</text>
+<line x1="543.3" y1="60.0" x2="543.3" y2="297.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="543.3" y="313.0" font-size="13.0" fill="#666666" text-anchor="middle">100 %</text>
+<line x1="690.0" y1="60.0" x2="690.0" y2="297.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="690.0" y="313.0" font-size="13.0" fill="#666666" text-anchor="middle">150 %</text>
+<text x="170.0" y="75.0" font-size="14.0" fill="#191919" text-anchor="end" font-weight="bold">nav_engine</text>
+<text x="242.0" y="75.0" font-size="14.0" fill="#191919" text-anchor="end" font-weight="bold">46.8 %</text>
+<line x1="387.4" y1="70.0" x2="567.5" y2="70.0" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,62.0 H383.4 Q387.4,62.0 387.4,66.0 V74.0 Q387.4,78.0 383.4,78.0 H250.0 Z" fill="#2a78d6"/>
+<line x1="567.5" y1="61.0" x2="567.5" y2="79.0" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="98.5" font-size="14.0" fill="#191919" text-anchor="end" font-weight="bold">media_server</text>
+<text x="242.0" y="98.5" font-size="14.0" fill="#191919" text-anchor="end" font-weight="bold">24.3 %</text>
+<line x1="321.3" y1="93.5" x2="469.3" y2="93.5" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,85.5 H317.3 Q321.3,85.5 321.3,89.5 V97.5 Q321.3,101.5 317.3,101.5 H250.0 Z" fill="#eb6834"/>
+<line x1="469.3" y1="84.5" x2="469.3" y2="102.5" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="122.0" font-size="14.0" fill="#191919" text-anchor="end">hmi_shell</text>
+<text x="242.0" y="122.0" font-size="14.0" fill="#191919" text-anchor="end">23.5 %</text>
+<line x1="319.0" y1="117.0" x2="453.7" y2="117.0" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,109.0 H315.0 Q319.0,109.0 319.0,113.0 V121.0 Q319.0,125.0 315.0,125.0 H250.0 Z" fill="#c2c2c2"/>
+<line x1="453.7" y1="108.0" x2="453.7" y2="126.0" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="145.5" font-size="14.0" fill="#191919" text-anchor="end">ota_agent</text>
+<text x="242.0" y="145.5" font-size="14.0" fill="#191919" text-anchor="end">14.2 %</text>
+<line x1="291.6" y1="140.5" x2="330.8" y2="140.5" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,132.5 H287.6 Q291.6,132.5 291.6,136.5 V144.5 Q291.6,148.5 287.6,148.5 H250.0 Z" fill="#c2c2c2"/>
+<line x1="330.8" y1="131.5" x2="330.8" y2="149.5" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="169.0" font-size="14.0" fill="#191919" text-anchor="end">sensor_hub</text>
+<text x="242.0" y="169.0" font-size="14.0" fill="#191919" text-anchor="end">9.2 %</text>
+<line x1="277.1" y1="164.0" x2="321.3" y2="164.0" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,156.0 H273.1 Q277.1,156.0 277.1,160.0 V168.0 Q277.1,172.0 273.1,172.0 H250.0 Z" fill="#c2c2c2"/>
+<line x1="321.3" y1="155.0" x2="321.3" y2="173.0" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="192.5" font-size="14.0" fill="#191919" text-anchor="end">netlinkd</text>
+<text x="242.0" y="192.5" font-size="14.0" fill="#191919" text-anchor="end">6.4 %</text>
+<line x1="268.8" y1="187.5" x2="327.7" y2="187.5" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,179.5 H264.8 Q268.8,179.5 268.8,183.5 V191.5 Q268.8,195.5 264.8,195.5 H250.0 Z" fill="#c2c2c2"/>
+<line x1="327.7" y1="178.5" x2="327.7" y2="196.5" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="216.0" font-size="14.0" fill="#191919" text-anchor="end">journald</text>
+<text x="242.0" y="216.0" font-size="14.0" fill="#191919" text-anchor="end">4.4 %</text>
+<line x1="262.9" y1="211.0" x2="299.9" y2="211.0" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,203.0 H258.9 Q262.9,203.0 262.9,207.0 V215.0 Q262.9,219.0 258.9,219.0 H250.0 Z" fill="#c2c2c2"/>
+<line x1="299.9" y1="202.0" x2="299.9" y2="220.0" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="239.5" font-size="14.0" fill="#191919" text-anchor="end">systemd</text>
+<text x="242.0" y="239.5" font-size="14.0" fill="#191919" text-anchor="end">3.6 %</text>
+<line x1="260.5" y1="234.5" x2="311.6" y2="234.5" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,226.5 H256.5 Q260.5,226.5 260.5,230.5 V238.5 Q260.5,242.5 256.5,242.5 H250.0 Z" fill="#c2c2c2"/>
+<line x1="311.6" y1="225.5" x2="311.6" y2="243.5" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="263.0" font-size="14.0" fill="#191919" text-anchor="end">udevd</text>
+<text x="242.0" y="263.0" font-size="14.0" fill="#191919" text-anchor="end">2.0 %</text>
+<line x1="255.8" y1="258.0" x2="297.5" y2="258.0" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,250.0 H251.8 Q255.8,250.0 255.8,254.0 V262.0 Q255.8,266.0 251.8,266.0 H250.0 Z" fill="#c2c2c2"/>
+<line x1="297.5" y1="249.0" x2="297.5" y2="267.0" stroke="#191919" stroke-width="3"/>
+<text x="170.0" y="286.5" font-size="14.0" fill="#191919" text-anchor="end">diag service</text>
+<text x="242.0" y="286.5" font-size="14.0" fill="#191919" text-anchor="end">1.7 %</text>
+<line x1="254.9" y1="281.5" x2="259.2" y2="281.5" stroke="#666666" stroke-width="1"/>
+<path d="M250.0,273.5 H250.9 Q254.9,273.5 254.9,277.5 V285.5 Q254.9,289.5 250.9,289.5 H250.0 Z" fill="#c2c2c2"/>
+<line x1="259.2" y1="272.5" x2="259.2" y2="290.5" stroke="#191919" stroke-width="3"/>
+</svg>

@@ -148,13 +148,13 @@ fn a_partial_recording_has_a_report_that_says_what_is_missing() {
         (
             "one sample of each",
             one_sample,
-            "- process loads, memory growth: only one process sample",
+            "- process loads and their chart, memory growth and the chart of the process memory: only one process sample",
             "**? Unclear**",
         ),
         (
             "no CPU and memory sample",
             no_memory,
-            "- available memory, swap: `sysMem.csv` holds no sample",
+            "- available memory and its chart, swap: `sysMem.csv` holds no sample",
             "**? Unclear**",
         ),
     ] {
@@ -269,7 +269,7 @@ fn what_only_the_report_needs_does_not_fail_a_summary() {
 
     has(
         &report,
-        "- process memory, suspected leaks: `sysProc.csv` holds no readable `rss`",
+        "- process memory and its chart, suspected leaks: `sysProc.csv` holds no readable `rss`",
     );
     has(
         &report,
@@ -323,4 +323,133 @@ fn cpu_and_memory_samples_after_a_restart_do_not_count() {
     recording.system.push(after);
 
     assert_eq!(verdict(&report(&recording)), "**✔ Healthy**");
+}
+
+/// The charts in `directory`, by the name after `report-`.
+fn charts(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(directory)
+        .expect("the result directory")
+        .filter_map(|entry| {
+            let name = entry.expect("an entry").file_name().into_string();
+            let name = name.expect("a UTF-8 name");
+            Some(name.strip_prefix("report-")?.to_owned())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_missing_chart_is_named_with_the_reason_and_has_no_file() {
+    let mut one_sample = Recording::idle(20);
+    one_sample.processes.truncate(1);
+    let mut no_memory = Recording::idle(20);
+    no_memory.page_kb = None;
+    let mut no_processes = Recording::idle(20);
+    no_processes.processes.clear();
+    let mut no_system = Recording::idle(20);
+    no_system.system.clear();
+    let mut no_time = Recording::idle(20);
+    for (_, tasks) in &mut no_time.processes {
+        tasks[0].ticks = 0;
+    }
+    let all = [
+        "cpu-load.svg",
+        "memory-available.svg",
+        "process-cpu.svg",
+        "process-memory.svg",
+    ];
+    // Ticks of the idle process stay the same
+    let mut busy = Recording::idle(20);
+    for (i, (_, tasks)) in busy.processes.iter_mut().enumerate() {
+        tasks[0].ticks = 100 * i as u64;
+    }
+
+    for (case, recording, written, missing) in [
+        ("all", busy, &all[..], &[][..]),
+        (
+            "one process sample",
+            one_sample,
+            &all[..2],
+            &[
+                "process loads and their chart, memory growth and the chart of the process memory: \
+               only one process sample",
+            ],
+        ),
+        (
+            "no CPU time",
+            no_time,
+            &["cpu-load.svg", "memory-available.svg", "process-memory.svg"],
+            &["chart of the process load: no process used CPU time"],
+        ),
+        (
+            "no process memory",
+            no_memory,
+            &["cpu-load.svg", "memory-available.svg"],
+            &[
+                "chart of the process load: no process used CPU time",
+                "process memory and its chart, suspected leaks: the page size",
+            ],
+        ),
+        (
+            "no process sample",
+            no_processes,
+            &all[..2],
+            &["process load and its chart, process memory and its chart, suspected leaks:"],
+        ),
+        (
+            "no CPU and memory sample",
+            no_system,
+            &["process-memory.svg"],
+            &[
+                "CPU load and its chart, disk wait:",
+                "available memory and its chart, swap:",
+            ],
+        ),
+    ] {
+        let dir = TempDir::new().expect("temporary directory");
+
+        let report = recording.report(dir.path());
+
+        assert_eq!(charts(dir.path()), written, "{case}\n{report}");
+        assert_eq!(report.matches("](report-").count(), written.len(), "{case}");
+        for line in missing {
+            has(&report, &format!("- {line}"));
+        }
+    }
+}
+
+#[test]
+fn a_name_from_the_device_is_no_markup_in_a_chart() {
+    let mut recording = Recording::idle(20);
+    for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+        let ticks = 100 * i as u64;
+        *tasks = vec![
+            task(1, "<img>&\"'", 2 * ticks, 20),
+            task(2, "a\u{1}b", ticks, 10),
+        ];
+    }
+    let dir = TempDir::new().expect("temporary directory");
+
+    recording.report(dir.path());
+
+    for name in ["report-process-cpu.svg", "report-process-memory.svg"] {
+        let svg = fs::read_to_string(dir.path().join(name)).expect("a chart");
+        has(&svg, "&lt;img&gt;&amp;&quot;&apos;");
+        has(&svg, ">a_b</text>");
+        assert!(!svg.contains("<img>") && !svg.contains('\u{1}'), "{svg}");
+    }
+}
+
+#[test]
+fn a_chart_of_an_earlier_summary_is_removed() {
+    let dir = TempDir::new().expect("temporary directory");
+    Recording::idle(20).report(dir.path());
+    assert!(dir.path().join("report-cpu-load.svg").exists());
+    let mut recording = Recording::idle(20);
+    recording.system.clear();
+
+    recording.report(dir.path());
+
+    assert_eq!(charts(dir.path()), ["process-memory.svg"]);
 }

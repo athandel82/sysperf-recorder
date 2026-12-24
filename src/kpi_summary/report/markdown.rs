@@ -34,6 +34,12 @@ pub(in super::super) fn render(report: &Report) -> String {
     if report.more_findings > 0 {
         blocks.push(format!("{} more: see Health.", report.more_findings));
     }
+    blocks.extend(
+        report
+            .charts
+            .iter()
+            .map(|chart| format!("![{}]({})", text(&chart.title, false), chart.file)),
+    );
     for (i, (heading, content)) in report.sections.iter().enumerate() {
         let level = if i == 0 { "##" } else { "###" };
         blocks.push(format!("{level} {}", text(heading, false)));

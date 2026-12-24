@@ -25,9 +25,10 @@
 | failed recording | a recording whose `test.log` ends with the line `Recording failed: <cause>` |
 | incomplete recording | a recording whose `test.log` does not say how it ended, because the program was ended by force or the power was lost |
 | phase | a part of a scenario, named by its marker |
-| KPI file | a text file or plot with values calculated from the files of a recording; the report is a KPI file too |
+| KPI file | a text file or plot with values calculated from the files of a recording; the report and its charts are KPI files too |
 | report | `report.md`, the summary of a recording for a first look |
-| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth, change of memory with swap and heap, suspected leaks |
+| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth, change of memory with swap and heap, suspected leaks, each report chart |
+| report chart | one of: CPU load over time, available memory over time, load of the processes, resident memory of the processes over time |
 | report limit | a value of the section `limits` from which on a check of the report counts as exceeded |
 | verdict | `Unhealthy`: the lowest available memory is below the critical limit; else `Needs attention`: another report limit is exceeded; else `Unclear`: the recording failed or is incomplete, or CPU load or available memory could not be checked; else `Healthy` |
 | finding | an exceeded report limit, a failed or incomplete recording, or the processes that use the most CPU time. Order of urgency: critical memory, failed or incomplete recording, short memory, suspected leaks (highest growth first), high CPU load, disk wait, swap, processes with the most CPU time |

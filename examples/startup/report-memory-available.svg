@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" width="720" height="320" font-family="system-ui, sans-serif" stroke="none" role="img">
+<title>Memory is not short: at least 72 % stayed available</title>
+<rect width="720" height="320" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="18.0" fill="#191919" text-anchor="start" font-weight="bold">Memory is not short: at least 72 % stayed available</text>
+<line x1="64.0" y1="276.0" x2="696.0" y2="276.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="281.0" font-size="14.0" fill="#666666" text-anchor="end">0</text>
+<line x1="64.0" y1="222.9" x2="696.0" y2="222.9" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="227.9" font-size="14.0" fill="#666666" text-anchor="end">1000</text>
+<line x1="64.0" y1="169.8" x2="696.0" y2="169.8" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="174.8" font-size="14.0" fill="#666666" text-anchor="end">2000</text>
+<line x1="64.0" y1="116.6" x2="696.0" y2="116.6" stroke="#e7e7e7" stroke-width="1"/>
+<text x="56.0" y="121.6" font-size="14.0" fill="#666666" text-anchor="end">3000</text>
+<text x="64.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">0 s</text>
+<text x="296.4" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">50 s</text>
+<text x="528.7" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">100 s</text>
+<text x="16.0" y="48.0" font-size="13.0" fill="#666666" text-anchor="start">Available memory in MB, of 3840 MB in all</text>
+<line x1="64.0" y1="72.0" x2="696.0" y2="72.0" stroke="#666666" stroke-width="1"/>
+<text x="696.0" y="66.0" font-size="14.0" fill="#666666" text-anchor="end">total 3840 MB</text>
+<path d="M64.0,276.0 L64.0,89.2 L82.6,92.5 L101.2,96.9 L119.8,103.0 L138.4,107.6 L156.9,112.0 L175.5,115.7 L194.1,120.2 L212.7,123.3 L231.3,125.6 L249.9,125.5 L268.5,125.9 L287.1,126.1 L305.6,126.3 L324.2,127.1 L342.8,126.5 L361.4,127.6 L380.0,128.0 L398.6,128.3 L417.2,128.4 L435.8,128.3 L454.4,128.2 L472.9,128.2 L491.5,128.6 L510.1,128.3 L528.7,128.4 L547.3,128.4 L565.9,128.7 L584.5,128.1 L603.1,128.7 L621.6,128.9 L640.2,128.5 L658.8,128.9 L677.4,128.6 L677.4,276.0 Z" fill="#dbe9f9"/>
+<path d="M64.0,89.2 L82.6,92.5 L101.2,96.9 L119.8,103.0 L138.4,107.6 L156.9,112.0 L175.5,115.7 L194.1,120.2 L212.7,123.3 L231.3,125.6 L249.9,125.5 L268.5,125.9 L287.1,126.1 L305.6,126.3 L324.2,127.1 L342.8,126.5 L361.4,127.6 L380.0,128.0 L398.6,128.3 L417.2,128.4 L435.8,128.3 L454.4,128.2 L472.9,128.2 L491.5,128.6 L510.1,128.3 L528.7,128.4 L547.3,128.4 L565.9,128.7 L584.5,128.1 L603.1,128.7 L621.6,128.9 L640.2,128.5 L658.8,128.9 L677.4,128.6" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round"/>
+<line x1="64.0" y1="235.2" x2="696.0" y2="235.2" stroke="#191919" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="70.0" y="228.2" font-size="14.0" fill="#191919" text-anchor="start">limit: 20 % available (768 MB)</text>
+<circle cx="621.6" cy="128.9" r="5" fill="#2a78d6" stroke="#ffffff" stroke-width="2"/>
+<text x="577.4" y="152.9" font-size="15.0" fill="#191919" text-anchor="middle" font-weight="bold">lowest 2768.3 MB at 120 s</text>
+</svg>

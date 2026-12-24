@@ -104,6 +104,7 @@ fn req_req_cli_007_summary_of_a_recording() {
         "CpuLoad2.png",
         "Memory.txt",
         "Memory.png",
+        "report-memory-available.svg",
         "report.md",
     ]
     .map(|name| format!("{}\n", directory.join(name).display()))

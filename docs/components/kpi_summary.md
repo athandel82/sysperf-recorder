@@ -1,6 +1,6 @@
 # kpi_summary
 
-- **Responsibility** — Reads the files of a recording, calculates the KPIs, judges them by limits, draws the plots and writes all with a report. Records nothing and needs no device.
+- **Responsibility** — Reads the files of a recording, calculates the KPIs, judges them by limits, draws the plots and the charts of the report and writes all with that report. Records nothing and needs no device.
 - **Purpose** — One place for the meaning of every KPI.
 - **Interface**
   - Entry: summarise — write the KPI files and the report of a result directory, judged by the given limits; get their paths and notes for the reader
@@ -27,6 +27,7 @@
     here as text, without an import — a result directory is the interface between the two; the integration tests summarise
     what a recording wrote.
   - The report is data first, and a writer lays it out — a further format needs only a writer.
+  - Only `svg` knows the SVG format, and it knows nothing of recordings — a chart changes in one place.
   - Text from the device is marked in the report's data and escaped by the writer — a process name must not become markup.
   - A failure text is cut after the status of the command — the rest is output of the device, which can hold passwords,
     and a report is passed on.

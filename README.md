@@ -325,7 +325,7 @@ holds:
 | `test.log` | what was recorded, from which device, and how it ended |
 | `top.txt` | only for `top_compare`: the output of the device's `top` after each CPU sample |
 | `Startup_Log.dlt` | only with `--dlt`: the [DLT messages](#dlt-messages) of the device |
-| `report.md` | written with them: the [report](#report) |
+| `report.md`, `report-*.svg` | written with them: the [report](#report) and its charts |
 | `KPI_*.txt` | after a successful recording, or written by `summary`: the [KPI files](#summary) |
 | `CpuLoad2.png`, `CpuLoad2.txt`, `Memory.png`, `Memory.txt` | written with them: the [plots](#plots) and their values |
 
@@ -535,7 +535,7 @@ cargo run --release -- summary -c config.yaml result/20260102030405_IDLE
 ```
 
 It holds, in this order: the verdict, at most 5 findings (the most urgent first, a line gives the number of further
-ones), the key figures, what is missing and why, the checks, two tables of at most 20 processes (by CPU time, and by
+ones), the [charts](#charts-of-the-report), the key figures, what is missing and why, the checks, two tables of at most 20 processes (by CPU time, and by
 growth of their memory), the limits used and facts about the recording.
 
 | Verdict | Meaning |
@@ -567,6 +567,21 @@ any sample has no report.
 
 The report leaves out what follows the status of a failed device command; `test.log` has it. Limits of the data: a long
 busy startup can give "Needs attention", and the other findings are no proof of a fault.
+
+#### Charts of the report
+
+`report.md` shows four SVG pictures that lie beside it. Each title says what the chart shows.
+
+| File | Shows |
+|---|---|
+| `report-cpu-load.svg` | CPU load over time (by the CPU counters), the intervals at or above the limit in red, the highest value |
+| `report-memory-available.svg` | available memory over time between 0 and the total, the limit, the lowest value |
+| `report-process-cpu.svg` | the 10 processes with the highest mean load as bars, each with its peak; only processes that used CPU time |
+| `report-process-memory.svg` | `rss` over time: in colour the two suspected leaks with the highest growth, without a leak the two largest; in grey the others of the 20 largest |
+
+A chart without its samples is not written and is listed under "Not in this report". A line with more than 600 samples is
+drawn as 600 groups of neighbours, each with its highest load, lowest available memory or last `rss`. Names in a chart
+are cut to 20 characters.
 
 ### Plots
 

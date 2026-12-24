@@ -1,5 +1,6 @@
 //! The reports in `examples/` against what `summary` writes now from their recordings: the file names
-//! and the text files (`report.md` among them), so that these cannot go stale. The content of the pictures is not compared, so a
+//! and the text files (`report.md` and its
+//! charts among them), so that these cannot go stale. The content of the pictures is not compared, so a
 //! changed drawing leaves them stale until they are made again. It carries no requirement link.
 
 use std::collections::BTreeSet;
@@ -48,10 +49,11 @@ fn the_examples_are_what_summary_writes_from_their_recordings() {
         assert_eq!((code, err.as_str()), (0, ""), "{example}");
         assert_eq!(names(copy.path()), names(&committed), "{example}");
         // Pictures are not compared: their values are in the text file written with each.
-        for name in names(&committed)
-            .iter()
-            .filter(|name| name.ends_with(".txt") || name.ends_with(".md"))
-        {
+        for name in names(&committed).iter().filter(|name| {
+            [".txt", ".md", ".svg"]
+                .iter()
+                .any(|end| name.ends_with(end))
+        }) {
             let read = |directory: &Path| fs::read_to_string(directory.join(name)).expect("text");
             assert_eq!(read(copy.path()), read(&committed), "{example}/{name}");
         }

@@ -12,13 +12,16 @@ use support::kpi::{
     Listed, PLOT_FILES, Picture, device_a_samples, fields, is_kpi_file, picture, record_scenario,
     rows_of, smaps, stat_lines, summary, without_kpi_files,
 };
-use support::report::{Recording, findings, section, task, verdict};
+use support::report::{Recording, findings, report_of, section, task, verdict};
 use support::{FakeClock, FakeDevice, lines_of, process_sample, record};
 
 const CPU_PLOT: &str = "CpuLoad2.png";
 const CPU_VALUES: &str = "CpuLoad2.txt";
 const MEMORY_PLOT: &str = "Memory.png";
 const MEMORY_VALUES: &str = "Memory.txt";
+const CPU_CHART: &str = "report-cpu-load.svg";
+const MEMORY_CHART: &str = "report-memory-available.svg";
+const PROCESS_CHART: &str = "report-process-cpu.svg";
 const CPU: &str = "KPI_CpuLoad.txt";
 const MEMORY: &str = "KPI_MemoryUsage.txt";
 const PROCESS_TOP: &str = "KPI_ProcTop.txt";
@@ -385,17 +388,22 @@ fn cuts() -> [Cut; 4] {
         &[MEMORY, PROCESS_TOP][..],
         &MEMORY_TOP,
         &[memory_values, memory_plot],
-        &["report.md"],
+        &[MEMORY_CHART, "report.md"],
     ]
     .concat();
     let but_memory = [
         &[CPU, PROCESS_TOP][..],
         &MEMORY_TOP,
         &[cpu_values, cpu_plot],
-        &["report.md"],
+        &[CPU_CHART, "report.md"],
     ]
     .concat();
-    let but_processes = [&[CPU, MEMORY][..], &PLOT_FILES, &["report.md"]].concat();
+    let but_processes = [
+        &[CPU, MEMORY][..],
+        &PLOT_FILES,
+        &[CPU_CHART, MEMORY_CHART, "report.md"],
+    ]
+    .concat();
     [
         ("sysStat.csv", 1, of_cpu, but_cpu),
         ("sysMem.csv", 1, of_memory, but_memory.clone()),
@@ -1433,7 +1441,8 @@ fn process_memory_left_out_of_the_recording() {
     let (code, out, err) = summary(&directory);
 
     assert_eq!((code, err.as_str()), (0, ""));
-    let paths: String = [&[CPU, MEMORY, PROCESS_TOP][..], &PLOT_FILES, &["report.md"]]
+    let charts = [MEMORY_CHART, PROCESS_CHART, "report.md"];
+    let paths: String = [&[CPU, MEMORY, PROCESS_TOP][..], &PLOT_FILES, &charts]
         .concat()
         .iter()
         .map(|name| format!("{}\n", directory.join(name).display()))
@@ -1720,7 +1729,7 @@ fn req_req_kpi_020_missing_parts() {
     no_stat.system.clear();
     let mut no_processes = Recording::idle(60);
     no_processes.processes.clear();
-    let page = "process memory, suspected leaks: the page size is not known, because the recording \
+    let page = "process memory and its chart, suspected leaks: the page size is not known, because the recording \
                 holds no process memory (left out with `--no-memory`, not readable, or not reached)";
 
     for (case, recording, expected) in [
@@ -1734,15 +1743,17 @@ fn req_req_kpi_020_missing_parts() {
             "no CPU and memory sample",
             no_stat,
             &[
-                "CPU load, disk wait: `sysStat.csv` holds no sample, or only one, or its counters \
+                "CPU load and its chart, disk wait: `sysStat.csv` holds no sample, or only one, or its counters \
                  did not grow",
-                "available memory, swap: `sysMem.csv` holds no sample",
+                "available memory and its chart, swap: `sysMem.csv` holds no sample",
             ],
         ),
         (
             "no process sample",
             no_processes,
-            &["process load, process memory, suspected leaks: `sysProc.csv` holds no sample"],
+            &[
+                "process load and its chart, process memory and its chart, suspected leaks: `sysProc.csv` holds no sample",
+            ],
         ),
     ] {
         // When: it is summarised
@@ -1756,4 +1767,76 @@ fn req_req_kpi_020_missing_parts() {
             assert!(missing.contains(&line.as_str()), "{case}\n{report}");
         }
     }
+}
+
+/// @verifies: REQ-KPI-021 -- asserts response "draw each report chart for which a recording holds
+///     the samples"
+///
+/// STATEMENT: The KPI summary shall draw each report chart for which a recording holds the samples.
+#[test]
+fn req_req_kpi_021_report_charts() {
+    // Given: 76 s with load 10 %, 50 % once, a quarter of the memory available once; two processes
+    // over 60 s, one with 30 % of a core in the mean and 45 % at its peak whose rss grows to 16 MB,
+    // one with 15 %. And the same without memory samples.
+    let mut recording = Recording::idle(20);
+    recording.system[10].load = 50.0;
+    recording.system[10].available = 250_000;
+    for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+        let ticks = [0, 900, 1200, 1800][i];
+        let calm = 300 * i as u64;
+        *tasks = vec![
+            task(1, "busy", ticks, 1024 * (i as u64 + 1)),
+            task(2, "calm", calm, 2048),
+        ];
+    }
+    let dir = TempDir::new().expect("temporary directory");
+    let without = TempDir::new().expect("temporary directory");
+    recording.write(without.path());
+    fs::write(
+        without.path().join("sysMem.csv"),
+        "marker;uptime;MemTotal;MemFree;MemAvailable;Buffers;Cached;SwapTotal;SwapFree\n",
+    )
+    .expect("own directory");
+
+    // When: they are summarised
+    let report = recording.report(dir.path());
+    let report_without = report_of(without.path());
+
+    // Then: the four charts show the values, and report.md shows them
+    let chart = |name: &str| fs::read_to_string(dir.path().join(name)).expect("a chart");
+    for (name, marks) in [
+        (
+            "report-cpu-load.svg",
+            &["d=\"M64.0,255.6 L", " L696.0,255.6\""][..],
+        ),
+        (
+            "report-memory-available.svg",
+            &["cx=\"396.6\" cy=\"225.0\""],
+        ),
+        (
+            "report-process-cpu.svg",
+            &["H510.0 Q514.0,", "<line x1=\"646.0\""],
+        ),
+        (
+            "report-process-memory.svg",
+            &[" L439.8,112.8\"", "cx=\"439.8\" cy=\"112.8\""],
+        ),
+    ] {
+        let svg = chart(name);
+        for mark in marks {
+            assert!(svg.contains(mark), "{name}: {mark}\n{svg}");
+        }
+        assert!(report.contains(&format!("]({name})")), "{report}");
+    }
+    // And without memory samples the three others
+    let charts: Vec<bool> = [
+        "report-cpu-load.svg",
+        "report-memory-available.svg",
+        "report-process-cpu.svg",
+        "report-process-memory.svg",
+    ]
+    .iter()
+    .map(|name| without.path().join(name).exists())
+    .collect();
+    assert_eq!(charts, [true, false, true, true], "{report_without}");
 }

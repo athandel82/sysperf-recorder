@@ -12,7 +12,10 @@ pub const PLOT_FILES: [&str; 4] = ["CpuLoad2.txt", "CpuLoad2.png", "Memory.txt",
 
 /// Whether `name` is a file that the summary writes.
 pub fn is_kpi_file(name: &str) -> bool {
-    name.starts_with("KPI_") || PLOT_FILES.contains(&name) || name == "report.md"
+    name.starts_with("KPI_")
+        || PLOT_FILES.contains(&name)
+        || name == "report.md"
+        || name.starts_with("report-")
 }
 
 /// The `cpu` line of the device and one `cpu<N>` line per core.

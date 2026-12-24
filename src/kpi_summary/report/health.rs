@@ -26,7 +26,7 @@ pub(super) fn reaches(value: f64, limit: f64) -> bool {
     value - limit > -1e-6
 }
 
-fn is_below(value: f64, limit: f64) -> bool {
+pub(super) fn is_below(value: f64, limit: f64) -> bool {
     !reaches(value, limit)
 }
 
@@ -98,6 +98,10 @@ pub(super) struct Figures<'r> {
     /// Seconds from the first sample to the last.
     pub(super) duration: Option<f64>,
     pub(super) cpu: Option<CpuFigures>,
+    /// From, to and CPU load in percent of each interval, in seconds since the first sample.
+    pub(super) cpu_course: Vec<(f64, f64, f64)>,
+    /// Time and available memory in MB of each memory sample.
+    pub(super) memory_course: Vec<(f64, f64)>,
     pub(super) memory: Option<MemoryFigures>,
     pub(super) swap: Swap,
     pub(super) page_kb: Option<u64>,
@@ -191,10 +195,28 @@ impl<'r> Figures<'r> {
             (BTreeMap::new(), BTreeMap::new())
         };
 
+        let loads = counter_loads(cpu);
+        let cpu_course = loads
+            .iter()
+            .map(|load| {
+                let to = load.end - start;
+                (to - load.seconds, to, load.not_idle / load.all * 100.0)
+            })
+            .collect();
+        let memory_course = memory
+            .iter()
+            .map(|row| {
+                let available = row.total - row.really_used;
+                (row.uptime - start, available / KB_PER_MB)
+            })
+            .collect();
+
         Self {
             limits,
+            cpu_course,
+            memory_course,
             duration: duration.map(|last| last - start),
-            cpu: cpu_figures(&counter_loads(cpu), start, limits),
+            cpu: cpu_figures(&loads, start, limits),
             memory: memory
                 .iter()
                 .map(|row| {

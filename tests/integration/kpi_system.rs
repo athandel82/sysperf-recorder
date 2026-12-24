@@ -50,7 +50,12 @@ fn check(directory: &Path, expected: [&[&str]; 14]) {
     // The report is printed after them; `report_system.rs` checks it.
     let paths: String = FILES
         .iter()
-        .chain(&["report.md"])
+        .chain(&[
+            "report-cpu-load.svg",
+            "report-memory-available.svg",
+            "report-process-cpu.svg",
+            "report.md",
+        ])
         .map(|name| format!("{}\n", directory.join(name).display()))
         .collect();
     assert_eq!(out, paths);

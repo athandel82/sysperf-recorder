@@ -1,6 +1,7 @@
 //! The tables and lists below the findings.
 
 use super::super::courses::{Course, Trend};
+use super::charts::{Chart, PROCESS_CPU, PROCESS_MEMORY};
 use super::health::{Check, Figures, Swap};
 use super::{Block, Input, Text, cut};
 use crate::configuration::Limits;
@@ -15,9 +16,13 @@ const LISTED_LOG_LINES: usize = 5;
 const MISSING: &str = "–";
 
 /// The sections below the findings, each with its heading; `Details` comes first.
-pub(super) fn sections(input: &Input, figures: &Figures) -> Vec<(Text, Vec<Block>)> {
+pub(super) fn sections(
+    input: &Input,
+    figures: &Figures,
+    charts: &[Chart],
+) -> Vec<(Text, Vec<Block>)> {
     let mut sections = vec![("Details", vec![key_figures(figures)])];
-    let missing = missing(figures);
+    let missing = missing(figures, charts);
     if !missing.is_empty() {
         sections.push(("Not in this report", vec![Block::List(missing)]));
     }
@@ -99,44 +104,64 @@ fn key_figures(figures: &Figures) -> Block {
 ///
 /// @satisfies: REQ-KPI-020 -- trigger "a recording lacks the samples for a report part", response
 ///     "name in report.md the missing report part and the reason"
-fn missing(figures: &Figures) -> Vec<Text> {
+fn missing(figures: &Figures, charts: &[Chart]) -> Vec<Text> {
+    let drawn = |file| charts.iter().any(|chart| chart.file == file);
     let mut missing = Vec::new();
     let mut add = |part: &str, reason: &str| missing.push(Text::plain(format!("{part}: {reason}")));
     if figures.cpu.is_none() {
         add(
-            "CPU load, disk wait",
+            "CPU load and its chart, disk wait",
             "`sysStat.csv` holds no sample, or only one, or its counters did not grow",
         );
     }
     if figures.memory.is_none() {
-        add("available memory, swap", "`sysMem.csv` holds no sample");
+        add(
+            "available memory and its chart, swap",
+            "`sysMem.csv` holds no sample",
+        );
     }
     if matches!(figures.swap, Swap::Unknown) {
         add("swap", "the kernel gives no swap values");
     }
     if figures.courses.is_empty() {
         add(
-            "process load, process memory, suspected leaks",
+            "process load and its chart, process memory and its chart, suspected leaks",
             "`sysProc.csv` holds no sample",
         );
     } else {
-        if figures.process_samples == 1 {
-            add("process loads, memory growth", "only one process sample");
-        }
         let readable = figures
             .courses
             .iter()
             .flat_map(|course| &course.samples)
             .any(|sample| sample.rss.is_some());
+        let memory = figures.page_kb.is_some() && readable;
+        if figures.process_samples == 1 {
+            let part = if memory {
+                "process loads and their chart, memory growth and the chart of the process memory"
+            } else {
+                "process loads and their chart, memory growth"
+            };
+            add(part, "only one process sample");
+        } else {
+            if !drawn(PROCESS_CPU) {
+                add("chart of the process load", "no process used CPU time");
+            }
+            if memory && !drawn(PROCESS_MEMORY) {
+                add(
+                    "chart of the process memory",
+                    "no process has two samples with a readable `rss`",
+                );
+            }
+        }
         if figures.page_kb.is_none() {
             add(
-                "process memory, suspected leaks",
+                "process memory and its chart, suspected leaks",
                 "the page size is not known, because the recording holds no process memory (left \
                  out with `--no-memory`, not readable, or not reached)",
             );
         } else if !readable {
             add(
-                "process memory, suspected leaks",
+                "process memory and its chart, suspected leaks",
                 "`sysProc.csv` holds no readable `rss`",
             );
         } else if !figures.leaks_judged {

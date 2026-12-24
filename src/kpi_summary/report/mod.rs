@@ -1,8 +1,12 @@
 //! The report of a recording as data: what it says, without how a file format lays it out.
 
+mod charts;
 mod details;
 mod health;
 pub(super) mod markdown;
+mod svg;
+
+pub(super) use charts::Chart;
 
 use super::cpu::CpuRow;
 use super::memory::MemoryRow;
@@ -11,6 +15,14 @@ use super::processes::ProcessRow;
 use super::{Ending, ending, message};
 use crate::configuration::Limits;
 use health::{Figures, Verdict};
+
+/// The names of the files of all charts.
+pub(super) const CHART_FILES: [&str; 4] = [
+    charts::CPU_LOAD,
+    charts::MEMORY_AVAILABLE,
+    charts::PROCESS_CPU,
+    charts::PROCESS_MEMORY,
+];
 
 /// The most findings that are listed.
 const LISTED_FINDINGS: usize = 5;
@@ -87,6 +99,7 @@ pub(super) struct Report {
     pub(super) findings: Vec<Finding>,
     /// The number of findings that are not listed.
     pub(super) more_findings: usize,
+    pub(super) charts: Vec<Chart>,
     /// Each with its heading; the first is `Details`.
     pub(super) sections: Vec<(Text, Vec<Block>)>,
 }
@@ -103,6 +116,8 @@ pub(super) fn build(input: &Input) -> Report {
     let mut findings = health::findings(&figures);
     let more_findings = findings.len().saturating_sub(LISTED_FINDINGS);
     findings.truncate(LISTED_FINDINGS);
+    let charts = charts::draw(&figures);
+    let sections = details::sections(input, &figures, &charts);
     Report {
         title: Text::device(name),
         meta: meta(input, &figures),
@@ -110,7 +125,8 @@ pub(super) fn build(input: &Input) -> Report {
         sentence: health::sentence(&figures),
         findings,
         more_findings,
-        sections: details::sections(input, &figures),
+        charts,
+        sections,
     }
 }
 
