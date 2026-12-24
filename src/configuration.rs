@@ -7,13 +7,55 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 /// The settings of a recording.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Configuration {
     /// The device to record.
     pub host: Host,
     /// Parent directory of the result directories; relative paths are relative to the current
     /// directory.
     pub result_dir: PathBuf,
+    /// The limits by which the report of a recording judges the device.
+    pub limits: Limits,
+}
+
+/// From which value on a check of the report counts as exceeded; the defaults are not yet checked
+/// on real devices.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Limits {
+    /// The CPU load in percent of all cores from which on an interval counts as high.
+    pub cpu_load_percent: f64,
+    /// The seconds of high CPU load from which on the check is exceeded.
+    pub cpu_load_seconds: f64,
+    /// The share of the memory, in percent, below which available memory is short.
+    pub memory_available_percent: f64,
+    /// The share of the memory, in percent, below which the device is unhealthy.
+    pub memory_critical_percent: f64,
+    /// The growth of the used swap in MB.
+    pub swap_growth_mb: f64,
+    /// The mean share of the CPU time spent waiting for the disk, in percent.
+    pub disk_wait_percent: f64,
+    /// For a suspected leak: the share of the steps between process samples in which `rss` rises.
+    pub leak_rising_steps_percent: f64,
+    /// For a suspected leak: the growth in MB.
+    pub leak_growth_mb: f64,
+    /// For a suspected leak: the growth in MB per minute.
+    pub leak_growth_mb_per_minute: f64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            cpu_load_percent: 80.0,
+            cpu_load_seconds: 30.0,
+            memory_available_percent: 20.0,
+            memory_critical_percent: 5.0,
+            swap_growth_mb: 50.0,
+            disk_wait_percent: 10.0,
+            leak_rising_steps_percent: 80.0,
+            leak_growth_mb: 10.0,
+            leak_growth_mb_per_minute: 1.0,
+        }
+    }
 }
 
 /// The device to record, chosen by its connection type.
@@ -108,6 +150,8 @@ pub struct ConfigurationError {
 impl Configuration {
     /// Reads the settings from `file`.
     ///
+    /// @satisfies: REQ-CFG-003 -- response "take the report limits from the configuration file" via
+    ///     `LimitsSection::check`
     /// @satisfies: REQ-CFG-001 -- response "take the connection type and the parent directory of
     ///     the results from the configuration file"
     /// @satisfies: REQ-CFG-002 -- trigger "the configuration file is missing or invalid", response
@@ -118,7 +162,9 @@ impl Configuration {
     /// [`ConfigurationError`] when the file cannot be read, is no YAML, lacks `host` or, for SSH,
     /// `host.username`, or holds an unknown key or an unsupported value, such as an empty
     /// `result_dir`, `host.name` for SSH or `host.serial` for ADB. A key without a value counts
-    /// as left out. The text names the faulty key or value and never shows lines of the file.
+    /// as left out. A limit must be a finite number of 0 or more, a percent value at most 100, and
+    /// the critical memory limit at most the available one. The text names the faulty key or value
+    /// and never shows lines of the file.
     pub fn load(file: &Path) -> Result<Self, ConfigurationError> {
         let failure = |cause: String| ConfigurationError {
             file: file.to_owned(),
@@ -138,7 +184,16 @@ impl Configuration {
         if result_dir.as_os_str().is_empty() {
             return Err(failure("result_dir is empty".to_owned()));
         }
-        Ok(Self { host, result_dir })
+        let limits = settings
+            .limits
+            .unwrap_or_default()
+            .check()
+            .map_err(failure)?;
+        Ok(Self {
+            host,
+            result_dir,
+            limits,
+        })
     }
 }
 
@@ -148,6 +203,97 @@ impl Configuration {
 struct Settings {
     host: Option<HostSection>,
     result_dir: Option<PathBuf>,
+    limits: Option<LimitsSection>,
+}
+
+/// The section `limits`. Text, so that the error of a value can name its key.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LimitsSection {
+    cpu_load_percent: Option<String>,
+    cpu_load_seconds: Option<String>,
+    memory_available_percent: Option<String>,
+    memory_critical_percent: Option<String>,
+    swap_growth_mb: Option<String>,
+    disk_wait_percent: Option<String>,
+    leak_rising_steps_percent: Option<String>,
+    leak_growth_mb: Option<String>,
+    leak_growth_mb_per_minute: Option<String>,
+}
+
+impl LimitsSection {
+    /// The limits, with the default for each key left out, or why a value is invalid.
+    fn check(self) -> Result<Limits, String> {
+        let default = Limits::default();
+        let value = |key: &str, text: Option<String>, default: f64| {
+            let Some(text) = text else {
+                return Ok(default);
+            };
+            let number = text
+                .parse()
+                .ok()
+                .filter(|number: &f64| number.is_finite() && *number >= 0.0)
+                .ok_or_else(|| format!("limits.{key}: '{text}' is no number of 0 or more"))?;
+            if key.ends_with("_percent") && number > 100.0 {
+                return Err(format!("limits.{key}: '{text}' is above 100 %"));
+            }
+            Ok(number)
+        };
+        let limits = Limits {
+            cpu_load_percent: value(
+                "cpu_load_percent",
+                self.cpu_load_percent,
+                default.cpu_load_percent,
+            )?,
+            cpu_load_seconds: value(
+                "cpu_load_seconds",
+                self.cpu_load_seconds,
+                default.cpu_load_seconds,
+            )?,
+            memory_available_percent: value(
+                "memory_available_percent",
+                self.memory_available_percent,
+                default.memory_available_percent,
+            )?,
+            memory_critical_percent: value(
+                "memory_critical_percent",
+                self.memory_critical_percent,
+                default.memory_critical_percent,
+            )?,
+            swap_growth_mb: value(
+                "swap_growth_mb",
+                self.swap_growth_mb,
+                default.swap_growth_mb,
+            )?,
+            disk_wait_percent: value(
+                "disk_wait_percent",
+                self.disk_wait_percent,
+                default.disk_wait_percent,
+            )?,
+            leak_rising_steps_percent: value(
+                "leak_rising_steps_percent",
+                self.leak_rising_steps_percent,
+                default.leak_rising_steps_percent,
+            )?,
+            leak_growth_mb: value(
+                "leak_growth_mb",
+                self.leak_growth_mb,
+                default.leak_growth_mb,
+            )?,
+            leak_growth_mb_per_minute: value(
+                "leak_growth_mb_per_minute",
+                self.leak_growth_mb_per_minute,
+                default.leak_growth_mb_per_minute,
+            )?,
+        };
+        if limits.memory_critical_percent > limits.memory_available_percent {
+            return Err(
+                "limits.memory_critical_percent is above limits.memory_available_percent"
+                    .to_owned(),
+            );
+        }
+        Ok(limits)
+    }
 }
 
 #[derive(Deserialize)]

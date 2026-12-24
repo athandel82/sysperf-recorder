@@ -47,9 +47,12 @@ fn check(directory: &Path, expected: [&[&str]; 14]) {
     let (code, out, err) = summary(directory);
 
     assert_eq!((code, err.as_str()), (0, ""));
+    // The report is printed after them; `report_system.rs` checks it.
     let paths: String = FILES
+        .iter()
+        .chain(&["report.md"])
         .map(|name| format!("{}\n", directory.join(name).display()))
-        .concat();
+        .collect();
     assert_eq!(out, paths);
     for (file, lines) in FILES.into_iter().zip(expected) {
         if file.ends_with(".png") {

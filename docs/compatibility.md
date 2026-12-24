@@ -33,6 +33,9 @@ Memory of thread stacks (`[stack:<tid>]`, 3.4 to 4.4) and of named anonymous mem
 `[anon_shmem:<name>]`) has rows of its own in `sysSmaps.csv`. It counts in `KPI_MemoryTop_Total.txt`, not in
 `KPI_MemoryTop_AnonTotal.txt` or `KPI_MemoryTop_AnonDelta.txt`.
 
+The report takes the size of a page, in which `rss` is counted, from `KernelPageSize` of `smaps` (the smallest). Where
+no memory of a process was read, it has no process memory and says why.
+
 ## Commands, tools and connections
 
 The same for all kernels.

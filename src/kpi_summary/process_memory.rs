@@ -16,8 +16,11 @@ pub(super) struct Processes {
 
 /// What a row of `sysSmaps.csv` says about a library of a process, in kB.
 pub(super) struct LibraryRow {
-    snapshot: Snapshot,
+    pub(super) snapshot: Snapshot,
     process: Process,
+    /// `KernelPageSize`. No KPI file needs it, only the report, so an unreadable value is missing
+    /// and no error.
+    pub(super) page_kb: Option<u64>,
     library: String,
     total: Option<u64>,
     anonymous: Option<u64>,
@@ -25,7 +28,7 @@ pub(super) struct LibraryRow {
 
 /// What one of the memory files holds.
 #[derive(Debug, Clone, Copy)]
-enum Content {
+pub(super) enum Content {
     HeapTotal,
     HeapDelta,
     AnonTotal,
@@ -60,10 +63,10 @@ const FILES: [(&str, &str, Content); 5] = [
 
 /// The memory of a process; `None` where a snapshot does not hold it or a value is missing.
 #[derive(Debug, PartialEq)]
-struct Change {
-    process: Process,
-    first: Option<u64>,
-    last: Option<u64>,
+pub(super) struct Change {
+    pub(super) process: Process,
+    pub(super) first: Option<u64>,
+    pub(super) last: Option<u64>,
 }
 
 /// The memory of one process in one snapshot.
@@ -103,6 +106,11 @@ impl LibraryRow {
         Ok(Self {
             snapshot: key.0,
             process: Process { pid, start },
+            page_kb: row
+                .optional_integer("KernelPageSize")
+                .ok()
+                .flatten()
+                .filter(|&size| size > 0),
             library: row.text("Library")?.to_owned(),
             total: row.optional_integer("Total")?,
             anonymous: row.optional_integer("Anonymous")?,
@@ -133,7 +141,7 @@ impl Content {
 ///
 /// @satisfies: REQ-KPI-007 -- response "the memory of each process in the first and in the last
 ///     snapshot of a recording"
-fn changes(content: Content, rows: &[LibraryRow]) -> Vec<Change> {
+pub(super) fn changes(content: Content, rows: &[LibraryRow]) -> Vec<Change> {
     let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
         return Vec::new();
     };
@@ -224,6 +232,7 @@ mod tests {
         LibraryRow {
             snapshot: snapshot("10.00", marker),
             process: Process { pid, start: 1 },
+            page_kb: None,
             library: library.to_owned(),
             total,
             anonymous,

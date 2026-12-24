@@ -1,11 +1,13 @@
 //! Calculates the KPI files of a recording from its CSV files.
 
+mod courses;
 mod cpu;
 mod csv_table;
 mod memory;
 mod plot;
 mod process_memory;
 mod processes;
+mod report;
 mod startup;
 mod text_table;
 mod timeline;
@@ -14,6 +16,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use serde::Deserialize;
+
+use crate::configuration::Limits;
 use cpu::{CpuRow, cpu_loads, largest_difference};
 use csv_table::CsvTable;
 use memory::{MemoryRow, memory_usages};
@@ -29,6 +34,9 @@ const STARTUP_WINDOWS: [(&str, f64); 2] = [
     ("KPI_StartupTop_60.txt", 60.0),
     ("KPI_StartupTop_120.txt", 120.0),
 ];
+
+/// The name of the report.
+const REPORT: &str = "report.md";
 
 /// The difference between CPU load and counter load, in percentage points, above which the CPU load
 /// of a recording is unreliable: where both sources are right, they agree within rounding.
@@ -81,7 +89,8 @@ pub struct Summary {
     pub notes: Vec<String>,
 }
 
-/// Writes the KPI files of the recording in `directory` into it, replacing older ones. A KPI file
+/// Writes the KPI files of the recording in `directory` into it, the report judged by `limits`
+/// among them, replacing older ones. A KPI file
 /// without a sample to calculate it from is left out, and an older one of that name is removed.
 /// Nothing is written unless all values can be calculated.
 ///
@@ -96,7 +105,7 @@ pub struct Summary {
 ///     of an earlier summary from the result directory"
 /// @satisfies: REQ-KPI-016 -- trigger "a recording holds an unreliable CPU load", response "give a
 ///     note that names CpuLoad2.mean as the value to use" via `largest_difference`
-pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
+pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryError> {
     let log = directory.join("test.log");
     // The recording may have ended inside a character of the last line.
     let log_bytes = fs::read(&log).map_err(file_error(&log))?;
@@ -153,10 +162,15 @@ pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
         return Err(SummaryError::Empty(directory.to_owned()));
     }
     // No file for a window without a sample.
-    tables.extend(STARTUP_WINDOWS.iter().filter_map(|&(name, window)| {
-        let loads = startup_loads(&process_rows, window)?;
-        Some((name, startup::table(&loads)))
-    }));
+    let startup_tables: Vec<(&str, String)> = STARTUP_WINDOWS
+        .iter()
+        .filter_map(|&(name, window)| {
+            let loads = startup_loads(&process_rows, window)?;
+            Some((name, startup::table(&loads)))
+        })
+        .collect();
+    let startup_files: Vec<&str> = startup_tables.iter().map(|(name, _)| *name).collect();
+    tables.extend(startup_tables);
     tables.extend(process_memory::tables(&libraries, &processes));
 
     let mut contents: Vec<(&str, Vec<u8>)> = tables
@@ -185,6 +199,18 @@ pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
         notes.push("the device restarted: CpuLoad2 and Memory end before that".to_owned());
     }
 
+    let report = report::build(&report::Input {
+        cpu: &cpu_rows,
+        memory: &memory_rows,
+        processes: &process_rows,
+        libraries: &libraries,
+        limits,
+        log: &log_text,
+        baseline: baseline(directory),
+        startup_files: &startup_files,
+    });
+    contents.push((REPORT, report::markdown::render(&report).into_bytes()));
+
     // An older file beside the new ones would be taken for one of them.
     for name in file_names().filter(|name| !contents.iter().any(|(written, _)| written == name)) {
         let path = directory.join(name);
@@ -211,25 +237,55 @@ fn file_names() -> impl Iterator<Item = &'static str> {
         .chain(STARTUP_WINDOWS.iter().map(|(name, _)| *name))
         .chain(process_memory::file_names())
         .chain(["CpuLoad2.txt", "CpuLoad2.png", "Memory.txt", "Memory.png"])
+        .chain([REPORT])
+}
+
+/// The baseline in `testinfo.yaml`; `None` when the file is missing or unreadable.
+fn baseline(directory: &Path) -> Option<String> {
+    #[derive(Deserialize)]
+    struct TestInfo {
+        baseline: Option<String>,
+    }
+    let text = fs::read_to_string(directory.join("testinfo.yaml")).ok()?;
+    serde_saphyr::from_str::<TestInfo>(&text).ok()?.baseline
+}
+
+/// The message of a line of `test.log`, after its date, time and level; the level is padded.
+fn message(line: &str) -> &str {
+    line.splitn(3, ' ')
+        .nth(2)
+        .and_then(|rest| rest.split_once(' '))
+        .map_or("", |(_, message)| message.trim_start())
+}
+
+/// How a recording ended, by the last line of its log.
+enum Ending<'l> {
+    Success,
+    Failed(&'l str),
+    Unknown,
+}
+
+fn ending(log: &str) -> Ending<'_> {
+    let message = message(log.lines().last().unwrap_or_default());
+    if message == "Recording ended" {
+        Ending::Success
+    } else if let Some(cause) = message.strip_prefix("Recording failed: ") {
+        Ending::Failed(cause)
+    } else {
+        Ending::Unknown
+    }
 }
 
 /// What to say about a recording whose log does not end with its success.
 ///
 /// @satisfies: REQ-CLI-011 -- trigger "a failed or incomplete recording"
 fn unfinished(log: &str) -> Option<String> {
-    // Date, time and level come first; the level is padded.
-    let last = log.lines().last().unwrap_or_default();
-    let message = last
-        .splitn(3, ' ')
-        .nth(2)
-        .and_then(|rest| rest.split_once(' '))
-        .map_or("", |(_, message)| message.trim_start());
-    if message == "Recording ended" {
-        None
-    } else if let Some(cause) = message.strip_prefix("Recording failed: ") {
-        Some(format!("the recording failed: {cause}"))
-    } else {
-        Some("the recording is incomplete: test.log does not say how it ended".to_owned())
+    match ending(log) {
+        Ending::Success => None,
+        Ending::Failed(cause) => Some(format!("the recording failed: {cause}")),
+        Ending::Unknown => {
+            Some("the recording is incomplete: test.log does not say how it ended".to_owned())
+        }
     }
 }
 

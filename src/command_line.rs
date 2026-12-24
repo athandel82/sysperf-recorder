@@ -9,7 +9,7 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum, value_parser};
 
 use crate::clock::Clock;
-use crate::configuration::{Configuration, ConfigurationError, Host};
+use crate::configuration::{Configuration, ConfigurationError, Host, Limits};
 use crate::device_connection::{ConnectionError, DeviceConnection, DltReceiver, restart};
 use crate::kpi_summary::{SummaryError, summarise};
 use crate::recorder::{Activity, Recorder, RecorderError, check_target};
@@ -71,6 +71,9 @@ enum Command {
     Summary {
         /// The result directory of the recording.
         directory: PathBuf,
+        /// Configuration file for the limits of the report [default: the default limits].
+        #[arg(short, long)]
+        config: Option<PathBuf>,
     },
 }
 
@@ -184,12 +187,10 @@ pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
         }
         Ok((
             Arguments {
-                command: Command::Summary { directory },
+                command: Command::Summary { directory, config },
             },
             _,
-        )) => {
-            write_summary(&directory, &mut system).and_then(|files| print_paths(&files, system.out))
-        }
+        )) => summary(&directory, config.as_deref(), &mut system),
         Err(usage) if usage.use_stderr() => {
             // A failed write to `err` is ignored: nothing is left to report it to.
             let _ = write!(system.err, "{}", usage.render());
@@ -207,6 +208,17 @@ pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
             1
         }
     }
+}
+
+/// Runs the `summary` command: writes the KPI files, judged by the limits of `config`, and prints
+/// their paths.
+fn summary(directory: &Path, config: Option<&Path>, system: &mut System) -> Result<(), Failure> {
+    let limits = match config {
+        Some(file) => Configuration::load(file)?.limits,
+        None => Limits::default(),
+    };
+    let files = write_summary(directory, &limits, system)?;
+    print_paths(&files, system.out)
 }
 
 /// Why a command failed.
@@ -310,7 +322,7 @@ fn run_scenario(test: &Test, config: &Path, system: &mut System) -> Result<(), F
 
     recorded?;
     printed.map_err(Failure::Output)?;
-    write_summary(&directory, system)?;
+    write_summary(&directory, &configuration.limits, system)?;
     Ok(())
 }
 
@@ -318,8 +330,12 @@ fn run_scenario(test: &Test, config: &Path, system: &mut System) -> Result<(), F
 /// their paths.
 ///
 /// @satisfies: REQ-CLI-011 -- response "print a note on standard error"
-fn write_summary(directory: &Path, system: &mut System) -> Result<Vec<PathBuf>, Failure> {
-    let summary = summarise(directory)?;
+fn write_summary(
+    directory: &Path,
+    limits: &Limits,
+    system: &mut System,
+) -> Result<Vec<PathBuf>, Failure> {
+    let summary = summarise(directory, limits)?;
     for note in &summary.notes {
         // A failed write is ignored: the note is no reason to lose the KPI files.
         let _ = writeln!(system.err, "note: {note}");

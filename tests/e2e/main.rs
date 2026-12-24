@@ -124,6 +124,9 @@ fn a_recording_of_this_machine_has_plausible_kpis() {
     let directory = String::from_utf8(output.stdout).expect("UTF-8 path");
     let directory = Path::new(directory.trim_end());
 
+    let report = fs::read_to_string(directory.join("report.md")).expect("a report");
+    assert!(report.starts_with("# `"), "{report}");
+
     // The load of all cores is a percentage, and the busy process has its part in it
     let load = rows(directory, "KPI_CpuLoad.txt");
     let [load] = load.as_slice() else {

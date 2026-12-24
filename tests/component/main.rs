@@ -829,6 +829,46 @@ mod configuration {
     }
 
     #[test]
+    fn an_invalid_limit_is_an_error_that_names_its_key() {
+        let file = |limits: &str| format!("host:\n  connection: local\nlimits:\n{limits}");
+        for (limits, key) in [
+            ("  cpu_load_percnt: 1\n", "cpu_load_percnt"),
+            ("  cpu_load_seconds: soon\n", "limits.cpu_load_seconds"),
+            ("  swap_growth_mb: -1\n", "limits.swap_growth_mb"),
+            ("  leak_growth_mb: .inf\n", "limits.leak_growth_mb"),
+            (
+                "  leak_growth_mb_per_minute: .nan\n",
+                "limits.leak_growth_mb_per_minute",
+            ),
+            ("  cpu_load_percent: 101\n", "limits.cpu_load_percent"),
+            ("  disk_wait_percent: 101\n", "limits.disk_wait_percent"),
+            (
+                "  leak_rising_steps_percent: 101\n",
+                "limits.leak_rising_steps_percent",
+            ),
+            (
+                "  memory_available_percent: 101\n",
+                "limits.memory_available_percent",
+            ),
+            (
+                "  memory_critical_percent: 21\n",
+                "limits.memory_critical_percent",
+            ),
+        ] {
+            let error = load_file(&file(limits)).expect_err(limits);
+
+            assert!(error.contains(key), "{limits}: {error}");
+        }
+        let defaults = load_file("host:\n  connection: local\n").expect("a valid file");
+        let empty = load_file(&file("  cpu_load_percent:\n")).expect("a valid file");
+        assert_eq!(empty, defaults);
+        let exact = load_file(&file(
+            "  cpu_load_percent: 100\n  memory_critical_percent: 20\n",
+        ));
+        assert!(exact.is_ok(), "{exact:?}");
+    }
+
+    #[test]
     fn a_key_without_a_value_counts_as_left_out() {
         let file = "host:\n  username: tester\n";
         let expected = load_file(file).expect("a valid file");

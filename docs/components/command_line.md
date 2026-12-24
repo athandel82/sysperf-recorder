@@ -10,7 +10,7 @@
   - Command: sysperf-recorder test startup — restarts an SSH or ADB device first, then the same phases without process memory in `Test_Start`; with `--dlt` the DLT messages are recorded
   - Command: sysperf-recorder test top_compare — the same phases, with the output of `top` in `top.txt`
   - Command: sysperf-recorder test fsread_stress — the same phases while the device reads the file of `-f/--file`
-  - Command: sysperf-recorder summary — run by the user, with the result directory
+  - Command: sysperf-recorder summary — run by the user, with the result directory and `-c/--config`
 - **Collaborators**
   - configuration — settings
   - device_connection — error and connection type; restarts the device; gives the DLT receiver

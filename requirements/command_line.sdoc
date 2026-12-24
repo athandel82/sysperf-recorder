@@ -116,7 +116,7 @@ TEST_LEVELS: integration
 TITLE: Summary of a recording
 STATEMENT: When the summary command is given, the command line shall print the path of each KPI file written for the named result directory.
 RATIONALE: The tester would have to search for the new files among those of the recording.
-COMMENT: The KPI files lie in the result directory; older ones are replaced. The Python tool prints one sentence.
+COMMENT: The KPI files, the report among them, lie in the result directory; older ones are replaced. -c/--config names a configuration file for the report limits. The Python tool prints one sentence.
 
 [REQUIREMENT]
 UID: REQ-CLI-010

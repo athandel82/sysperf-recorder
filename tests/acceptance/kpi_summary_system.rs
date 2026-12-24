@@ -12,6 +12,7 @@ use support::kpi::{
     Listed, PLOT_FILES, Picture, device_a_samples, fields, is_kpi_file, picture, record_scenario,
     rows_of, smaps, stat_lines, summary, without_kpi_files,
 };
+use support::report::{Recording, findings, section, task, verdict};
 use support::{FakeClock, FakeDevice, lines_of, process_sample, record};
 
 const CPU_PLOT: &str = "CpuLoad2.png";
@@ -384,15 +385,17 @@ fn cuts() -> [Cut; 4] {
         &[MEMORY, PROCESS_TOP][..],
         &MEMORY_TOP,
         &[memory_values, memory_plot],
+        &["report.md"],
     ]
     .concat();
     let but_memory = [
         &[CPU, PROCESS_TOP][..],
         &MEMORY_TOP,
         &[cpu_values, cpu_plot],
+        &["report.md"],
     ]
     .concat();
-    let but_processes = [&[CPU, MEMORY][..], &PLOT_FILES].concat();
+    let but_processes = [&[CPU, MEMORY][..], &PLOT_FILES, &["report.md"]].concat();
     [
         ("sysStat.csv", 1, of_cpu, but_cpu),
         ("sysMem.csv", 1, of_memory, but_memory.clone()),
@@ -1430,7 +1433,7 @@ fn process_memory_left_out_of_the_recording() {
     let (code, out, err) = summary(&directory);
 
     assert_eq!((code, err.as_str()), (0, ""));
-    let paths: String = [&[CPU, MEMORY, PROCESS_TOP][..], &PLOT_FILES]
+    let paths: String = [&[CPU, MEMORY, PROCESS_TOP][..], &PLOT_FILES, &["report.md"]]
         .concat()
         .iter()
         .map(|name| format!("{}\n", directory.join(name).display()))
@@ -1582,4 +1585,175 @@ fn an_interval_under_a_second_gives_no_note() {
     ];
 
     assert_eq!(cpu_notes(&samples), (0, String::new()));
+}
+
+/// @verifies: REQ-KPI-017 -- asserts response "give in report.md the verdict on the recorded
+///     device"
+///
+/// STATEMENT: The KPI summary shall give in report.md the verdict on the recorded device.
+#[test]
+fn req_req_kpi_017_verdict() {
+    // Given: all below the limits; load 80 % for exactly 30 s; 4 % of the memory available; a
+    // failed recording without an exceeded limit
+    let healthy = Recording::idle(20);
+    let mut busy = Recording::idle(20);
+    // Intervals of 4 s, then one of 2 s: 30 s in all
+    for sample in &mut busy.system[1..8] {
+        sample.load = 80.0;
+    }
+    for sample in &mut busy.system[8..] {
+        sample.uptime -= 2.0;
+    }
+    busy.system[8].load = 80.0;
+    let mut full = Recording::idle(20);
+    full.system[5].available = 40_000;
+    let mut failed = Recording::idle(20);
+    failed.log = vec!["ERROR    Recording failed: connection lost".to_owned()];
+
+    for (case, recording, expected) in [
+        ("healthy", healthy, "**✔ Healthy**"),
+        ("load", busy, "**⚠ Needs attention**"),
+        ("memory", full, "**✖ Unhealthy**"),
+        ("failed", failed, "**? Unclear**"),
+    ] {
+        // When: it is summarised
+        let dir = TempDir::new().expect("temporary directory");
+        let report = recording.report(dir.path());
+
+        // Then: the report gives the verdict
+        assert_eq!(verdict(&report), expected, "{case}\n{report}");
+    }
+}
+
+/// @verifies: REQ-KPI-018 -- asserts response "list in report.md the 5 most urgent findings"
+///
+/// STATEMENT: The KPI summary shall list in report.md the 5 most urgent findings of a recording.
+#[test]
+fn req_req_kpi_018_findings() {
+    // Given: short memory, one leak, high load, disk wait, grown swap and two busy processes
+    let dir = TempDir::new().expect("temporary directory");
+    let mut recording = Recording::idle(101);
+    for sample in &mut recording.system {
+        sample.load = 90.0;
+        sample.iowait = 20.0;
+    }
+    recording.system[50].available = 150_000;
+    recording.system[100].swap = 100_000;
+    for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+        let i = i as u64;
+        // 512 pages of 4 kB more in each sample: 2 MB every 20 s
+        *tasks = vec![
+            task(1, "leaking", 1000 * i, 1000 + 512 * i),
+            task(2, "busy", 500 * i, 1000),
+        ];
+    }
+
+    // When: it is summarised
+    let report = recording.report(dir.path());
+
+    // Then: the 5 most urgent findings, in their order, and the number of the others
+    assert_eq!(
+        findings(&report),
+        [
+            "Available memory fell to 15.0 %",
+            "`leaking` keeps growing: suspected leak",
+            "CPU load at or above 80 % for 400 s",
+            "The CPU waits for the disk 20.0 % of the time",
+            "Swap use grew by 97.7 MB",
+        ],
+        "{report}"
+    );
+    assert!(report.contains("\n1 more: see Health.\n"), "{report}");
+}
+
+/// @verifies: REQ-KPI-019 -- asserts response "list in report.md the 20 processes with the highest
+///     memory growth"
+///
+/// STATEMENT: The KPI summary shall list in report.md the 20 processes with the highest memory
+/// growth.
+#[test]
+fn req_req_kpi_019_memory_growth() {
+    // Given: 21 processes, pages of 16 kB; process n grows by 64 n pages, that is n MB
+    let dir = TempDir::new().expect("temporary directory");
+    let mut recording = Recording::idle(10);
+    recording.page_kb = Some(16);
+    for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+        *tasks = (1..=21)
+            .map(|n| task(n, &format!("p{n}"), 1, 640 + 64 * u64::from(n) * i as u64))
+            .collect();
+    }
+
+    // When: it is summarised
+    let report = recording.report(dir.path());
+
+    // Then: 20 of them, the highest growth first, in MB
+    let rows = section(&report, "Processes by memory");
+    let found: Vec<String> = rows
+        .iter()
+        .filter(|line| line.starts_with("| `"))
+        .map(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            format!("{} {} {} {}", cells[1], cells[3], cells[4], cells[5])
+        })
+        .collect();
+    let expected: Vec<String> = (2..=21)
+        .rev()
+        .map(|n| format!("`p{n}` 10.0 {}.0 +{n}.0", 10 + n))
+        .collect();
+    assert_eq!(found, expected, "{report}");
+    assert_eq!(rows.last(), Some(&"1 more process is left out."));
+}
+
+/// @verifies: REQ-KPI-020 -- asserts response "name in report.md the missing report part and the
+///     reason"
+///
+/// STATEMENT: If a recording lacks the samples for a report part, the KPI summary shall name in
+/// report.md the missing report part and the reason.
+#[test]
+fn req_req_kpi_020_missing_parts() {
+    // Given: recordings that lack the samples for a report part
+    let mut one_snapshot = Recording::idle(60);
+    one_snapshot.snapshots = vec![0];
+    let mut no_memory = Recording::idle(60);
+    no_memory.page_kb = None;
+    let mut no_stat = Recording::idle(60);
+    no_stat.system.clear();
+    let mut no_processes = Recording::idle(60);
+    no_processes.processes.clear();
+    let page = "process memory, suspected leaks: the page size is not known, because the recording \
+                holds no process memory (left out with `--no-memory`, not readable, or not reached)";
+
+    for (case, recording, expected) in [
+        (
+            "one snapshot",
+            one_snapshot,
+            &["change of memory with swap and heap: only one snapshot with process memory"][..],
+        ),
+        ("no process memory", no_memory, &[page]),
+        (
+            "no CPU and memory sample",
+            no_stat,
+            &[
+                "CPU load, disk wait: `sysStat.csv` holds no sample, or only one, or its counters \
+                 did not grow",
+                "available memory, swap: `sysMem.csv` holds no sample",
+            ],
+        ),
+        (
+            "no process sample",
+            no_processes,
+            &["process load, process memory, suspected leaks: `sysProc.csv` holds no sample"],
+        ),
+    ] {
+        // When: it is summarised
+        let dir = TempDir::new().expect("temporary directory");
+        let report = recording.report(dir.path());
+
+        // Then: the report names each missing part with its reason
+        let missing = section(&report, "Not in this report");
+        for line in expected {
+            let line = format!("- {line}");
+            assert!(missing.contains(&line.as_str()), "{case}\n{report}");
+        }
+    }
 }

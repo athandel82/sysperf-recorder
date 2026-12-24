@@ -7,6 +7,7 @@ use tempfile::TempDir;
 
 use crate::support;
 
+use support::report::{Recording, report_of, section, verdict};
 use support::{FakeClock, FakeDevice, directories, run_args, run_config, sample};
 
 fn fake(_: &Host) -> Result<Box<dyn DeviceConnection>, ConnectionError> {
@@ -106,4 +107,97 @@ fn req_req_cfg_002_invalid_configuration() {
         assert_eq!(err.lines().count(), 1, "{err}");
         assert!(err.contains(&file) && err.contains(cause), "{cause}: {err}");
     }
+}
+
+/// @verifies: REQ-CFG-003 -- asserts response "take the report limits from the configuration file"
+///
+/// STATEMENT: The configuration shall take the report limits from the configuration file.
+#[test]
+fn req_req_cfg_003_report_limits() {
+    // Given: a recording with load 50 %, disk wait 5 %, 30 % of the memory available, 20 MB more
+    // swap and a process that grows by 0.25 MB every 20 s, below the default limits
+    let dir = TempDir::new().expect("temporary directory");
+    let mut recording = Recording::idle(101);
+    for sample in &mut recording.system {
+        sample.load = 50.0;
+        sample.iowait = 5.0;
+        sample.available = 300_000;
+    }
+    recording.system[100].swap = 20_480;
+    for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+        tasks[0].rss = (1000 + 64 * i as u64).to_string();
+    }
+    let result = dir.path().join("recording");
+    recording.write(&result);
+    let summarise = |limits: &str| {
+        let file = dir.path().join("config.yaml");
+        std::fs::write(
+            &file,
+            format!("host:\n  connection: local\nlimits:\n{limits}"),
+        )
+        .expect("writable test directory");
+        let args = [
+            "summary",
+            "-c",
+            file.to_str().expect("UTF-8 path"),
+            result.to_str().expect("UTF-8 path"),
+        ];
+        let (code, _, err) = run_args(&args, &|_| panic!("no device"), &FakeClock::new());
+        assert_eq!(code, 0, "{err}");
+        std::fs::read_to_string(result.join("report.md")).expect("a report")
+    };
+    let default = report_of(&result);
+    assert_eq!(verdict(&default), "**✔ Healthy**", "{default}");
+
+    // When: each limit is changed in the file so that its check turns
+    for (limits, expected) in [
+        ("  cpu_load_percent: 50\n", "**⚠ Needs attention**"),
+        (
+            "  cpu_load_percent: 50\n  cpu_load_seconds: 401\n",
+            "**✔ Healthy**",
+        ),
+        ("  memory_available_percent: 31\n", "**⚠ Needs attention**"),
+        (
+            "  memory_available_percent: 31\n  memory_critical_percent: 31\n",
+            "**✖ Unhealthy**",
+        ),
+        ("  swap_growth_mb: 20\n", "**⚠ Needs attention**"),
+        ("  disk_wait_percent: 5\n", "**⚠ Needs attention**"),
+        (
+            "  leak_growth_mb: 5\n  leak_growth_mb_per_minute: 0.5\n",
+            "**⚠ Needs attention**",
+        ),
+        (
+            "  leak_growth_mb: 5\n  leak_growth_mb_per_minute: 0.5\n  leak_rising_steps_percent: \
+             100\n",
+            "**⚠ Needs attention**",
+        ),
+    ] {
+        let report = summarise(limits);
+
+        // Then: the verdict and the limits used follow the file
+        assert_eq!(verdict(&report), expected, "{limits}\n{report}");
+        assert_ne!(
+            section(&report, "Limits used"),
+            section(&default, "Limits used"),
+            "{limits}"
+        );
+    }
+    // And without a file the defaults count again
+    assert_eq!(report_of(&result), default);
+
+    // And a recording is judged by the limits of its configuration file
+    let config = format!(
+        "{}limits:\n  cpu_load_seconds: 7\n",
+        support::local_config(dir.path())
+    );
+    let outcome = run_config(
+        dir.path(),
+        &config,
+        &["test", "base_load", "-t", "1"],
+        &fake,
+        &FakeClock::new(),
+    );
+    let report = std::fs::read_to_string(outcome.result().join("report.md")).expect("a report");
+    assert!(report.contains("add up to at least 7 s"), "{report}");
 }

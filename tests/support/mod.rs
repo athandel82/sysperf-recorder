@@ -6,6 +6,7 @@
 pub mod adb;
 pub mod dlt;
 pub mod kpi;
+pub mod report;
 pub mod ssh_server;
 
 use std::cell::{Cell, RefCell};

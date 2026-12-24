@@ -84,4 +84,15 @@ STATEMENT: If the configuration file is missing or invalid, the configuration sh
 RATIONALE: The tester would have to guess which setting is wrong.
 COMMENT: Invalid means: no YAML, an unknown key, a missing mandatory key or a value outside those supported, such as an empty host.name or result_dir. A key without a value counts as left out.
 
+[REQUIREMENT]
+UID: REQ-CFG-003
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Report limits
+STATEMENT: The configuration shall take the report limits from the configuration file.
+RATIONALE: The verdict would be wrong for a device that is meant to run at a high load.
+COMMENT: Section limits; each key has a default. The summary command uses the file given with -c/--config, else the defaults.
+
 [[/SECTION]]

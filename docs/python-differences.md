@@ -76,6 +76,7 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | In a snapshot the process sample is taken before the process memory sample | the memory rows need its names; Python's `Test_Start` reads the memory first |
 | The rows of a process memory sample have the `host_time`, `uptime` and `idle` of the process sample in their snapshot | the two belong together; Python reads the uptime again |
 | `test` writes the KPI files after `startup` too | Python calls `deinit(False)` there and writes none; the startup KPIs are what such a recording is made for |
+| `summary` and `test` also write `report.md`, with a verdict, findings and tables; `summary -c` sets its limits | Python gives no verdict |
 | A failed recording is not summarised by `test`; `summary` does it on request | the error of the recording is the message that counts |
 | A summary that fails after a successful recording makes `test` exit with 1 | automation expects the KPI files |
 | `summary` of a failed or incomplete recording says so in a note | Python says nothing, and the KPIs of a part of the test look like those of the whole |

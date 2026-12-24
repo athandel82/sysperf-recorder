@@ -1,0 +1,643 @@
+//! The figures of a recording, the checks against the limits, the verdict and the findings.
+
+use std::collections::{BTreeMap, HashSet};
+
+use super::super::courses::{Course, Trend, courses};
+use super::super::cpu::{Load, counter_loads};
+use super::super::memory::KB_PER_MB;
+use super::super::process_memory::{Content, changes};
+use super::super::processes::Process;
+use super::super::timeline::before_restart;
+use super::{Finding, Input, Text, failure};
+use crate::configuration::Limits;
+
+/// The uptime from which on memory growth is judged: processes grow while they start.
+const LEAK_FROM: f64 = 120.0;
+
+/// The process samples a process needs for that: one or two steps prove nothing.
+const LEAK_SAMPLES: usize = 10;
+
+/// The most suspected leaks with a finding of their own.
+const LEAK_FINDINGS: usize = 2;
+
+/// Whether `value` is at or above `limit`, with a tolerance: exactly the limit can come out a
+/// little below it as a float.
+pub(super) fn reaches(value: f64, limit: f64) -> bool {
+    value - limit > -1e-6
+}
+
+fn is_below(value: f64, limit: f64) -> bool {
+    !reaches(value, limit)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in super::super) enum Verdict {
+    Healthy,
+    NeedsAttention,
+    Unhealthy,
+    Unclear,
+}
+
+/// What the counters say about the CPU load.
+pub(super) struct CpuFigures {
+    /// In percent of all cores.
+    pub(super) mean: f64,
+    pub(super) iowait: f64,
+    /// The first highest load and the time of its end.
+    pub(super) highest: (f64, f64),
+    pub(super) cores: Option<f64>,
+    /// The seconds at or above the limit.
+    pub(super) high_seconds: f64,
+    /// The ends of the first and the last interval at or above the limit.
+    pub(super) high_times: Option<(f64, f64)>,
+}
+
+/// The sample with the least available memory.
+pub(super) struct MemoryFigures {
+    pub(super) percent: f64,
+    pub(super) mb: f64,
+    pub(super) total_mb: f64,
+    pub(super) time: f64,
+}
+
+pub(super) enum Swap {
+    /// `sysMem.csv` holds no sample.
+    NoSample,
+    /// The kernel gives no swap values.
+    Unknown,
+    /// The device has no swap space.
+    None,
+    Used {
+        first: f64,
+        last: f64,
+        highest: f64,
+        /// The time of the highest value.
+        time: f64,
+    },
+}
+
+impl Swap {
+    pub(super) fn growth(&self) -> Option<f64> {
+        match self {
+            Self::Used { first, last, .. } => Some(last - first),
+            _ => None,
+        }
+    }
+}
+
+/// A process with a suspected leak.
+pub(super) struct Leak {
+    pub(super) process: Process,
+    pub(super) name: String,
+    pub(super) trend: Trend,
+}
+
+/// All that is calculated from a recording before it is judged.
+pub(super) struct Figures<'r> {
+    pub(super) limits: &'r Limits,
+    /// Seconds from the first sample to the last.
+    pub(super) duration: Option<f64>,
+    pub(super) cpu: Option<CpuFigures>,
+    pub(super) memory: Option<MemoryFigures>,
+    pub(super) swap: Swap,
+    pub(super) page_kb: Option<u64>,
+    pub(super) courses: Vec<Course>,
+    /// The number of process samples before a restart.
+    pub(super) process_samples: usize,
+    /// The snapshots with process memory before a restart.
+    pub(super) memory_snapshots: usize,
+    /// Whether a process had enough samples to be judged.
+    pub(super) leaks_judged: bool,
+    /// The highest growth first.
+    pub(super) leaks: Vec<Leak>,
+    /// The growth of the memory with swap between the snapshots, in MB.
+    pub(super) with_swap: BTreeMap<Process, f64>,
+    /// The growth of the heap between the snapshots, in MB.
+    pub(super) heap: BTreeMap<Process, f64>,
+    pub(super) restarted: bool,
+    /// `None` for a success; else the cause, `None` when the log does not say how it ended.
+    pub(super) failure: Option<Option<String>>,
+}
+
+impl<'r> Figures<'r> {
+    pub(super) fn of(input: &Input<'r>) -> Self {
+        let kept = |uptimes: Vec<f64>| before_restart(uptimes.iter().copied()).min(uptimes.len());
+        let cpu_kept = kept(input.cpu.iter().map(|row| row.uptime).collect());
+        let memory_kept = kept(input.memory.iter().map(|row| row.uptime).collect());
+        let process_kept = kept(input.processes.iter().map(|row| row.uptime).collect());
+        let cpu = input.cpu.get(..cpu_kept).unwrap_or_default();
+        let memory = input.memory.get(..memory_kept).unwrap_or_default();
+        let processes = input.processes.get(..process_kept).unwrap_or_default();
+
+        let firsts = [
+            cpu.first().map(|row| row.uptime),
+            memory.first().map(|row| row.uptime),
+            processes.first().map(|row| row.uptime),
+        ];
+        let start = firsts.into_iter().flatten().reduce(f64::min).unwrap_or(0.0);
+        let lasts = [
+            cpu.last().map(|row| row.uptime),
+            memory.last().map(|row| row.uptime),
+            processes.last().map(|row| row.uptime),
+        ];
+        let duration = lasts.into_iter().flatten().reduce(f64::max);
+
+        let snapshots: HashSet<_> = processes.iter().map(|row| &row.snapshot).collect();
+        let libraries_kept = input
+            .libraries
+            .iter()
+            .take_while(|row| snapshots.contains(&row.snapshot))
+            .count();
+        let libraries = input.libraries.get(..libraries_kept).unwrap_or_default();
+        let memory_snapshots: HashSet<_> = libraries.iter().map(|row| &row.snapshot).collect();
+        // The smallest: huge pages have a larger one.
+        let page_kb = input.libraries.iter().filter_map(|row| row.page_kb).min();
+        let courses = courses(processes, start, page_kb);
+
+        let limits = input.limits;
+        let mut leaks_judged = false;
+        let mut leaks = Vec::new();
+        for course in &courses {
+            let Some(trend) = course.trend(LEAK_FROM, LEAK_SAMPLES) else {
+                continue;
+            };
+            leaks_judged = true;
+            if reaches(trend.rising, limits.leak_rising_steps_percent)
+                && reaches(trend.growth(), limits.leak_growth_mb)
+                && reaches(trend.per_minute, limits.leak_growth_mb_per_minute)
+            {
+                leaks.push(Leak {
+                    process: course.process,
+                    name: course.name.clone(),
+                    trend,
+                });
+            }
+        }
+        // Stable: equal ones stay in the order of their IDs.
+        leaks.sort_by(|one, other| other.trend.growth().total_cmp(&one.trend.growth()));
+
+        let grown = |content| {
+            changes(content, libraries)
+                .into_iter()
+                .filter_map(|change| {
+                    let (first, last) = change.first.zip(change.last)?;
+                    Some((change.process, (last as f64 - first as f64) / KB_PER_MB))
+                })
+                .collect()
+        };
+        let (with_swap, heap) = if memory_snapshots.len() > 1 {
+            (grown(Content::Total), grown(Content::HeapTotal))
+        } else {
+            (BTreeMap::new(), BTreeMap::new())
+        };
+
+        Self {
+            limits,
+            duration: duration.map(|last| last - start),
+            cpu: cpu_figures(&counter_loads(cpu), start, limits),
+            memory: memory
+                .iter()
+                .map(|row| {
+                    let available = row.total - row.really_used;
+                    MemoryFigures {
+                        percent: available / row.total * 100.0,
+                        mb: available / KB_PER_MB,
+                        total_mb: row.total / KB_PER_MB,
+                        time: row.uptime - start,
+                    }
+                })
+                .reduce(|low, next| {
+                    if next.percent < low.percent {
+                        next
+                    } else {
+                        low
+                    }
+                }),
+            swap: swap(memory, start),
+            page_kb,
+            courses,
+            process_samples: snapshots.len(),
+            memory_snapshots: memory_snapshots.len(),
+            leaks_judged,
+            leaks,
+            with_swap,
+            heap,
+            restarted: cpu_kept < input.cpu.len()
+                || memory_kept < input.memory.len()
+                || process_kept < input.processes.len(),
+            failure: failure(input.log),
+        }
+    }
+
+    fn critical(&self) -> bool {
+        self.memory
+            .as_ref()
+            .is_some_and(|m| is_below(m.percent, self.limits.memory_critical_percent))
+    }
+
+    /// Whether each check is exceeded, `None` when it could not be made.
+    pub(super) fn checks(&self) -> [(Check, Option<bool>); 5] {
+        let limits = self.limits;
+        [
+            (
+                Check::CpuLoad,
+                self.cpu
+                    .as_ref()
+                    .map(|cpu| reaches(cpu.high_seconds, limits.cpu_load_seconds)),
+            ),
+            (
+                Check::Memory,
+                self.memory
+                    .as_ref()
+                    .map(|m| is_below(m.percent, limits.memory_available_percent)),
+            ),
+            (
+                Check::Swap,
+                match self.swap {
+                    Swap::None => Some(false),
+                    _ => self
+                        .swap
+                        .growth()
+                        .map(|growth| reaches(growth, limits.swap_growth_mb)),
+                },
+            ),
+            (
+                Check::DiskWait,
+                self.cpu
+                    .as_ref()
+                    .map(|cpu| reaches(cpu.iowait, limits.disk_wait_percent)),
+            ),
+            (
+                Check::Leak,
+                self.leaks_judged.then_some(!self.leaks.is_empty()),
+            ),
+        ]
+    }
+
+    /// The two processes with the most CPU time, and their share of that of all processes.
+    fn busiest(&self) -> Option<(Vec<&Course>, f64)> {
+        let mut busy: Vec<(u64, &Course)> = self
+            .courses
+            .iter()
+            .filter_map(|course| Some((course.ticks()?, course)))
+            .filter(|&(ticks, _)| ticks > 0)
+            .collect();
+        let all: f64 = busy.iter().map(|&(ticks, _)| ticks as f64).sum();
+        // Stable: equal ones stay in the order of their IDs.
+        busy.sort_by_key(|&(ticks, _)| std::cmp::Reverse(ticks));
+        busy.truncate(2);
+        let most: f64 = busy.iter().map(|&(ticks, _)| ticks as f64).sum();
+        (all > 0.0).then(|| {
+            let courses = busy.into_iter().map(|(_, course)| course).collect();
+            (courses, most / all * 100.0)
+        })
+    }
+}
+
+/// What is checked against the limits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Check {
+    CpuLoad,
+    Memory,
+    Swap,
+    DiskWait,
+    Leak,
+}
+
+impl Check {
+    /// The name in the table; in a sentence it begins in lower case, unless with `CPU`.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::CpuLoad => "CPU load high",
+            Self::Memory => "Memory short",
+            Self::Swap => "Swap grows",
+            Self::DiskWait => "Disk wait",
+            Self::Leak => "Suspected leak",
+        }
+    }
+
+    fn in_sentence(self) -> &'static str {
+        match self {
+            Self::CpuLoad => "CPU load high",
+            Self::Memory => "memory short",
+            Self::Swap => "swap grows",
+            Self::DiskWait => "disk wait",
+            Self::Leak => "suspected leak",
+        }
+    }
+}
+
+fn cpu_figures(loads: &[Load], start: f64, limits: &Limits) -> Option<CpuFigures> {
+    let sum = |value: fn(&Load) -> f64| loads.iter().map(value).sum::<f64>();
+    let all = sum(|load| load.all);
+    let seconds = sum(|load| load.seconds);
+    let percent = |load: &Load| load.not_idle / load.all * 100.0;
+    let highest = loads
+        .iter()
+        .map(|load| (percent(load), load.end - start))
+        .reduce(|highest, next| if next.0 > highest.0 { next } else { highest })?;
+    let high: Vec<&Load> = loads
+        .iter()
+        .filter(|load| reaches(percent(load), limits.cpu_load_percent))
+        .collect();
+    Some(CpuFigures {
+        mean: sum(|load| load.not_idle) / all * 100.0,
+        iowait: sum(|load| load.iowait) / all * 100.0,
+        highest,
+        // 100 ticks per second and core.
+        cores: (seconds > 0.0).then(|| (all / 100.0 / seconds).round().max(1.0)),
+        high_seconds: high
+            .iter()
+            .map(|load| load.seconds)
+            .fold(0.0, |sum, next| sum + next),
+        high_times: high
+            .first()
+            .zip(high.last())
+            .map(|(first, last)| (first.end - start, last.end - start)),
+    })
+}
+
+fn swap(rows: &[super::super::memory::MemoryRow], start: f64) -> Swap {
+    if rows.is_empty() {
+        return Swap::NoSample;
+    }
+    let used: Vec<(f64, f64, f64)> = rows
+        .iter()
+        .filter_map(|row| {
+            let (total, free) = row.swap_total.zip(row.swap_free)?;
+            Some((total, (total - free) / KB_PER_MB, row.uptime - start))
+        })
+        .collect();
+    let Some((&(_, first, _), &(_, last, _))) = used.first().zip(used.last()) else {
+        return Swap::Unknown;
+    };
+    if used.iter().all(|&(total, _, _)| total <= 0.0) {
+        return Swap::None;
+    }
+    let (highest, time) =
+        used.iter()
+            .map(|&(_, mb, time)| (mb, time))
+            .fold(
+                (first, 0.0),
+                |high, next| {
+                    if next.0 > high.0 { next } else { high }
+                },
+            );
+    Swap::Used {
+        first,
+        last,
+        highest,
+        time,
+    }
+}
+
+/// The verdict on the device.
+///
+/// @satisfies: REQ-KPI-017 -- response "give in report.md the verdict on the recorded device"
+pub(super) fn verdict(figures: &Figures) -> Verdict {
+    if figures.critical() {
+        Verdict::Unhealthy
+    } else if figures
+        .checks()
+        .iter()
+        .any(|&(_, exceeded)| exceeded == Some(true))
+    {
+        Verdict::NeedsAttention
+    } else if figures.failure.is_some() || figures.cpu.is_none() || figures.memory.is_none() {
+        Verdict::Unclear
+    } else {
+        Verdict::Healthy
+    }
+}
+
+/// The words beside the verdict.
+pub(super) fn sentence(figures: &Figures) -> Text {
+    let mut words = Vec::new();
+    match &figures.failure {
+        Some(Some(_)) => words.push("The recording failed.".to_owned()),
+        Some(None) => words.push("The recording is incomplete.".to_owned()),
+        None => {}
+    }
+    let named = |wanted: Option<bool>| {
+        figures
+            .checks()
+            .iter()
+            .filter(|(_, exceeded)| *exceeded == wanted)
+            .map(|(check, _)| check.in_sentence())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let exceeded = named(Some(true));
+    words.push(if exceeded.is_empty() {
+        "No limit is exceeded.".to_owned()
+    } else {
+        format!("Exceeded: {exceeded}.")
+    });
+    let mut known = Vec::new();
+    if let Some(cpu) = &figures.cpu {
+        known.push(format!("mean CPU load {:.1} %", cpu.mean));
+    }
+    if let Some(memory) = &figures.memory {
+        known.push(format!(
+            "lowest available memory {:.1} MB ({:.1} %)",
+            memory.mb, memory.percent
+        ));
+    }
+    if !known.is_empty() {
+        let known = known.join(", ");
+        let mut letters = known.chars();
+        let first = letters.next().map(|letter| letter.to_ascii_uppercase());
+        words.push(format!(
+            "{}{}.",
+            first.map(String::from).unwrap_or_default(),
+            letters.as_str()
+        ));
+    }
+    let missed = named(None);
+    if !missed.is_empty() {
+        words.push(format!("Not checked: {missed}."));
+    }
+    Text::plain(words.join(" "))
+}
+
+/// All findings, the most urgent first.
+///
+/// @satisfies: REQ-KPI-018 -- response "list in report.md the 5 most urgent findings" via the order
+///     in which they are added; `build` keeps the first 5
+pub(super) fn findings(figures: &Figures) -> Vec<Finding> {
+    let limits = figures.limits;
+    let mut findings = Vec::new();
+    let memory = figures
+        .memory
+        .as_ref()
+        .filter(|m| is_below(m.percent, limits.memory_available_percent))
+        .map(|memory| Finding {
+            title: Text::plain(format!("Available memory fell to {:.1} %", memory.percent)),
+            evidence: Text::plain(format!(
+                "{:.1} MB of {:.1} MB at {:.0} s. Next: see which process holds the most.",
+                memory.mb, memory.total_mb, memory.time
+            )),
+        });
+    let (critical, short) = if figures.critical() {
+        (memory, None)
+    } else {
+        (None, memory)
+    };
+    findings.extend(critical);
+    match &figures.failure {
+        Some(Some(cause)) => findings.push(Finding {
+            title: Text::plain("The recording failed"),
+            evidence: Text::device(cause).then(". Next: see what is missing below."),
+        }),
+        Some(None) => findings.push(Finding {
+            title: Text::plain("The recording is incomplete"),
+            evidence: Text::plain(
+                "test.log does not say how it ended. Next: see what is missing below.",
+            ),
+        }),
+        None => {}
+    }
+    findings.extend(short);
+    findings.extend(
+        figures
+            .leaks
+            .iter()
+            .take(LEAK_FINDINGS)
+            .map(|leak| leak_finding(figures, leak)),
+    );
+    let further = figures.leaks.len().saturating_sub(LEAK_FINDINGS);
+    if further > 0 {
+        let (title, evidence) = if further == 1 {
+            (
+                "1 more process keeps growing".to_owned(),
+                "A suspected leak, see Processes by memory. Next: record longer, look at its heap.",
+            )
+        } else {
+            (
+                format!("{further} more processes keep growing"),
+                "Suspected leaks, see Processes by memory. Next: record longer, look at their heap.",
+            )
+        };
+        findings.push(Finding {
+            title: Text::plain(title),
+            evidence: Text::plain(evidence),
+        });
+    }
+    if let Some(cpu) = &figures.cpu
+        && reaches(cpu.high_seconds, limits.cpu_load_seconds)
+    {
+        // Without an interval at the limit only when the limit is 0 seconds.
+        let between = cpu.high_times.map_or_else(String::new, |(first, last)| {
+            format!(", between {first:.0} and {last:.0} s")
+        });
+        findings.push(Finding {
+            title: Text::plain(format!(
+                "CPU load at or above {} % for {:.0} s",
+                limits.cpu_load_percent, cpu.high_seconds
+            )),
+            evidence: Text::plain(format!(
+                "Highest {:.1} % at {:.0} s{between}; disk wait {:.1} %. Next: see what ran then.",
+                cpu.highest.0, cpu.highest.1, cpu.iowait
+            )),
+        });
+    }
+    if let Some(cpu) = &figures.cpu
+        && reaches(cpu.iowait, limits.disk_wait_percent)
+    {
+        findings.push(Finding {
+            title: Text::plain(format!(
+                "The CPU waits for the disk {:.1} % of the time",
+                cpu.iowait
+            )),
+            evidence: Text::plain(format!(
+                "Mean over the recording, limit {} %. Next: see which process reads or writes.",
+                limits.disk_wait_percent
+            )),
+        });
+    }
+    if let Swap::Used {
+        first,
+        last,
+        highest,
+        time,
+    } = figures.swap
+        && reaches(last - first, limits.swap_growth_mb)
+    {
+        findings.push(Finding {
+            title: Text::plain(format!("Swap use grew by {:.1} MB", last - first)),
+            evidence: Text::plain(format!(
+                "From {first:.1} to {last:.1} MB, highest {highest:.1} MB at {time:.0} s. \
+                 Next: check the swappiness of the device."
+            )),
+        });
+    }
+    findings.extend(busiest_finding(figures));
+    findings
+}
+
+fn leak_finding(figures: &Figures, leak: &Leak) -> Finding {
+    let trend = &leak.trend;
+    let mut evidence = format!(
+        "{:+.1} MB in {:.0} minutes, {:.1} MB/min, from {:.0} s on",
+        trend.growth(),
+        (trend.to - trend.from) / 60.0,
+        trend.per_minute,
+        trend.from
+    );
+    if let Some(with_swap) = figures.with_swap.get(&leak.process) {
+        evidence += &format!("; between the snapshots {with_swap:+.1} MB with swap");
+        if let Some(heap) = figures.heap.get(&leak.process) {
+            evidence += &format!(", of it heap {heap:+.1} MB");
+        }
+    }
+    evidence += ". Next: record longer, look at its heap.";
+    Finding {
+        title: Text::device(&leak.name).then(" keeps growing: suspected leak"),
+        evidence: Text::plain(evidence),
+    }
+}
+
+fn busiest_finding(figures: &Figures) -> Option<Finding> {
+    let (courses, share) = figures.busiest()?;
+    let mut title = Text::default();
+    for (i, course) in courses.iter().enumerate() {
+        if i > 0 {
+            title = title.then(" and ");
+        }
+        title = title.then_device(&course.name);
+    }
+    let verb = if courses.len() == 1 { "uses" } else { "use" };
+    let peaks: Vec<String> = courses
+        .iter()
+        .filter_map(|course| course.peak())
+        .map(|(load, _)| format!("{load:.1} %"))
+        .collect();
+    let peaks = match peaks.len() {
+        0 => String::new(),
+        1 => format!("Peak {} of one core. ", peaks.join("")),
+        _ => format!("Peaks {} of one core. ", peaks.join(" and ")),
+    };
+    Some(Finding {
+        title: title.then(format!(
+            " {verb} {share:.1} % of the CPU time of all processes"
+        )),
+        evidence: Text::plain(format!(
+            "{peaks}Next: start here if the load has to go down."
+        )),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_at_a_limit_reaches_it_also_as_an_inexact_float() {
+        // 0.1 + 0.2 is a little above 0.3, and 1024.07 - 1023.07 a little below 1
+        for (value, limit) in [(0.1 + 0.2, 0.3), (1024.07 - 1023.07, 1.0), (20.0, 20.0)] {
+            assert!(reaches(value, limit), "{value} {limit}");
+            assert!(!is_below(value, limit), "{value} {limit}");
+        }
+        assert!(is_below(19.999, 20.0));
+    }
+}

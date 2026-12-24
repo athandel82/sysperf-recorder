@@ -8,7 +8,8 @@ device reached over SSH or ADB**.
 For `startup` also the **DLT messages** of the device can be recorded (`--dlt`).
 After a successful recording `test` calculates the **CPU load, the memory usage, the process KPIs and the startup KPIs**; the
 command `summary` does so for an older recording. Both also draw the CPU load and the memory over time as **plots**, with
-their values as text. Nothing of the summary of the Python tool is missing but its DLT files, which hold no data,
+their values as text, and write a **report** (`report.md`) that says whether the device is healthy and what to look
+at first. Nothing of the summary of the Python tool is missing but its DLT files, which hold no data,
 and a few averages and ranges in the text files of the plots.
 
 [`examples/`](examples/README.md) shows what the reports look like, made from synthetic data.
@@ -163,6 +164,7 @@ exits with 1; the recording stays.
 | `host.serial` | adb | serial number as `adb devices` prints it, needed when several devices are attached | none: the only device |
 | `host.reconnect` | ssh, adb | `true`: after a lost connection connect again for up to 300 seconds and go on with the recording; `false`: end it with an error at once | `true` |
 | `result_dir` | all | parent of the result directories, relative to the current directory; created if it is missing | `./result/` |
+| `limits.*` | report | the limits of the [report](#report) | see there |
 
 A key without a value counts as left out, so `host` without one is an error; so is an empty `host.name`, `host.serial` or
 `result_dir` (`""`).
@@ -323,6 +325,7 @@ holds:
 | `test.log` | what was recorded, from which device, and how it ended |
 | `top.txt` | only for `top_compare`: the output of the device's `top` after each CPU sample |
 | `Startup_Log.dlt` | only with `--dlt`: the [DLT messages](#dlt-messages) of the device |
+| `report.md` | written with them: the [report](#report) |
 | `KPI_*.txt` | after a successful recording, or written by `summary`: the [KPI files](#summary) |
 | `CpuLoad2.png`, `CpuLoad2.txt`, `Memory.png`, `Memory.txt` | written with them: the [plots](#plots) and their values |
 
@@ -389,7 +392,7 @@ cargo run --release -- summary result/20260102030405_IDLE
 
 `test` writes the KPI files itself when the recording has succeeded, for every scenario; it prints only the path of the
 result directory. The command `summary` is needed for a failed or incomplete recording, or after the CSV files were
-edited. It reads the four CSV files of a result directory, needs no device, writes the KPI files into that directory
+edited. It reads the four CSV files, `test.log` and `testinfo.yaml` of a result directory, needs no device, writes the KPI files into that directory
 (replacing older ones) and prints their paths. They are text tables with columns separated by spaces; `NaN` marks a value
 that cannot be calculated, such as the CPU load when the only sample of a phase is the first of the recording.
 `KPI_CpuLoad.txt` and `KPI_MemoryUsage.txt` have one row for each phase that has samples in the CSV file, so `Test_Start`
@@ -520,6 +523,50 @@ and only `..._Delta` is a difference.
   `KPI_MemoryTop_AnonDelta.txt` are without them.
 - An empty `Total` or `Anonymous` of a library makes the value of the process `NaN`.
 - With `--no-memory` the five files are not written.
+
+### Report
+
+`report.md` is the file to read first. `test` writes it after a successful recording, judged by the `limits` of its
+configuration file. A failed or incomplete recording has no report until you run `summary`, which judges by the default
+limits unless you name a configuration file:
+
+```sh
+cargo run --release -- summary -c config.yaml result/20260102030405_IDLE
+```
+
+It holds, in this order: the verdict, at most 5 findings (the most urgent first, a line gives the number of further
+ones), the key figures, what is missing and why, the checks, two tables of at most 20 processes (by CPU time, and by
+growth of their memory), the limits used and facts about the recording.
+
+| Verdict | Meaning |
+|---|---|
+| ✔ Healthy | no limit is exceeded |
+| ⚠ Needs attention | a limit is exceeded |
+| ✖ Unhealthy | available memory fell below the critical limit |
+| ? Unclear | no limit is exceeded, but the recording failed or is incomplete, or CPU load or available memory could not be checked |
+
+Findings are: too little available memory, a failed or incomplete recording, suspected leaks, a high CPU load, waiting
+for the disk, growth of the used swap, and the two processes with the most CPU time.
+
+| Key in `limits` | Default | The check is exceeded when |
+|---|---|---|
+| `cpu_load_percent`, `cpu_load_seconds` | 80, 30 | the intervals with a load (by the CPU counters) at or above the first add up to at least the second |
+| `memory_available_percent` | 20 | available memory is below it at any sample |
+| `memory_critical_percent` | 5 | the same; the verdict is then Unhealthy |
+| `swap_growth_mb` | 50 | used swap in the last sample is at least this above the first |
+| `disk_wait_percent` | 10 | the mean `iowait` is at least this |
+| `leak_rising_steps_percent`, `leak_growth_mb`, `leak_growth_mb_per_minute` | 80, 10, 1 | for one process, all three are reached: share of the steps between process samples in which `rss` rises, its growth, and the slope of the least-squares line |
+
+Each value is a number of 0 or more, a percent value at most 100, and `memory_critical_percent` is at most
+`memory_available_percent`. The defaults are not yet checked on real devices.
+
+A part without samples is listed under "Not in this report" with the reason: one process sample gives no process loads,
+`--no-memory` gives no process memory (the page size of `rss` comes from it), a suspected leak needs 10 process samples
+after the first 120 seconds of uptime, and what came after a restart of the device is not counted. A recording without
+any sample has no report.
+
+The report leaves out what follows the status of a failed device command; `test.log` has it. Limits of the data: a long
+busy startup can give "Needs attention", and the other findings are no proof of a fault.
 
 ### Plots
 

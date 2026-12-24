@@ -11,7 +11,9 @@ mod recorder;
 
 pub use clock::{Clock, SystemClock};
 pub use command_line::{Connect, Dlt, System, run};
-pub use configuration::{AdbHost, Configuration, ConfigurationError, Host, Password, SshHost};
+pub use configuration::{
+    AdbHost, Configuration, ConfigurationError, Host, Limits, Password, SshHost,
+};
 pub use device_connection::{
     ConnectOptions, ConnectionError, DeviceConnection, DltReceiver, connect, dlt_receiver, restart,
 };

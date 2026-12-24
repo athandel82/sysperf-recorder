@@ -96,6 +96,34 @@ impl CpuRow {
     }
 }
 
+/// The CPU time of the interval between two rows, by the counters.
+pub(super) struct Load {
+    /// The uptime at its end.
+    pub(super) end: f64,
+    pub(super) seconds: f64,
+    pub(super) not_idle: f64,
+    pub(super) iowait: f64,
+    pub(super) all: f64,
+}
+
+/// The intervals in which the counters grew.
+pub(super) fn counter_loads(rows: &[CpuRow]) -> Vec<Load> {
+    rows.iter()
+        .zip(rows.iter().skip(1))
+        .filter_map(|(previous, row)| {
+            let ticks = Ticks::between(previous, row)?;
+            let [_, _, _, _, _, iowait, _] = ticks.busy;
+            Some(Load {
+                end: row.uptime,
+                seconds: row.uptime - previous.uptime,
+                not_idle: ticks.not_idle,
+                iowait,
+                all: ticks.all,
+            })
+        })
+        .collect()
+}
+
 /// The interval that ends at each row; the one of the first row measures nothing.
 pub(super) fn intervals(rows: &[CpuRow]) -> Vec<Interval<'_>> {
     let previous = std::iter::once(None).chain(rows.iter().map(Some));

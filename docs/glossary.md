@@ -25,7 +25,14 @@
 | failed recording | a recording whose `test.log` ends with the line `Recording failed: <cause>` |
 | incomplete recording | a recording whose `test.log` does not say how it ended, because the program was ended by force or the power was lost |
 | phase | a part of a scenario, named by its marker |
-| KPI file | a text file or plot with values calculated from the CSV files of a recording |
+| KPI file | a text file or plot with values calculated from the files of a recording; the report is a KPI file too |
+| report | `report.md`, the summary of a recording for a first look |
+| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth, change of memory with swap and heap, suspected leaks |
+| report limit | a value of the section `limits` from which on a check of the report counts as exceeded |
+| verdict | `Unhealthy`: the lowest available memory is below the critical limit; else `Needs attention`: another report limit is exceeded; else `Unclear`: the recording failed or is incomplete, or CPU load or available memory could not be checked; else `Healthy` |
+| finding | an exceeded report limit, a failed or incomplete recording, or the processes that use the most CPU time. Order of urgency: critical memory, failed or incomplete recording, short memory, suspected leaks (highest growth first), high CPU load, disk wait, swap, processes with the most CPU time |
+| suspected leak | a process whose resident memory rises as often, as much and as fast as the leak limits say, counted over at least 10 process samples from 120 seconds of uptime on |
+| memory growth | resident memory (`rss`) of a process in its last process sample minus that in its first |
 | CPU load | 100 % minus the idle share, for the time between two CPU samples; waiting for the disk (`iowait`) counts as load |
 | counter load | the share of the CPU time between two CPU samples in which the cores were not idle, by the counters of the `cpu` line of `/proc/stat`; `guest` and `guest_nice` are part of `user` and `nice`; for a phase, over all its intervals together; waiting for the disk (`iowait`) counts as load |
 | unreliable CPU load | a CPU load that differs from the counter load of the same interval by more than 10 percentage points; intervals under 1 second do not count |

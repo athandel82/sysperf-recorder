@@ -1,15 +1,16 @@
 # kpi_summary
 
-- **Responsibility** — Reads the CSV files of a recording, calculates the KPIs, draws the plots and writes both. Records nothing and needs no device.
+- **Responsibility** — Reads the files of a recording, calculates the KPIs, judges them by limits, draws the plots and writes all with a report. Records nothing and needs no device.
 - **Purpose** — One place for the meaning of every KPI.
 - **Interface**
-  - Entry: summarise — write the KPI files of a result directory; get their paths and notes for the reader
+  - Entry: summarise — write the KPI files and the report of a result directory, judged by the given limits; get their paths and notes for the reader
   - Type: Summary — the paths of the files written and the notes about them
   - Error: SummaryError — defect type none; raised when the directory holds no recording of this program, a CSV file cannot be read, no CSV file holds a sample, a plot cannot be drawn, or a KPI file cannot be written or removed
-- **Collaborators** — none
-- **External packages** — `thiserror`, `plotters`, `png`
+- **Collaborators**
+  - configuration — the report limits
+- **External packages** — `thiserror`, `plotters`, `png`, `serde`, `serde-saphyr`
 - **Decisions**
-  - Pure calculation (`cpu`, `memory`, `processes`, `startup`, `process_memory`, `timeline`) under a service layer that reads and writes.
+  - Pure calculation (`cpu`, `memory`, `processes`, `startup`, `process_memory`, `timeline`, `courses`, `report`) under a service layer that reads and writes.
   - Columns are found by name, and of two columns of one name the last counts — `sysStat.csv` has `idle` twice, the counter is the second.
   - The clock tick of the times in `/proc` is 1/100 s, a constant of the kernel's interface (`USER_HZ`) — nothing has
     to be recorded for it.
@@ -25,3 +26,8 @@
   - The file names, the column names and the first and last line of `test.log` that `recorder` writes are repeated
     here as text, without an import — a result directory is the interface between the two; the integration tests summarise
     what a recording wrote.
+  - The report is data first, and a writer lays it out — a further format needs only a writer.
+  - Text from the device is marked in the report's data and escaped by the writer — a process name must not become markup.
+  - A failure text is cut after the status of the command — the rest is output of the device, which can hold passwords,
+    and a report is passed on.
+  - What only the report needs never fails a summary: it is missing, and the report says why.

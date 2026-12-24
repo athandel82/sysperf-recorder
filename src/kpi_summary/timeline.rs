@@ -30,7 +30,7 @@ pub(super) struct MemoryPoint {
 }
 
 /// The number of rows before the uptime falls: later ones belong to another start of the device.
-fn before_restart(uptimes: impl Iterator<Item = f64> + Clone) -> usize {
+pub(super) fn before_restart(uptimes: impl Iterator<Item = f64> + Clone) -> usize {
     let later = uptimes.clone().skip(1);
     1 + uptimes
         .zip(later)

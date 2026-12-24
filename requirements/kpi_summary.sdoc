@@ -53,6 +53,7 @@ Main features:
 - System KPIs: the CPU load and the memory usage of each phase.
 - Process KPIs: the busiest processes, over the recording and during the startup, and the memory of each process.
 - Plots: the CPU shares and the memory over time, with their values.
+- Report: the verdict, the findings and the tables of report.md.
 - Incomplete and Unusable Recordings: what is calculated from a part, and when nothing is.
 
 Terms: see the glossary.
@@ -206,6 +207,55 @@ TITLE: Values of the memory plot
 STATEMENT: When a recording holds memory samples, the KPI summary shall give in Memory.txt the used memory, the really used memory and the used swap of each plotted memory sample.
 RATIONALE: The tester could not read an exact value from the plot, or draw it in another way.
 COMMENT: In MB of 1024 kB, in the columns of the Python tool, with Uptime_Seconds in addition. NaN for a field the kernel lacks.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Report
+
+[REQUIREMENT]
+UID: REQ-KPI-017
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Verdict
+STATEMENT: The KPI summary shall give in report.md the verdict on the recorded device.
+RATIONALE: The tester would have to read more than ten files to learn whether the device is healthy.
+COMMENT: Healthy, Needs attention, Unhealthy or Unclear; the term verdict is defined in the glossary. The limits it depends on are settings. The Python tool gives no verdict.
+
+[REQUIREMENT]
+UID: REQ-KPI-018
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Findings
+STATEMENT: The KPI summary shall list in report.md the 5 most urgent findings of a recording.
+RATIONALE: The tester would not know what to look at first.
+COMMENT: Fewer when there are fewer. The term finding and the order of urgency are defined in the glossary. When there are more, a line gives their number.
+
+[REQUIREMENT]
+UID: REQ-KPI-019
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Memory growth of the processes
+STATEMENT: The KPI summary shall list in report.md the 20 processes with the highest memory growth.
+RATIONALE: A process that slowly takes all memory would go unnoticed.
+COMMENT: The term memory growth is defined in the glossary. Needs the page size, which only a recording with process memory holds.
+
+[REQUIREMENT]
+UID: REQ-KPI-020
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Missing parts of the report
+STATEMENT: If a recording lacks the samples for a report part, the KPI summary shall name in report.md the missing report part and the reason.
+RATIONALE: The tester would take a figure that is missing for a figure without a problem.
+COMMENT: The term report part is defined in the glossary. For example one snapshot, a recording without process memory, or a CSV file without samples. A recording without any CPU, memory or process sample has no report.
 
 [[/SECTION]]
 

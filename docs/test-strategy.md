@@ -18,7 +18,7 @@ SSH and an ADB connection; `kpi_system.rs` compares every line of every KPI file
 recording ends with a message and exit status 1 and can still be summarised, and that one goes on after a short loss of
 the SSH connection; `examples_system.rs` checks that the reports in
 `examples/` are what `summary` writes from their recordings, in their file names and text files (not in the content of
-the pictures). `tests/e2e/` records this machine with the built program
+the pictures); `report_system.rs` checks `report.md` on the examples, on failed, interrupted and partial recordings and with hostile names, mostly on result files that `tests/support/report.rs` writes. `tests/e2e/` records this machine with the built program
 over a local connection, keeps one core busy meanwhile and checks the KPI files against its own readings of `/proc`. It
 needs only this machine, about 15 seconds, and touches nothing outside it. A folder or file marked "planned" is created
 with its first test; planned folders are named relative to `tests/`.

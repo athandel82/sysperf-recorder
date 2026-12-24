@@ -159,6 +159,7 @@ fn a_recording_has_the_files_and_columns_of_the_python_tool() {
                     "KPI_ProcTop.txt",
                     "Memory.png",
                     "Memory.txt",
+                    "report.md",
                     "sysMem.csv",
                     "sysProc.csv",
                     "sysSmaps.csv",

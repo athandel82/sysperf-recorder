@@ -38,6 +38,9 @@ pub(super) struct ProcessRow {
     /// CPU time in clock ticks.
     pub(super) user: u64,
     pub(super) system: u64,
+    /// Resident memory in pages. No KPI file needs it, only the report, so an unreadable value is
+    /// missing and no error.
+    pub(super) rss: Option<u64>,
 }
 
 /// The CPU time a process used between the first and the last process sample that lists it.
@@ -81,6 +84,7 @@ impl ProcessRow {
             name: String::new(),
             user: 0,
             system: 0,
+            rss: None,
         }
     }
 
@@ -95,6 +99,7 @@ impl ProcessRow {
             name: row.text("comm")?.to_owned(),
             user: row.integer("utime")?,
             system: row.integer("stime")?,
+            rss: row.optional_integer("rss").ok().flatten(),
         })
     }
 }
@@ -184,6 +189,7 @@ mod tests {
             name: "job".to_owned(),
             user,
             system,
+            rss: None,
         }
     }
 

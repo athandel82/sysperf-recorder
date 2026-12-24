@@ -207,6 +207,7 @@ fn check(connection: Connection, scenario: Scenario, dlt: bool) {
         "CpuLoad2.png",
         "Memory.txt",
         "Memory.png",
+        "report.md",
     ];
     let restarts = scenario == Scenario::Startup && connection != Connection::Local;
     if restarts {
