@@ -572,3 +572,179 @@ fn a_restart_that_may_be_unseen_is_not_called_none() {
         assert!(!text.contains("Not compared: restart"), "{text}");
     }
 }
+
+/// A startup recording of `count` samples from 20 s on, busy up to `until`.
+fn busy_until(count: usize, until: f64) -> Recording {
+    Recording::startup(count).busy_where(|uptime| uptime <= until)
+}
+
+/// The row about the settling time, without its name.
+fn settled(text: &str) -> &str {
+    table_row(text, "Load settled after")
+}
+
+#[test]
+fn a_startup_that_settles_later_by_the_limit_is_worse() {
+    // 20 s and 19 s after the 60 s of the earlier one; the sample at 80 s is moved to 79 s.
+    let before = busy_until(50, 60.0);
+    let at_the_limit = busy_until(50, 80.0);
+    let mut below = busy_until(50, 80.0);
+    below.system[15].uptime = 79.0;
+
+    let worse = compared(&before, &at_the_limit);
+    let same = compared(&before, &below);
+    let better = compared(&at_the_limit, &before);
+
+    assert_eq!(
+        settled(&worse),
+        "| Load settled after | 60 s | 80 s | +20.0 s | 20 s | ⚠ worse |"
+    );
+    assert!(
+        findings(&worse).contains(&"The load settles 20 s later"),
+        "{worse}"
+    );
+    has(
+        &worse,
+        "From 60 to 80 s after the start. Next: compare the section Startup of both reports.",
+    );
+    has(&worse, "settling time");
+    has(&worse, "| Load settled after | later by at least 20 s |");
+    assert_eq!(
+        settled(&same),
+        "| Load settled after | 60 s | 79 s | +19.0 s | 20 s | ✔ ok |"
+    );
+    assert!(settled(&better).ends_with("| ✔ better |"), "{better}");
+}
+
+#[test]
+fn a_settling_time_known_only_as_a_bound_is_compared_as_a_range() {
+    let idle = Recording::startup(50);
+    let still_busy = busy_until(50, 999.0);
+    // The same course, the second recording cut short 12 s after it became quiet.
+    let course = |count| busy_until(count, 188.0);
+    let mut later_start = Recording::startup(50);
+    later_start.system.retain(|sample| sample.uptime >= 36.0);
+    later_start.processes.retain(|(uptime, _)| *uptime >= 36.0);
+    for (case, before, after, expected) in [
+        (
+            "62 s against at least",
+            busy_until(50, 60.0),
+            still_busy,
+            "| 60 s | at least 216 s | – | 20 s | ⚠ worse |",
+        ),
+        (
+            "at most against 16 s more",
+            Recording::startup(50),
+            busy_until(50, 36.0),
+            "| at most 20 s | 36 s | – | 20 s | – not compared |",
+        ),
+        (
+            "at most against 24 s more",
+            idle,
+            busy_until(50, 44.0),
+            "| at most 20 s | 44 s | – | 20 s | ⚠ worse |",
+        ),
+        (
+            "both already settled",
+            Recording::startup(50),
+            later_start,
+            "| at most 20 s | at most 36 s | – | 20 s | ✔ ok |",
+        ),
+        (
+            "cut short",
+            course(51),
+            course(46),
+            "| 188 s | at least 188 s | – | 20 s | – not compared |",
+        ),
+        (
+            "both not settled",
+            busy_until(50, 999.0),
+            busy_until(50, 999.0),
+            "| at least 216 s | at least 216 s | – | 20 s | – not compared |",
+        ),
+    ] {
+        let text = compared(&before, &after);
+
+        assert_eq!(
+            settled(&text),
+            format!("| Load settled after {expected}"),
+            "{case}"
+        );
+        if expected.ends_with("not compared |") {
+            has(&text, "Not compared: settling time");
+        }
+        // A figure that is not compared makes no outcome `Unclear`, and no finding.
+        if case == "both not settled" {
+            assert_eq!(verdict(&text), NOTHING, "{text}");
+        }
+        assert_eq!(
+            text.contains("The load settles"),
+            expected.ends_with("worse |"),
+            "{case}: {text}"
+        );
+    }
+}
+
+#[test]
+fn time_without_samples_does_not_prove_a_later_settling() {
+    // No sample between 40 and 80 s.
+    let with_gap = |mut recording: Recording| {
+        recording
+            .system
+            .retain(|sample| sample.uptime <= 40.0 || sample.uptime >= 80.0);
+        recording
+    };
+    let idle = || Recording::startup(50);
+    let short = |from: f64, to: f64| {
+        let mut recording = idle();
+        recording
+            .system
+            .retain(|sample| sample.uptime >= from && sample.uptime <= to);
+        recording
+            .processes
+            .retain(|(uptime, _)| *uptime >= from && *uptime <= to);
+        recording.system.last_mut().expect("a sample").uptime = to;
+        recording
+    };
+    for (case, before, after, expected) in [
+        (
+            "idle with a gap",
+            idle(),
+            with_gap(idle()),
+            "| at most 20 s | at most 80 s | – | 20 s | – not compared |",
+        ),
+        (
+            "the same the other way round",
+            with_gap(idle()),
+            idle(),
+            "| at most 80 s | at most 20 s | – | 20 s | – not compared |",
+        ),
+        (
+            "busy before the gap",
+            idle(),
+            with_gap(busy_until(50, 40.0)),
+            "| at most 20 s | 40 to 80 s | – | 20 s | ⚠ worse |",
+        ),
+        (
+            "idle for less than 30 s",
+            short(20.0, 50.0),
+            short(100.0, 128.0),
+            "| at most 20 s | – | – | 20 s | – not compared |",
+        ),
+    ] {
+        let text = compared(&before, &after);
+
+        assert_eq!(
+            settled(&text),
+            format!("| Load settled after {expected}"),
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn recordings_that_are_no_startups_have_no_settling_time() {
+    let text = compared(&Recording::idle(50), &Recording::idle(50));
+
+    assert!(!text.contains("settl"), "{text}");
+}

@@ -10,6 +10,7 @@ use super::super::processes::{Process, ProcessRow};
 use super::super::recording::Recording;
 use super::super::timeline::before_restart;
 use super::super::{Ending, ending};
+use super::startup::{self, Startup};
 use super::{Finding, Text, failure};
 use crate::configuration::Limits;
 
@@ -121,6 +122,8 @@ pub(super) struct Figures<'r> {
     pub(super) process_rows: &'r [ProcessRow],
     /// The uptime of the first sample.
     pub(super) start: f64,
+    /// `None` unless the first sample has an uptime of at most 120 s.
+    pub(super) startup: Option<Startup>,
     /// Seconds from the first sample to the last.
     pub(super) duration: Option<f64>,
     pub(super) cpu: Option<CpuFigures>,
@@ -268,6 +271,7 @@ impl<'r> Figures<'r> {
             cpu_course,
             memory_course,
             start,
+            startup: Startup::of(start, cpu, limits.settled_load_percent),
             duration: duration.map(|last| last - start),
             cpu: cpu_figures(&loads, start, limits),
             memory: memory
@@ -567,6 +571,13 @@ pub(super) fn sentence(figures: &Figures) -> Text {
             first.map(String::from).unwrap_or_default(),
             letters.as_str()
         ));
+    }
+    if let Some(settling) = figures
+        .startup
+        .as_ref()
+        .and_then(|startup| startup.settling)
+    {
+        words.push(startup::sentence(settling));
     }
     let missed = named(None);
     if !missed.is_empty() {

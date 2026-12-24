@@ -280,6 +280,28 @@ STATEMENT: When a recording holds an output of top, the KPI summary shall list i
 RATIONALE: The tester could not compare the report with the tool they know, or would pass on passwords from command lines.
 COMMENT: The term busiest output of top is defined in the glossary. With the CPU use top gives, the load the recording gives for the same process, and a description of how they differ. A process that sysProc.csv does not list has its ID and no name.
 
+[REQUIREMENT]
+UID: REQ-KPI-025
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Settling time
+STATEMENT: When a startup recording is summarised, the KPI summary shall give in report.md the settling time of the device.
+RATIONALE: The tester could not tell how long the device is busy after its start.
+COMMENT: The terms startup recording and settling time are defined in the glossary. When the load did not settle, the report names the limit and the reason. The load is the counter load.
+
+[REQUIREMENT]
+UID: REQ-KPI-026
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-REPORT
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Processes of the startup
+STATEMENT: When a startup recording is summarised, the KPI summary shall list in report.md the 10 processes with the highest startup load in the first 120 seconds.
+RATIONALE: The tester could not tell which process to look at when the device starts slowly.
+COMMENT: The term startup load is defined in the glossary. Each with its start time and its CPU time up to the last process sample of the first 60 and of the first 120 seconds. Processes without CPU time are left out.
+
 [[/SECTION]]
 
 [[SECTION]]

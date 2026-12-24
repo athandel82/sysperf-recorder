@@ -764,3 +764,207 @@ fn an_output_of_top_that_shows_nothing_is_named_with_the_reason() {
         assert!(section(&report, "top").is_empty(), "{report}");
     }
 }
+
+/// The lines of the list of the section `Startup`.
+fn startup_list(report: &str) -> Vec<&str> {
+    section(report, "Startup")
+        .into_iter()
+        .filter(|line| line.starts_with("- "))
+        .collect()
+}
+
+#[test]
+fn the_startup_example_says_how_the_startup_went() {
+    let copy = copy_of("startup");
+
+    let report = report_of(copy.path());
+
+    has(&report, "The load settled 62 s after the start.");
+    assert_eq!(
+        startup_list(&report),
+        [
+            "- The recording began 14 s after the start of the device; what came before is not in \
+             it.",
+            "- Settled after 62 s: from then on the load stayed below 50 % for at least 30 s.",
+            "- Of the processes below, `ota_agent` started last, after 72 s.",
+        ]
+    );
+    let rows: Vec<&str> = section(&report, "Startup")
+        .into_iter()
+        .filter(|line| line.starts_with('|'))
+        .collect();
+    assert_eq!(rows.len(), 12, "{report}");
+    assert_eq!(
+        rows[0],
+        "| Program | PID | Started after | CPU time until 44 s | CPU time until 104 s |"
+    );
+    assert_eq!(rows[2], "| `nav_engine` | 561 | 34 s | 16.9 s | 58.2 s |");
+    assert_eq!(rows[5], "| `ota_agent` | 702 | 72 s | – | 11.7 s |");
+    has(
+        &report,
+        "CPU time after the last process sample of the first 60 and 120 s is not counted. \
+         Processes that ended between two samples are not listed.",
+    );
+    has(&report, "`KPI_StartupTop_60.txt`");
+    let order: Vec<usize> = ["### Health", "### Startup", "### Processes by CPU"]
+        .map(|heading| report.find(heading).expect(heading))
+        .into();
+    assert!(order.is_sorted(), "{report}");
+    assert!(!report.contains("settled_load_percent"), "{report}");
+}
+
+#[test]
+fn a_recording_that_is_no_startup_says_nothing_of_one() {
+    let copy = copy_of("load");
+
+    let report = report_of(copy.path());
+
+    for word in ["Startup", "startup", "settl"] {
+        assert!(!report.contains(word), "{word}\n{report}");
+    }
+}
+
+#[test]
+fn a_startup_part_without_samples_is_named_with_the_reason() {
+    let mut without_cpu = Recording::startup(30);
+    without_cpu.system.truncate(1);
+    let mut late_processes = Recording::startup(40);
+    late_processes
+        .processes
+        .retain(|(uptime, _)| *uptime > 120.0);
+
+    let (without_cpu, late_processes) = (report(&without_cpu), report(&late_processes));
+
+    has(
+        &without_cpu,
+        "- settling time: `sysStat.csv` holds no sample, or only one, or its counters did not grow",
+    );
+    assert!(!without_cpu.contains("load had"), "{without_cpu}");
+    assert_eq!(startup_list(&without_cpu).len(), 2, "{without_cpu}");
+    has(
+        &late_processes,
+        "- processes of the startup: no process sample in the first 120 s of uptime",
+    );
+    has(
+        &late_processes,
+        "The load had settled before the recording began",
+    );
+    assert_eq!(startup_list(&late_processes).len(), 2, "{late_processes}");
+    assert!(
+        !late_processes.contains("Started after"),
+        "{late_processes}"
+    );
+}
+
+#[test]
+fn a_load_that_did_not_settle_is_named_with_the_reason() {
+    let still_busy = Recording::startup(30).busy_where(|_| true);
+    let quiet_for_20_s = Recording::startup(30).busy_where(|uptime| uptime <= 116.0);
+    let quiet_but_short = Recording::startup(6);
+    let mut far_apart = Recording::startup(4);
+    for (i, sample) in far_apart.system.iter_mut().enumerate() {
+        sample.uptime = 20.0 + 40.0 * i as f64;
+    }
+    for (recording, expected) in [
+        (
+            still_busy,
+            "- Not settled by 136 s: the load was at or above 50 % until 136 s, and less than 30 s \
+             were recorded after that.",
+        ),
+        (
+            quiet_for_20_s,
+            "- Not settled by 136 s: the load was at or above 50 % until 116 s, and less than 30 s \
+             were recorded after that.",
+        ),
+        (
+            quiet_but_short,
+            "- Not settled by 40 s: less than 30 s were recorded.",
+        ),
+        (
+            far_apart,
+            "- Not settled by 140 s: samples are more than 30 s apart.",
+        ),
+    ] {
+        let report = report(&recording);
+
+        assert!(
+            startup_list(&report).contains(&expected),
+            "{expected}\n{report}"
+        );
+    }
+}
+
+#[test]
+fn a_gap_of_more_than_30_s_proves_nothing() {
+    let mut recording = Recording::startup(30);
+    recording
+        .system
+        .retain(|sample| sample.uptime <= 40.0 || sample.uptime >= 80.0);
+
+    let report = report(&recording);
+
+    has(&report, "- Settled after 80 s: ");
+}
+
+#[test]
+fn a_busy_phase_after_the_settling_time_is_named() {
+    let recording = Recording::startup(40)
+        .busy_where(|uptime| uptime <= 40.0 || (uptime > 100.0 && uptime <= 124.0));
+
+    let report = report(&recording);
+
+    has(&report, "- Settled after 40 s: ");
+    has(
+        &report,
+        "- Later it was at or above 50 % again, first at 104 s, for 24 s in all.",
+    );
+}
+
+#[test]
+fn one_column_of_cpu_time_without_an_earlier_sample() {
+    // No process sample in the first 60 s, and only one in the first 60 and 120 s.
+    let mut late = Recording::startup(30);
+    late.processes.retain(|(uptime, _)| *uptime > 60.0);
+    let mut single = Recording::startup(30);
+    single.processes.truncate(1);
+    for (recording, header) in [
+        (
+            late,
+            "| Program | PID | Started after | CPU time until 120 s |",
+        ),
+        (
+            single,
+            "| Program | PID | Started after | CPU time until 20 s |",
+        ),
+    ] {
+        let report = report(&recording);
+
+        has(&report, header);
+        has(&report, "| `init` | 1 | 0 s | 0.1 s |");
+    }
+}
+
+#[test]
+fn only_the_startup_before_a_restart_counts() {
+    let mut recording = Recording::startup(25);
+    let mut after = recording.system[0];
+    (after.uptime, after.load) = (10.0, 90.0);
+    recording.system.push(after);
+    after.uptime = 50.0;
+    recording.system.push(after);
+    recording
+        .processes
+        .push((50.0, vec![task(9, "reborn", 9_000, 10)]));
+
+    let report = report(&recording);
+
+    has(
+        &report,
+        "The load had settled before the recording began, 20 s after the start.",
+    );
+    assert!(!report.contains("Later it was"), "{report}");
+    assert!(
+        !section(&report, "Startup").join("\n").contains("reborn"),
+        "{report}"
+    );
+}

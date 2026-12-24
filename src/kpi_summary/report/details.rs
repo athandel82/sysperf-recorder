@@ -1,10 +1,13 @@
 //! The tables and lists below the findings.
 
+use super::super::STARTUP_WINDOWS;
 use super::super::courses::{Course, Trend};
 use super::super::cpu::intervals;
 use super::super::processes::{CLOCK_TICKS, ProcessRow};
+use super::super::startup::processes_in;
 use super::charts::{Chart, PROCESS_CPU, PROCESS_MEMORY};
 use super::health::{Check, Figures, Swap};
+use super::startup;
 use super::top_output::{self, Busiest, Unusable};
 use super::{Block, Input, Text, cut};
 use crate::configuration::Limits;
@@ -37,22 +40,16 @@ pub(super) fn sections(
         sections.push(("Not in this report", vec![Block::List(missing)]));
     }
     sections.push(("Health", vec![health(figures)]));
+    if let Some(startup) = &figures.startup {
+        let limit = figures.limits.settled_load_percent;
+        let mut blocks = startup::section(startup, figures.start, figures.process_rows, limit);
+        blocks.extend(startup_files(input.startup_files));
+        sections.push(("Startup", blocks));
+    }
     sections.push(("Processes by CPU", processes_by_cpu(figures)));
     sections.push(("Processes by memory", processes_by_memory(figures)));
     if let Some(Ok(top)) = &top {
         sections.push(("top", top_section(figures, top)));
-    }
-    if !input.startup_files.is_empty() {
-        let text = format!(
-            "The processes that used the most CPU time while the device started: {}.",
-            input
-                .startup_files
-                .iter()
-                .map(|name| format!("`{name}`"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-        sections.push(("Startup", vec![Block::Paragraph(Text::plain(text))]));
     }
     sections.push(("Limits used", limits_used(figures.limits)));
     sections.push(("About the recording", about(input, figures)));
@@ -60,6 +57,17 @@ pub(super) fn sections(
         .into_iter()
         .map(|(heading, blocks)| (Text::plain(heading), blocks))
         .collect()
+}
+
+/// The line that names the `KPI_StartupTop` files.
+fn startup_files(names: &[&str]) -> Option<Block> {
+    let names: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+    (!names.is_empty()).then(|| {
+        Block::Paragraph(Text::plain(format!(
+            "The processes that used the most CPU time while the device started: {}.",
+            names.join(", ")
+        )))
+    })
 }
 
 fn table<const N: usize>(header: [&str; N], rows: Vec<Vec<Text>>) -> Block {
@@ -195,6 +203,21 @@ fn missing(figures: &Figures, charts: &[Chart], top: Option<Unusable>) -> Vec<Te
             "what came after a restart",
             "the device restarted during the recording",
         );
+    }
+    if let Some(startup) = &figures.startup {
+        if startup.settling.is_none() {
+            add(
+                "settling time",
+                "`sysStat.csv` holds no sample, or only one, or its counters did not grow",
+            );
+        }
+        let [_, (_, window)] = STARTUP_WINDOWS;
+        if processes_in(figures.process_rows, window).is_none() {
+            add(
+                "processes of the startup",
+                &format!("no process sample in the first {window} s of uptime"),
+            );
+        }
     }
     if let Some(unusable) = top {
         let reason = match unusable {

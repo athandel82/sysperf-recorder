@@ -23,13 +23,12 @@ pub(super) struct StartupLoad {
     uptime: f64,
 }
 
-/// The processes with a load in the first `window` seconds of the device's uptime, the highest
-/// first; equal ones in the order of their IDs and start times. `None` without a sample in the
-/// window.
-///
-/// @satisfies: REQ-KPI-009 -- trigger "a recording holds process samples of a startup window",
-///     response "the 20 processes with the highest startup load"
-pub(super) fn startup_loads(rows: &[ProcessRow], window: f64) -> Option<Vec<StartupLoad>> {
+/// The first and the last row of each process.
+pub(super) type Seen<'r> = BTreeMap<Process, (&'r ProcessRow, &'r ProcessRow)>;
+
+/// The processes of the first `window` seconds of the device's uptime, with the uptime of the last
+/// sample in it. `None` without a sample in the window.
+pub(super) fn processes_in(rows: &[ProcessRow], window: f64) -> Option<(f64, Seen<'_>)> {
     // The uptime falls when the device restarts: what follows belongs to another start.
     let mut before = 0.0;
     let in_window = rows
@@ -49,7 +48,17 @@ pub(super) fn startup_loads(rows: &[ProcessRow], window: f64) -> Option<Vec<Star
             .or_insert((row, row));
         end = Some(row.uptime);
     }
-    let end = end?;
+    Some((end?, seen))
+}
+
+/// The processes with a load in the first `window` seconds of the device's uptime, the highest
+/// first; equal ones in the order of their IDs and start times. `None` without a sample in the
+/// window.
+///
+/// @satisfies: REQ-KPI-009 -- trigger "a recording holds process samples of a startup window",
+///     response "the 20 processes with the highest startup load"
+pub(super) fn startup_loads(rows: &[ProcessRow], window: f64) -> Option<Vec<StartupLoad>> {
+    let (end, seen) = processes_in(rows, window)?;
     let mut loads: Vec<StartupLoad> = seen
         .into_iter()
         .filter_map(|(process, (first, last))| {

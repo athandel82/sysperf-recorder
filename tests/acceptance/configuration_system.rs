@@ -188,6 +188,29 @@ fn req_req_cfg_003_report_limits() {
     // And without a file the defaults count again
     assert_eq!(report_of(&result), default);
 
+    // And the load counts as settled below the value of the file
+    let startup = dir.path().join("startup");
+    let mut idle = Recording::startup(30);
+    for sample in &mut idle.system {
+        sample.load = 40.0;
+    }
+    idle.write(&startup);
+    let file = dir.path().join("settled.yaml");
+    std::fs::write(
+        &file,
+        "host:\n  connection: local\nlimits:\n  settled_load_percent: 30\n",
+    )
+    .expect("writable test directory");
+    let config = file.to_str().expect("UTF-8 path");
+    let directory = startup.to_str().expect("UTF-8 path");
+    let default = report_of(&startup);
+    assert!(default.contains("The load had settled before"), "{default}");
+    let args = ["summary", "-c", config, directory];
+    let (code, _, err) = run_args(&args, &|_| panic!("no device"), &FakeClock::new());
+    assert_eq!(code, 0, "{err}");
+    let report = std::fs::read_to_string(startup.join("report.md")).expect("a report");
+    assert!(report.contains("The load had not settled by"), "{report}");
+
     // And a recording is judged by the limits of its configuration file
     let config = format!(
         "{}limits:\n  cpu_load_seconds: 7\n",
@@ -255,4 +278,24 @@ fn the_comparison_limits_come_from_the_configuration_file() {
             .contains("Defaults"),
         "{defaults}"
     );
+
+    // And the limit for the settling time of two startups, which settle 20 s apart
+    for (recording, until, directory) in [
+        (Recording::startup(50), 60.0, &first),
+        (Recording::startup(50), 80.0, &second),
+    ] {
+        recording
+            .busy_where(|uptime| uptime <= until)
+            .write(directory);
+    }
+    fs::write(
+        &file,
+        "host:\n  connection: local\ncomparison:\n  settling_seconds: 21\n",
+    )
+    .expect("writable test directory");
+    let by_default = compare_of(&first, &second, &[]);
+    let changed = compare_of(&first, &second, &["-c", config]);
+    let row = |text: &str| table_row(text, "Load settled after").to_owned();
+    assert!(row(&by_default).ends_with("| ⚠ worse |"), "{by_default}");
+    assert!(row(&changed).ends_with("| 21 s | ✔ ok |"), "{changed}");
 }

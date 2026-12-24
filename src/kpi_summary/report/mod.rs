@@ -5,6 +5,7 @@ pub(super) mod comparison;
 mod details;
 mod health;
 pub(super) mod markdown;
+mod startup;
 mod svg;
 mod top_output;
 

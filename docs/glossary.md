@@ -27,10 +27,11 @@
 | phase | a part of a scenario, named by its marker |
 | KPI file | a text file or plot with values calculated from the files of a recording; the report and its charts are KPI files too |
 | report | `report.md`, the summary of a recording for a first look |
-| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth, change of memory with swap and heap, suspected leaks, each report chart, for a recording with a `top.txt` the output of `top` |
+| report part | one of: CPU load, available memory, swap, disk wait, process load, process memory with its growth, change of memory with swap and heap, suspected leaks, each report chart, for a recording with a `top.txt` the output of `top`, for a startup recording the settling time and the processes of the startup |
 | busiest output of top | the output of `top` in `top.txt` whose second list shows the lowest idle share; without an idle share, the last output with a second list |
 | report chart | one of: CPU load over time, available memory over time, load of the processes, resident memory of the processes over time |
-| report limit | a value of the section `limits` from which on a check of the report counts as exceeded |
+| report limit | a value of the section `limits` from which on a check of the report counts as exceeded; `settled_load_percent` stands there too and is no check: below it the load counts as settled |
+| settling time | the first uptime from which on the counter load of every interval stays below `settled_load_percent` for at least 30 seconds; an interval of more than 30 seconds does not count as below |
 | verdict | `Unhealthy`: the lowest available memory is below the critical limit; else `Needs attention`: another report limit is exceeded, or the device restarted during the recording; else `Unclear`: the recording failed or is incomplete, or CPU load or available memory could not be checked; else `Healthy` |
 | restart during a recording | the uptime falls from one sample to the next in a CSV file, or the recording failed because the device had restarted while the connection was lost |
 | finding | an exceeded report limit, a restart during the recording, a failed or incomplete recording, or the processes that use the most CPU time. Order of urgency: critical memory, restart, failed or incomplete recording, short memory, suspected leaks (highest growth first), high CPU load, disk wait, swap, processes with the most CPU time |
@@ -52,9 +53,9 @@
 | anonymous memory | the memory of the library `[anonymous]` of a process |
 | comparison | `comparison.md`, what got worse in a recording against an earlier one; it is no KPI file |
 | program | all processes of one name; all whose name begins with `kworker/` are the program `kworker` |
-| compared figure | one of: restart of the device, lowest available memory, mean CPU load, disk wait, swap growth, suspected leaks, CPU load of each program, memory of each program; of two recordings that are not comparable, only the restart |
+| compared figure | one of: restart of the device, lowest available memory, mean CPU load, disk wait, swap growth, suspected leaks, CPU load of each program, memory of each program, settling time of two startup recordings; of two recordings that are not comparable, only the restart |
 | comparison limit | a value of the section `comparison` |
-| worse | a compared figure that changed for the worse by at least its comparison limits; for the restart, one that only the later recording has; for suspected leaks, a program that has one only in the later recording and whose growth exceeds that in the earlier one by at least the limit, or one that has one in both and whose growth exceeds the earlier one by more than the limit |
+| worse | a compared figure that changed for the worse by at least its comparison limits; for the restart, one that only the later recording has; for suspected leaks, a program that has one only in the later recording and whose growth exceeds that in the earlier one by at least the limit, or one that has one in both and whose growth exceeds the earlier one by more than the limit; for the settling time, the lowest value it can have later is at least the limit above the highest it can have had earlier |
 | comparable recordings | two recordings of which none of these is true: only one is a startup recording; only one has a `top.txt`; only one holds process memory; the numbers of cores differ; the total memory differs by more than 5 %; the shorter lasted less than 90 % of the time of the longer; no compared figure is known in both but the restart |
 | startup recording | a recording whose first sample has an uptime of at most 120 seconds |
 | interrupt signal | SIGINT (Ctrl-C), SIGTERM or SIGHUP (closed terminal), unless it was ignored when the program started, as with `nohup` |

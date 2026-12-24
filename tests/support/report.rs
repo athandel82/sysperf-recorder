@@ -91,6 +91,26 @@ impl Recording {
         }
     }
 
+    /// As [`Recording::idle`], a startup recording: the samples begin at 20 s of uptime.
+    pub fn startup(count: usize) -> Self {
+        let mut recording = Self::idle(count);
+        for sample in &mut recording.system {
+            sample.uptime -= 980.0;
+        }
+        for (uptime, _) in &mut recording.processes {
+            *uptime -= 980.0;
+        }
+        recording
+    }
+
+    /// Sets the load of each sample to 90 % where `busy` holds for its uptime, else to 10 %.
+    pub fn busy_where(mut self, busy: impl Fn(f64) -> bool) -> Self {
+        for sample in &mut self.system {
+            sample.load = if busy(sample.uptime) { 90.0 } else { 10.0 };
+        }
+        self
+    }
+
     /// Writes the result files into `directory`.
     pub fn write(&self, directory: &Path) {
         fs::create_dir_all(directory).expect("own directory");

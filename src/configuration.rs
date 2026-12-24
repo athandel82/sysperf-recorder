@@ -30,6 +30,8 @@ pub struct ComparisonLimits {
     pub cpu_load_points: f64,
     /// The rise of the mean `iowait`, in percentage points of all cores.
     pub disk_wait_points: f64,
+    /// How much later the load of a startup settles, in seconds.
+    pub settling_seconds: f64,
     /// How much more the used swap grows, in MB.
     pub swap_growth_mb: f64,
     /// How much more a program with a suspected leak grows than before, in MB.
@@ -48,6 +50,7 @@ impl Default for ComparisonLimits {
             available_memory_points: 5.0,
             cpu_load_points: 5.0,
             disk_wait_points: 5.0,
+            settling_seconds: 20.0,
             swap_growth_mb: 50.0,
             leak_growth_mb: 10.0,
             program_cpu_points: 10.0,
@@ -79,6 +82,8 @@ pub struct Limits {
     pub leak_growth_mb: f64,
     /// For a suspected leak: the growth in MB per minute.
     pub leak_growth_mb_per_minute: f64,
+    /// The CPU load in percent of all cores below which the load of a startup counts as settled.
+    pub settled_load_percent: f64,
 }
 
 impl Default for Limits {
@@ -93,6 +98,7 @@ impl Default for Limits {
             leak_rising_steps_percent: 80.0,
             leak_growth_mb: 10.0,
             leak_growth_mb_per_minute: 1.0,
+            settled_load_percent: 50.0,
         }
     }
 }
@@ -267,6 +273,7 @@ struct LimitsSection {
     leak_rising_steps_percent: Option<String>,
     leak_growth_mb: Option<String>,
     leak_growth_mb_per_minute: Option<String>,
+    settled_load_percent: Option<String>,
 }
 
 impl LimitsSection {
@@ -323,6 +330,11 @@ impl LimitsSection {
                 self.leak_growth_mb_per_minute,
                 default.leak_growth_mb_per_minute,
             )?,
+            settled_load_percent: value(
+                "settled_load_percent",
+                self.settled_load_percent,
+                default.settled_load_percent,
+            )?,
         };
         if limits.memory_critical_percent > limits.memory_available_percent {
             return Err(
@@ -341,6 +353,7 @@ struct ComparisonSection {
     available_memory_points: Option<String>,
     cpu_load_points: Option<String>,
     disk_wait_points: Option<String>,
+    settling_seconds: Option<String>,
     swap_growth_mb: Option<String>,
     leak_growth_mb: Option<String>,
     program_cpu_points: Option<String>,
@@ -370,6 +383,11 @@ impl ComparisonSection {
                 "disk_wait_points",
                 self.disk_wait_points,
                 default.disk_wait_points,
+            )?,
+            settling_seconds: value(
+                "settling_seconds",
+                self.settling_seconds,
+                default.settling_seconds,
             )?,
             swap_growth_mb: value(
                 "swap_growth_mb",

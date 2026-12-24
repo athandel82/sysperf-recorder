@@ -6,11 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::super::programs::{self, Program, programs};
 use super::super::recording::Recording;
 use super::health::{Figures, LEAK_FROM, LEAK_SAMPLES, Swap, is_below, reaches};
+use super::startup::{self, Settling, Startup};
 use super::{Block, Finding, LISTED_FINDINGS, Report, Text, meta, name};
 use crate::configuration::{ComparisonLimits, Limits};
-
-/// The uptime up to which the first sample of a startup recording lies.
-const STARTUP_UNTIL: f64 = 120.0;
 
 /// The share of the larger one by which the total memory of the same device can differ.
 const SAME_MEMORY: f64 = 0.05;
@@ -330,6 +328,70 @@ fn leak_names(leaks: &[(String, f64, f64)]) -> Option<Block> {
     Some(Block::Paragraph(line))
 }
 
+/// Judges two settling times by the ranges in which they can lie: a bound taken for a value would
+/// give false results.
+fn judge_settling(before: &Startup, after: &Startup, limit: f64) -> Judgement {
+    let Some(((earliest, latest), (first, last))) = before.range.zip(after.range) else {
+        return Judgement::NotCompared;
+    };
+    let exact = earliest >= latest && first >= last;
+    let settled_before =
+        [before, after].map(|side| matches!(side.settling, Some(Settling::Before(_))));
+    if judge(first - latest, limit, 0.0) == Judgement::Worse {
+        Judgement::Worse
+    } else if judge(last - earliest, limit, 0.0) == Judgement::Better {
+        Judgement::Better
+    } else if exact || settled_before == [true, true] {
+        Judgement::Same
+    } else {
+        Judgement::NotCompared
+    }
+}
+
+/// The row about the settling time; `None` unless both recordings are startup recordings.
+fn settling_figure(before: &Side, after: &Side, limit: f64) -> Option<DeviceFigure> {
+    let [before, after] = [before, after].map(|side| side.figures.startup.as_ref());
+    let (before, after) = (before?, after?);
+    let judgement = judge_settling(before, after, limit);
+    let value = |side: &Startup| side.range.map_or_else(|| MISSING.to_owned(), startup::cell);
+    let both = before.range.zip(after.range);
+    let exact = both.filter(|(before, after)| before.0 >= before.1 && after.0 >= after.1);
+    let change = exact.map_or_else(
+        || MISSING.to_owned(),
+        |((before, _), (after, _))| format!("{} s", signed(after - before)),
+    );
+    let finding = both
+        .filter(|_| judgement == Judgement::Worse)
+        .map(|(before, after)| {
+            let later = after.0 - before.1;
+            let (least, span) = if exact.is_some() {
+                ("", format!("{:.0} to {:.0} s", before.0, after.0))
+            } else {
+                (
+                    "at least ",
+                    format!("{} to {}", startup::cell(before), startup::cell(after)),
+                )
+            };
+            Finding {
+                title: Text::plain(format!("The load settles {least}{later:.0} s later")),
+                evidence: Text::plain(format!(
+                    "From {span} after the start. Next: compare the section Startup of both \
+                     reports."
+                )),
+            }
+        });
+    Some(DeviceFigure {
+        name: "Load settled after",
+        short: Some("settling time"),
+        before: value(before),
+        after: value(after),
+        change,
+        limit: format!("{limit} s"),
+        judgement,
+        finding,
+    })
+}
+
 /// The figures of the device, in the order of their findings.
 fn device_figures(
     before: &Side,
@@ -339,7 +401,7 @@ fn device_figures(
 ) -> Vec<DeviceFigure> {
     let both = |value: fn(&Side) -> Option<f64>| [value(before), value(after)];
     let next = "Next: see which program grew.";
-    vec![
+    let mut figures = vec![
         restart(before, after),
         Measure {
             name: "Lowest available memory",
@@ -389,6 +451,9 @@ fn device_figures(
                 format!("From {before:.1} to {after:.1} % of all cores. {next}"),
             )
         }),
+    ];
+    figures.extend(settling_figure(before, after, worse.settling_seconds));
+    figures.extend([
         Measure {
             name: "Swap growth",
             short: "swap growth",
@@ -405,7 +470,8 @@ fn device_figures(
             )
         }),
         leak_figure(before, after, worse.leak_growth_mb, leaking),
-    ]
+    ]);
+    figures
 }
 
 /// A kind of figure that each program has.
@@ -594,7 +660,7 @@ fn reasons(before: &Side, after: &Side, any_figure: bool) -> Vec<String> {
         (false, true) => Some("after"),
         _ => None,
     };
-    if let Some(which) = one_only(|side| !is_below(STARTUP_UNTIL, side.figures.start)) {
+    if let Some(which) = one_only(|side| side.figures.startup.is_some()) {
         reasons.push(format!(
             "only the recording {which} begins with the start of the device"
         ));
@@ -680,9 +746,9 @@ fn not_compared(figures: &[DeviceFigure], memory: bool, cpu: bool) -> Vec<&'stat
     names
 }
 
-fn limits_used(worse: &ComparisonLimits) -> Vec<Block> {
+fn limits_used(worse: &ComparisonLimits, startup: bool) -> Vec<Block> {
     let relative = worse.program_percent;
-    let rows = [
+    let mut rows: Vec<(&str, String)> = vec![
         (
             "Lowest available memory",
             format!(
@@ -724,11 +790,23 @@ fn limits_used(worse: &ComparisonLimits) -> Vec<Block> {
                 worse.program_memory_mb
             ),
         ),
-    ]
-    .map(|(figure, limit)| vec![Text::plain(figure), Text::plain(limit)]);
+    ];
+    if startup {
+        rows.insert(
+            3,
+            (
+                "Load settled after",
+                format!("later by at least {} s", worse.settling_seconds),
+            ),
+        );
+    }
+    let rows = rows
+        .into_iter()
+        .map(|(figure, limit)| vec![Text::plain(figure), Text::plain(limit)])
+        .collect();
     let mut blocks = vec![Block::Table {
         header: ["Figure", "Worse when"].map(Text::plain).into(),
-        rows: rows.into(),
+        rows,
     }];
     if *worse == ComparisonLimits::default() {
         blocks.push(Block::Paragraph(Text::plain(
@@ -910,7 +988,13 @@ pub(in super::super) fn build(
                 "Programs by CPU",
                 program_section(Kind::Cpu, cpu.as_deref()),
             ),
-            ("Limits used", limits_used(worse)),
+            (
+                "Limits used",
+                limits_used(
+                    worse,
+                    before.figures.startup.is_some() && after.figures.startup.is_some(),
+                ),
+            ),
             ("How to read this", how_to_read(missing.is_empty())),
         ]
         .map(|(heading, blocks)| (Text::plain(heading), blocks))

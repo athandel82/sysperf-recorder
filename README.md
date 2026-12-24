@@ -200,8 +200,9 @@ With `connection: local` **this machine is not restarted**: the recording starts
 says so. To record the startup of this machine, have it start the program when it boots. An SSH host is always
 restarted, even if its `name` (default `localhost`) is this machine.
 
-The snapshot `Test_Start` holds no process memory, because reading it would slow the startup. Of the [KPI files](#summary),
-`KPI_StartupTop_60.txt` and `KPI_StartupTop_120.txt` say which processes used the most CPU time while the device started.
+The snapshot `Test_Start` holds no process memory, because reading it would slow the startup.
+The section `Startup` of the [report](#report) says when the load settled and which processes used the CPU time of the
+startup; `KPI_StartupTop_60.txt` and `KPI_StartupTop_120.txt` list more of them.
 `KPI_CpuLoad.txt`, `KPI_MemoryUsage.txt` and `KPI_ProcTop.txt` mean the same as for the other scenarios; the
 `KPI_MemoryTop_*.txt` files have one snapshot, so their `End` and `Delta` are `NaN`.
 
@@ -545,7 +546,8 @@ cargo run --release -- summary -c config.yaml result/20260102030405_IDLE
 ```
 
 It holds, in this order: the verdict, at most 5 findings (the most urgent first, a line gives the number of further
-ones), the [charts](#charts-of-the-report), the key figures, what is missing and why, the checks, two tables of at most 20 processes (by CPU time, and by
+ones), the [charts](#charts-of-the-report), the key figures, what is missing and why, the checks, for a
+recording of a startup [how it went](#startup-in-the-report), two tables of at most 20 processes (by CPU time, and by
 growth of their memory), for `top_compare` the [busiest output of `top`](#comparing-with-top), the limits used and facts
 about the recording.
 
@@ -579,6 +581,9 @@ too, which is not listed again. When a recording failed or is incomplete without
 Each value is a number of 0 or more, a percent value at most 100, and `memory_critical_percent` is at most
 `memory_available_percent`. The defaults are not yet checked on real devices.
 
+`limits` also holds `settled_load_percent` (default 50), which is no check: a load below it counts as
+[settled](#startup-in-the-report).
+
 A part without samples is listed under "Not in this report" with the reason: one process sample gives no process loads,
 `--no-memory` gives no process memory (the page size of `rss` comes from it), a suspected leak needs 10 process samples
 after the first 120 seconds of uptime, and what came after a restart of the device is not counted. A `top.txt` that is
@@ -587,6 +592,22 @@ has no report.
 
 The report leaves out what follows the status of a failed device command; `test.log` has it. Limits of the data: a long
 busy startup can give "Needs attention", and the other findings are no proof of a fault.
+
+#### Startup in the report
+
+A recording whose first sample has an uptime of at most 120 seconds begins with the start of the device. Its **settling
+time** is the first uptime from which on the CPU load (by the counters) stays below `settled_load_percent` for at least
+30 seconds. An interval of more than 30 seconds proves nothing: its mean can hide a busy time. The sentence beside the
+verdict gives the time, and the section `Startup` says
+
+- when the recording began, and one of: settled after that many seconds; settled before the recording began; not settled
+  by the end, with the reason;
+- whether the load was at or above the limit again later, when first and for how long;
+- the 10 processes with the most CPU time in the first 120 seconds of uptime, each with its start time and its CPU time
+  up to the last process sample of the first 60 and of the first 120 seconds (one column when there is no earlier
+  sample of its own), and which of them started last.
+
+The settling time is a figure, not a check: it changes no verdict. Only samples before a restart of the device count.
 
 #### Charts of the report
 
@@ -690,11 +711,20 @@ happened unseen.
 The file holds the verdict, at most 5 findings, a table of the device's figures, the programs by memory and by CPU (all
 processes of one name added up, all `kworker/…` as `kworker`; 10 rows, but every one that is worse or was not compared), and the limits used.
 
+Of two recordings of a startup, the figures include the [settling time](#startup-in-the-report). It can be known only as
+a range: `at most 14 s` when the load had settled before the recording began, `at least 146 s` when it had not settled
+by the end. Samples more than 30 seconds apart leave it open as well: `40 to 80 s` when the load was last seen busy at
+40 s, `at most 80 s` when it was never seen busy, `–` when nothing is known. It is worse when the lowest possible later
+value is at least `settling_seconds` above the highest possible earlier one, and better the other way round. Else it is
+`ok` when both times are exact or both loads had settled before their recordings began, and `not compared` otherwise,
+which alone does not make the outcome `Unclear`.
+
 | Key in `comparison` | Default | Worse when |
 |---|---|---|
 | `available_memory_points` | 5 | the lowest available memory, in percent of the total, fell by at least this |
 | `cpu_load_points` | 5 | the mean CPU load, in percent of all cores, rose by at least this |
 | `disk_wait_points` | 5 | the mean `iowait`, in percent of all cores, rose by at least this |
+| `settling_seconds` | 20 | the settling time of a startup is later by at least this |
 | `swap_growth_mb` | 50 | the growth of the used swap, last minus first sample, is higher by at least this |
 | `leak_growth_mb` | 10 | a program has a suspected leak only in the later recording, and its growth is higher by at least this; or it has one in both, and its growth is higher by more than this |
 | `program_cpu_points` | 10 | the CPU load of a program, in percent of one core, rose by at least this **and** by `program_percent` |

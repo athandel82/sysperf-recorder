@@ -2,7 +2,7 @@
 
 Baseline `synthetic-1.0` · start `2026-12-22 09:30:00` · 136 s · 4 cores
 
-**✔ Healthy** — No limit is exceeded. Mean CPU load 45.9 %, lowest available memory 2768.3 MB (72.1 %). Not checked: suspected leak.
+**✔ Healthy** — No limit is exceeded. Mean CPU load 45.9 %, lowest available memory 2768.3 MB (72.1 %). The load settled 62 s after the start. Not checked: suspected leak.
 
 1. **`nav_engine` and `media_server` use 51.6 % of the CPU time of all processes**  
    Peaks 108.2 % and 74.8 % of one core. Next: start here if the load has to go down.
@@ -37,6 +37,29 @@ Baseline `synthetic-1.0` · start `2026-12-22 09:30:00` · 136 s · 4 cores
 | Disk wait | mean 3.1 % | at least 10 % | ✔ ok |
 | Suspected leak | – | rises in at least 80 % of the steps, 10 MB and 1 MB/min | – not checked |
 
+### Startup
+
+- The recording began 14 s after the start of the device; what came before is not in it.
+- Settled after 62 s: from then on the load stayed below 50 % for at least 30 s.
+- Of the processes below, `ota_agent` started last, after 72 s.
+
+| Program | PID | Started after | CPU time until 44 s | CPU time until 104 s |
+|---|---|---|---|---|
+| `nav_engine` | 561 | 34 s | 16.9 s | 58.2 s |
+| `hmi_shell` | 602 | 16 s | 25.9 s | 36.9 s |
+| `media_server` | 533 | 21 s | 18.6 s | 31.0 s |
+| `ota_agent` | 702 | 72 s | – | 11.7 s |
+| `systemd` | 1 | 1 s | 9.9 s | 10.8 s |
+| `sensor_hub` | 640 | 11 s | 6.0 s | 10.5 s |
+| `netlinkd` | 418 | 9 s | 7.6 s | 9.9 s |
+| `journald` | 212 | 3 s | 6.6 s | 8.4 s |
+| `udevd` | 245 | 3 s | 7.5 s | 7.8 s |
+| `diag service` | 755 | 48 s | – | 3.8 s |
+
+CPU time after the last process sample of the first 60 and 120 s is not counted. Processes that ended between two samples are not listed.
+
+The processes that used the most CPU time while the device started: `KPI_StartupTop_60.txt`, `KPI_StartupTop_120.txt`.
+
 ### Processes by CPU
 
 Mean over the recording; peak is the highest value between two process samples.
@@ -70,10 +93,6 @@ Start, end, growth: rss. With swap and heap: the memory maps at the start and th
 | `sensor_hub` | 640 | 13.3 | 13.3 | +0.0 | 0.0 | – | – |
 | `ota_agent` | 702 | 25.9 | 25.9 | +0.0 | 0.0 | – | – |
 | `diag service` | 755 | 9.2 | 9.2 | +0.0 | 0.0 | – | – |
-
-### Startup
-
-The processes that used the most CPU time while the device started: `KPI_StartupTop_60.txt`, `KPI_StartupTop_120.txt`.
 
 ### Limits used
 

@@ -2036,3 +2036,109 @@ fn a_comparison_names_each_reason_that_rules_it_out() {
         "{text}"
     );
 }
+
+/// @verifies: REQ-KPI-025 -- trigger "a startup recording is summarised", asserts response "give in
+///     report.md the settling time of the device"
+///
+/// STATEMENT: When a startup recording is summarised, the KPI summary shall give in report.md the
+/// settling time of the device.
+#[test]
+fn req_req_kpi_025_settling_time() {
+    // Given: startup recordings from 20 to 136 s: one busy until 80 s but for one interval of 10 %
+    // at 64 s, one with a load of exactly 50 % to the end, one idle from the start
+    let dir = TempDir::new().expect("temporary directory");
+    let late = Recording::startup(30).busy_where(|uptime| uptime <= 80.0 && uptime != 64.0);
+    let mut never = Recording::startup(30);
+    for sample in &mut never.system {
+        sample.load = 50.0;
+    }
+    let early = Recording::startup(30);
+
+    // When: each is summarised
+    let reports = [("late", late), ("never", never), ("early", early)]
+        .map(|(name, recording)| recording.report(&dir.path().join(name)));
+
+    // Then: the report gives the settling time, in the sentence and in the section Startup
+    for (report, sentence, line) in [
+        (
+            &reports[0],
+            "The load settled 80 s after the start.",
+            "- Settled after 80 s: from then on the load stayed below 50 % for at least 30 s.",
+        ),
+        (
+            &reports[1],
+            "The load had not settled by 136 s after the start.",
+            "- Not settled by 136 s: the load was at or above 50 % until 136 s, and less than 30 s \
+             were recorded after that.",
+        ),
+        (
+            &reports[2],
+            "The load had settled before the recording began, 20 s after the start.",
+            "- Settled before the recording began: from 20 s on the load stayed below 50 % for at \
+             least 30 s.",
+        ),
+    ] {
+        assert!(report.contains(sentence), "{sentence}\n{report}");
+        assert!(
+            section(report, "Startup").contains(&line),
+            "{line}\n{report}"
+        );
+    }
+}
+
+/// @verifies: REQ-KPI-026 -- trigger "a startup recording is summarised", asserts response "list in
+///     report.md the 10 processes with the highest startup load in the first 120 seconds"
+///
+/// STATEMENT: When a startup recording is summarised, the KPI summary shall list in report.md the 10
+/// processes with the highest startup load in the first 120 seconds.
+#[test]
+fn req_req_kpi_026_processes_of_the_startup() {
+    // Given: a startup recording with process samples at 20, 40, ... 140 s: the processes 101 to
+    // 110, the ID 100 + n using n ticks per second since its start at n s, one that starts at 72 s
+    // and uses the most, and one that only the sample after 120 s lists, with more still
+    let mut recording = Recording::startup(31);
+    for (uptime, tasks) in &mut recording.processes {
+        let time = *uptime as u64;
+        *tasks = (1..=10)
+            .map(|n: u32| {
+                let ticks = u64::from(n) * time;
+                let mut process = task(100 + n, &format!("p{n}"), ticks, 10);
+                process.start = u64::from(n) * 100;
+                process
+            })
+            .collect();
+        if time > 60 {
+            let mut late = task(111, "late", 2000, 10);
+            late.start = 7200;
+            tasks.push(late);
+        }
+        if time > 120 {
+            tasks.push(task(112, "after", 99_999, 10));
+        }
+    }
+    let dir = TempDir::new().expect("temporary directory");
+
+    // When: it is summarised
+    let report = recording.report(dir.path());
+
+    // Then: the 10 with the most CPU time up to 120 s, each with its start and both CPU times
+    let lines = section(&report, "Startup");
+    let rows: Vec<&str> = lines
+        .iter()
+        .filter(|line| line.starts_with('|'))
+        .copied()
+        .collect();
+    let mut expected = vec![
+        "| Program | PID | Started after | CPU time until 60 s | CPU time until 120 s |".to_owned(),
+        "|---|---|---|---|---|".to_owned(),
+        "| `late` | 111 | 72 s | – | 20.0 s |".to_owned(),
+    ];
+    expected.extend((2..=10).rev().map(|n| {
+        let (first, second) = (f64::from(n) * 0.6, f64::from(n) * 1.2);
+        format!(
+            "| `p{n}` | {} | {n} s | {first:.1} s | {second:.1} s |",
+            100 + n
+        )
+    }));
+    assert_eq!(rows, expected, "{report}");
+}
