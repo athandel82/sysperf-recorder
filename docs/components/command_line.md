@@ -1,6 +1,6 @@
 # command_line
 
-- **Responsibility** — Reads the arguments, runs the scenario and its phases, and the summary, alone or after a recording, prints messages, sets the exit code. Knows no `/proc` and no file format.
+- **Responsibility** — Reads the arguments, runs the scenario and its phases, and the summary, alone or after a recording, or the comparison, prints messages, sets the exit code. Knows no `/proc` and no file format.
 - **Purpose** — One place where user input and errors meet the user.
 - **Interface**
   - Entry: run — the program passes its arguments and a System, and gets the exit code
@@ -11,12 +11,13 @@
   - Command: sysperf-recorder test top_compare — the same phases, with the output of `top` in `top.txt`
   - Command: sysperf-recorder test fsread_stress — the same phases while the device reads the file of `-f/--file`
   - Command: sysperf-recorder summary — run by the user, with the result directory and `-c/--config`
+  - Command: sysperf-recorder compare — run by the user, with two result directories and `-c/--config`
 - **Collaborators**
   - configuration — settings
   - device_connection — error and connection type; restarts the device; gives the DLT receiver
   - clock — the time source it hands on
   - recorder — records; checks the target before a restart
-  - kpi_summary — calculates the KPI files
+  - kpi_summary — calculates the KPI files and the comparison
 - **External packages** — `clap`, `thiserror`
 - **Decisions**
   - The device connection, DLT receiver, clock and output streams a command uses enter through `System` — a test replaces them without patching.

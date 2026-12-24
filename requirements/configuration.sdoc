@@ -50,7 +50,7 @@ Purpose: reads the settings of a recording and rejects a wrong one before anythi
 Used by: the command line; testers write the file.
 
 Main features:
-- Configuration File: the settings taken from it and how a faulty one is reported.
+- Configuration File: the settings taken from it, also the limits of the report and of a comparison, and how a faulty one is reported.
 
 Terms: see the glossary.
 
@@ -94,5 +94,16 @@ TITLE: Report limits
 STATEMENT: The configuration shall take the report limits from the configuration file.
 RATIONALE: The verdict would be wrong for a device that is meant to run at a high load.
 COMMENT: Section limits; each key has a default. The summary command uses the file given with -c/--config, else the defaults.
+
+[REQUIREMENT]
+UID: REQ-CFG-004
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-COMPARE
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Comparison limits
+STATEMENT: The configuration shall take the comparison limits from the configuration file.
+RATIONALE: A device whose load varies from run to run would be reported as worse each time.
+COMMENT: Section comparison; each key has a default. The compare command uses the file given with -c/--config, else the defaults.
 
 [[/SECTION]]

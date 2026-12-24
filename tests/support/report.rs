@@ -31,6 +31,8 @@ pub struct Task {
     pub ticks: u64,
     /// Resident memory in pages.
     pub rss: String,
+    /// When the process started, in clock ticks since the device started.
+    pub start: u64,
 }
 
 pub fn task(pid: u32, name: &str, ticks: u64, rss: u64) -> Task {
@@ -39,6 +41,7 @@ pub fn task(pid: u32, name: &str, ticks: u64, rss: u64) -> Task {
         name: name.to_owned(),
         ticks,
         rss: rss.to_string(),
+        start: 1,
     }
 }
 
@@ -54,6 +57,8 @@ pub struct Recording {
     /// The last lines of `test.log`, after the recording name.
     pub log: Vec<String>,
     pub cores: u32,
+    /// The memory of the device in kB.
+    pub total: u64,
 }
 
 /// The message of a successful end.
@@ -82,6 +87,7 @@ impl Recording {
             snapshots: vec![0],
             log: vec![ENDED.to_owned()],
             cores: 1,
+            total: 1_000_000,
         }
     }
 
@@ -112,7 +118,8 @@ impl Recording {
             let time = host_time(uptime);
             stat += &format!("{time};Test_Main;{uptime:.2};;{user};0;0;{idle};{wait};0;0;0\n");
             memory += &format!(
-                "Test_Main;{uptime:.2};1000000;100000;{};0;0;500000;{}\n",
+                "Test_Main;{uptime:.2};{};100000;{};0;0;500000;{}\n",
+                self.total,
                 sample.available,
                 500_000 - sample.swap
             );
@@ -126,8 +133,8 @@ impl Recording {
             for task in tasks {
                 let (pid, name) = (task.pid, &task.name);
                 processes += &format!(
-                    "Test_Main;{uptime:.2};{pid};{name};{};0;1;{}\n",
-                    task.ticks, task.rss
+                    "Test_Main;{uptime:.2};{pid};{name};{};0;{};{}\n",
+                    task.ticks, task.start, task.rss
                 );
                 if let Some(page) = self.page_kb.filter(|_| self.snapshots.contains(&i)) {
                     let total = task.rss.parse::<u64>().unwrap_or(0) * page;

@@ -1,16 +1,17 @@
 # kpi_summary
 
-- **Responsibility** — Reads the files of a recording, calculates the KPIs, judges them by limits, draws the plots and the charts of the report and writes all with that report. Records nothing and needs no device.
+- **Responsibility** — Reads the files of a recording, calculates the KPIs, judges them by limits, draws the plots and the charts of the report and writes all with that report. Compares two recordings. Records nothing and needs no device.
 - **Purpose** — One place for the meaning of every KPI.
 - **Interface**
   - Entry: summarise — write the KPI files and the report of a result directory, judged by the given limits; get their paths and notes for the reader
+  - Entry: compare — write what got worse in a result directory against another one, judged by the given limits; get its path and the outcome
   - Type: Summary — the paths of the files written and the notes about them
-  - Error: SummaryError — defect type none; raised when the directory holds no recording of this program, a CSV file cannot be read, no CSV file holds a sample, a plot cannot be drawn, or a KPI file cannot be written or removed
+  - Error: SummaryError — defect type none; raised when the directory holds no recording of this program, a CSV file cannot be read, no CSV file holds a sample, a plot cannot be drawn, or a KPI file cannot be written or removed; also raised by `compare`
 - **Collaborators**
-  - configuration — the report limits
+  - configuration — the report limits and the comparison limits
 - **External packages** — `thiserror`, `plotters`, `png`, `serde`, `serde-saphyr`
 - **Decisions**
-  - Pure calculation (`cpu`, `memory`, `processes`, `startup`, `process_memory`, `timeline`, `courses`, `report`) under a service layer that reads and writes.
+  - Pure calculation (`cpu`, `memory`, `processes`, `startup`, `process_memory`, `timeline`, `courses`, `programs`, `report`) under a service layer that reads and writes.
   - Columns are found by name, and of two columns of one name the last counts — `sysStat.csv` has `idle` twice, the counter is the second.
   - The clock tick of the times in `/proc` is 1/100 s, a constant of the kernel's interface (`USER_HZ`) — nothing has
     to be recorded for it.
@@ -33,4 +34,7 @@
     a `/proc` line that was found — the quoted text can hold passwords, and a report is passed on. `test.log` keeps it.
   - The report shows program names from `sysProc.csv`, never text of the column `COMMAND` of `top` — it can hold
     passwords, and a report is passed on.
+  - A comparison reads both recordings anew — KPI files can be missing, or come from another version or other limits.
+  - Recordings that differ in more than the device's behaviour are not compared, except for a restart — a reader would
+    use the figures, and a crash must not be hidden.
   - What only the report needs never fails a summary: it is missing, and the report says why.

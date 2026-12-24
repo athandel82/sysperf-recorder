@@ -566,30 +566,40 @@ fn limits_used(limits: &Limits) -> Vec<Block> {
 }
 
 fn about(input: &Input, figures: &Figures) -> Vec<Block> {
-    let samples: std::collections::HashSet<_> =
-        input.processes.iter().map(|row| &row.snapshot).collect();
+    let samples: std::collections::HashSet<_> = input
+        .recording
+        .processes
+        .iter()
+        .map(|row| &row.snapshot)
+        .collect();
     let mut items = vec![
-        Text::plain(format!("{} CPU samples", input.cpu.len())),
-        Text::plain(format!("{} memory samples", input.memory.len())),
+        Text::plain(format!("{} CPU samples", input.recording.cpu.len())),
+        Text::plain(format!("{} memory samples", input.recording.memory.len())),
         Text::plain(format!("{} process samples", samples.len())),
         Text::plain(figures.page_kb.map_or_else(
             || "page size not known".to_owned(),
             |page| format!("page size {page} kB, taken from the memory maps"),
         )),
     ];
-    let unreadable = input.processes.iter().filter(|r| r.rss.is_none()).count();
+    let unreadable = input
+        .recording
+        .processes
+        .iter()
+        .filter(|r| r.rss.is_none())
+        .count();
     if unreadable > 0 {
         items.push(Text::plain(format!(
             "{unreadable} rows of sysProc.csv without a readable rss"
         )));
     }
-    if input.baseline.is_none() {
+    if input.recording.baseline.is_none() {
         items.push(Text::plain(
             "no baseline: testinfo.yaml is missing or not readable",
         ));
     }
     // Date and time come before the level.
     let notable: Vec<&str> = input
+        .recording
         .log
         .lines()
         .filter(|line| matches!(line.split_whitespace().nth(2), Some("WARNING" | "ERROR")))

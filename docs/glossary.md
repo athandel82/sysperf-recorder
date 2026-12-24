@@ -49,6 +49,13 @@
 | process memory | `Total` added up over the libraries of a process |
 | heap memory | the memory of the library `[heap]` of a process |
 | anonymous memory | the memory of the library `[anonymous]` of a process |
+| comparison | `comparison.md`, what got worse in a recording against an earlier one; it is no KPI file |
+| program | all processes of one name; all whose name begins with `kworker/` are the program `kworker` |
+| compared figure | one of: restart of the device, lowest available memory, mean CPU load, disk wait, swap growth, suspected leaks, CPU load of each program, memory of each program; of two recordings that are not comparable, only the restart |
+| comparison limit | a value of the section `comparison` |
+| worse | a compared figure that changed for the worse by at least its comparison limits; for the restart, one that only the later recording has; for suspected leaks, a program that has one only in the later recording and whose growth exceeds that in the earlier one by at least the limit, or one that has one in both and whose growth exceeds the earlier one by more than the limit |
+| comparable recordings | two recordings of which none of these is true: only one is a startup recording; only one has a `top.txt`; only one holds process memory; the numbers of cores differ; the total memory differs by more than 5 %; the shorter lasted less than 90 % of the time of the longer; no compared figure is known in both but the restart |
+| startup recording | a recording whose first sample has an uptime of at most 120 seconds |
 | interrupt signal | SIGINT (Ctrl-C), SIGTERM or SIGHUP (closed terminal), unless it was ignored when the program started, as with `nohup` |
 | host key | the key with which an SSH host proves who it is |
 | known_hosts | the file `~/.ssh/known_hosts`, which records the host keys the user trusts |

@@ -782,3 +782,34 @@ fn a_failed_recording_is_not_summarised() {
     assert!(outcome.err.contains("gone"), "{}", outcome.err);
     assert!(kpi_files(outcome.result()).is_empty());
 }
+
+/// @verifies: REQ-CLI-012 -- trigger "the compare command is given", asserts response "print the
+///     path of the comparison written for the two named result directories"
+#[test]
+fn compare_prints_the_path_of_the_comparison() {
+    let dir = tempfile::TempDir::new().expect("a temporary directory");
+    let (before, after) = (dir.path().join("before"), dir.path().join("after"));
+    support::report::Recording::idle(101).write(&before);
+    support::report::Recording::idle(101).write(&after);
+    let files = |directory: &std::path::Path| {
+        let mut files: Vec<_> = support::directories(directory)
+            .into_iter()
+            .map(|file| (file.clone(), std::fs::read(file).expect("a file")))
+            .collect();
+        files.sort();
+        files
+    };
+    let earlier = files(&before);
+
+    let (code, out, err) = crate::compare_support::run_compare(&before, &after, &[]);
+
+    assert_eq!(code, 0, "{err}");
+    let written = after.join("comparison.md");
+    assert_eq!(out, format!("{}\n", written.display()));
+    assert!(written.is_file());
+    assert_eq!(files(&before), earlier);
+    assert_eq!(
+        err,
+        "note: Nothing got worse: No compared figure got worse beyond its limit.\n"
+    );
+}

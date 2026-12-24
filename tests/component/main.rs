@@ -1042,3 +1042,47 @@ mod configuration {
         assert_eq!(configuration.result_dir.as_os_str(), "../result/");
     }
 }
+
+mod comparison_limits {
+    use std::fs;
+
+    use sysperf_recorder::Configuration;
+    use tempfile::TempDir;
+
+    fn load(comparison: &str) -> Result<Configuration, String> {
+        let dir = TempDir::new().expect("a temporary directory");
+        let file = dir.path().join("config.yaml");
+        let text = format!("host:\n  connection: local\ncomparison:\n  {comparison}\n");
+        fs::write(&file, text).expect("writable test directory");
+        Configuration::load(&file).map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn an_invalid_value_is_refused_by_its_key() {
+        for key in [
+            "available_memory_points",
+            "cpu_load_points",
+            "disk_wait_points",
+            "swap_growth_mb",
+            "leak_growth_mb",
+            "program_cpu_points",
+            "program_memory_mb",
+            "program_percent",
+        ] {
+            for value in ["-1", "many", ".inf", ".nan"] {
+                let error = load(&format!("{key}: {value}")).expect_err("invalid");
+
+                assert!(error.contains(&format!("comparison.{key}: ")), "{error}");
+            }
+        }
+        let error = load("cpu_points: 1").expect_err("unknown");
+        assert!(error.contains("cpu_points"), "{error}");
+    }
+
+    #[test]
+    fn the_relative_part_may_exceed_100() {
+        let configuration = load("program_percent: 150").expect("valid");
+
+        assert_eq!(configuration.comparison.program_percent, 150.0);
+    }
+}

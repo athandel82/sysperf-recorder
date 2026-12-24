@@ -7,15 +7,16 @@ use super::super::cpu::{CpuRow, Load, counter_loads};
 use super::super::memory::KB_PER_MB;
 use super::super::process_memory::{Content, changes};
 use super::super::processes::{Process, ProcessRow};
+use super::super::recording::Recording;
 use super::super::timeline::before_restart;
-use super::{Finding, Input, Text, failure};
+use super::{Finding, Text, failure};
 use crate::configuration::Limits;
 
 /// The uptime from which on memory growth is judged: processes grow while they start.
-const LEAK_FROM: f64 = 120.0;
+pub(super) const LEAK_FROM: f64 = 120.0;
 
 /// The process samples a process needs for that: one or two steps prove nothing.
-const LEAK_SAMPLES: usize = 10;
+pub(super) const LEAK_SAMPLES: usize = 10;
 
 /// The most suspected leaks with a finding of their own.
 const LEAK_FINDINGS: usize = 2;
@@ -36,6 +37,17 @@ pub(in super::super) enum Verdict {
     NeedsAttention,
     Unhealthy,
     Unclear,
+}
+
+impl Verdict {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Healthy => "✔ Healthy",
+            Self::NeedsAttention => "⚠ Needs attention",
+            Self::Unhealthy => "✖ Unhealthy",
+            Self::Unclear => "? Unclear",
+        }
+    }
 }
 
 /// What the counters say about the CPU load.
@@ -99,6 +111,8 @@ pub(super) struct Figures<'r> {
     pub(super) cpu_rows: &'r [CpuRow],
     /// The rows of the process samples before a restart.
     pub(super) process_rows: &'r [ProcessRow],
+    /// The uptime of the first sample.
+    pub(super) start: f64,
     /// Seconds from the first sample to the last.
     pub(super) duration: Option<f64>,
     pub(super) cpu: Option<CpuFigures>,
@@ -128,14 +142,14 @@ pub(super) struct Figures<'r> {
 }
 
 impl<'r> Figures<'r> {
-    pub(super) fn of(input: &Input<'r>) -> Self {
+    pub(super) fn of(recording: &'r Recording, limits: &'r Limits) -> Self {
         let kept = |uptimes: Vec<f64>| before_restart(uptimes.iter().copied()).min(uptimes.len());
-        let cpu_kept = kept(input.cpu.iter().map(|row| row.uptime).collect());
-        let memory_kept = kept(input.memory.iter().map(|row| row.uptime).collect());
-        let process_kept = kept(input.processes.iter().map(|row| row.uptime).collect());
-        let cpu = input.cpu.get(..cpu_kept).unwrap_or_default();
-        let memory = input.memory.get(..memory_kept).unwrap_or_default();
-        let processes = input.processes.get(..process_kept).unwrap_or_default();
+        let cpu_kept = kept(recording.cpu.iter().map(|row| row.uptime).collect());
+        let memory_kept = kept(recording.memory.iter().map(|row| row.uptime).collect());
+        let process_kept = kept(recording.processes.iter().map(|row| row.uptime).collect());
+        let cpu = recording.cpu.get(..cpu_kept).unwrap_or_default();
+        let memory = recording.memory.get(..memory_kept).unwrap_or_default();
+        let processes = recording.processes.get(..process_kept).unwrap_or_default();
 
         let firsts = [
             cpu.first().map(|row| row.uptime),
@@ -151,18 +165,24 @@ impl<'r> Figures<'r> {
         let duration = lasts.into_iter().flatten().reduce(f64::max);
 
         let snapshots: HashSet<_> = processes.iter().map(|row| &row.snapshot).collect();
-        let libraries_kept = input
+        let libraries_kept = recording
             .libraries
             .iter()
             .take_while(|row| snapshots.contains(&row.snapshot))
             .count();
-        let libraries = input.libraries.get(..libraries_kept).unwrap_or_default();
+        let libraries = recording
+            .libraries
+            .get(..libraries_kept)
+            .unwrap_or_default();
         let memory_snapshots: HashSet<_> = libraries.iter().map(|row| &row.snapshot).collect();
         // The smallest: huge pages have a larger one.
-        let page_kb = input.libraries.iter().filter_map(|row| row.page_kb).min();
+        let page_kb = recording
+            .libraries
+            .iter()
+            .filter_map(|row| row.page_kb)
+            .min();
         let courses = courses(processes, start, page_kb);
 
-        let limits = input.limits;
         let mut leaks_judged = false;
         let mut leaks = Vec::new();
         for course in &courses {
@@ -221,6 +241,7 @@ impl<'r> Figures<'r> {
             process_rows: processes,
             cpu_course,
             memory_course,
+            start,
             duration: duration.map(|last| last - start),
             cpu: cpu_figures(&loads, start, limits),
             memory: memory
@@ -250,10 +271,10 @@ impl<'r> Figures<'r> {
             leaks,
             with_swap,
             heap,
-            restarted: cpu_kept < input.cpu.len()
-                || memory_kept < input.memory.len()
-                || process_kept < input.processes.len(),
-            failure: failure(input.log),
+            restarted: cpu_kept < recording.cpu.len()
+                || memory_kept < recording.memory.len()
+                || process_kept < recording.processes.len(),
+            failure: failure(&recording.log),
         }
     }
 

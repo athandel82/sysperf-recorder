@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
+use crate::compare_support::{AT_THE_LIMITS, Changes, compare, compare_of, pair, shift, table_row};
 use crate::support;
 
 use support::kpi::{
@@ -1903,4 +1904,130 @@ fn req_req_kpi_022_output_of_top() {
         }
         assert!(!report.contains("cmd"), "{report}");
     }
+}
+
+/// @verifies: REQ-KPI-023 -- trigger "two recordings are compared", asserts response "name in
+///     comparison.md each compared figure that got worse"
+#[test]
+fn a_comparison_names_each_figure_that_got_worse() {
+    let dir = TempDir::new().expect("a temporary directory");
+    let (before, after) = pair(&AT_THE_LIMITS);
+    let below = Changes {
+        load: 14.5,
+        iowait: 4.5,
+        available: 451_000,
+        swap: 51_100,
+        app_ticks_per_step: 398,
+        app_pages: 30_700,
+        // 0.1 MB and 10 MB: a leak only later, with 9.9 MB more growth.
+        leak_pages: (26, 2560),
+        restart: false,
+    };
+    let (same_before, little_after) = pair(&below);
+
+    let worse = compare(&dir.path().join("worse"), &before, &after);
+    let little = compare(&dir.path().join("little"), &same_before, &little_after);
+
+    for figure in [
+        "Restart of the device",
+        "Lowest available memory",
+        "Mean CPU load",
+        "Disk wait",
+        "Swap growth",
+        "Suspected leaks",
+    ] {
+        let row = table_row(&worse, figure);
+        assert!(row.ends_with("| ⚠ worse |"), "{row}");
+    }
+    for heading in ["Programs by memory", "Programs by CPU"] {
+        let rows = section(&worse, heading);
+        assert!(
+            rows.iter()
+                .any(|row| row.starts_with("| `app` |") && row.ends_with("| ⚠ worse |")),
+            "{worse}"
+        );
+    }
+    assert!(
+        worse.contains("\nWorse suspected leak: `leaky`\n"),
+        "{worse}"
+    );
+    assert_eq!(verdict(&little), "**✔ Nothing got worse**", "{little}");
+    assert!(!little.contains('⚠'), "{little}");
+}
+
+/// @verifies: REQ-KPI-024 -- trigger "the recordings given for a comparison are not comparable",
+///     asserts response "name in comparison.md each reason"
+#[test]
+fn a_comparison_names_each_reason_that_rules_it_out() {
+    let dir = TempDir::new().expect("a temporary directory");
+    let before = Recording::idle(101);
+    type Change = fn(&mut Recording);
+    let cases: [(&str, Change, &[&str]); 6] = [
+        (
+            "startup",
+            |later| shift(later, -980.0),
+            &["only the recording after begins with the start of the device"],
+        ),
+        (
+            "memory",
+            |later| later.page_kb = None,
+            &["only the recording before holds process memory, and reading it uses CPU time"],
+        ),
+        (
+            "cores",
+            |later| later.cores = 2,
+            &["different number of cores: 1 and 2"],
+        ),
+        (
+            "total",
+            |later| later.total = 2_000_000,
+            &["different total memory: 977 and 1953 MB"],
+        ),
+        (
+            "length",
+            |later| later.system.truncate(90),
+            &["different length: 400 and 356 s"],
+        ),
+        (
+            "two",
+            |later| {
+                later.cores = 2;
+                later.total = 2_000_000;
+            },
+            &[
+                "different number of cores: 1 and 2",
+                "different total memory: 977 and 1953 MB",
+            ],
+        ),
+    ];
+    for (name, change, reasons) in cases {
+        let mut after = Recording::idle(101);
+        change(&mut after);
+        // The process samples of a shorter recording end with it.
+        let end = after.system.last().expect("a sample").uptime;
+        after.processes.retain(|(uptime, _)| *uptime <= end);
+
+        let text = compare(&dir.path().join(name), &before, &after);
+
+        assert_eq!(verdict(&text), "**? Not comparable**", "{text}");
+        let listed: Vec<&str> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("- "))
+            .skip(2)
+            .collect();
+        assert_eq!(listed, reasons, "{text}");
+        assert!(!text.contains('|'), "{text}");
+    }
+    let dir = dir.path().join("top");
+    let (first, second) = (dir.join("before"), dir.join("after"));
+    before.write(&first);
+    before.write(&second);
+    fs::write(second.join("top.txt"), "").expect("own directory");
+
+    let text = compare_of(&first, &second, &[]);
+
+    assert!(
+        text.contains("\n- only the recording after ran top, which itself uses CPU time\n"),
+        "{text}"
+    );
 }

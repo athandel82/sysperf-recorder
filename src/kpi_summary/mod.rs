@@ -7,6 +7,8 @@ mod memory;
 mod plot;
 mod process_memory;
 mod processes;
+mod programs;
+mod recording;
 mod report;
 mod startup;
 mod text_table;
@@ -16,14 +18,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
-
-use crate::configuration::Limits;
-use cpu::{CpuRow, cpu_loads, largest_difference};
-use csv_table::CsvTable;
-use memory::{MemoryRow, memory_usages};
-use process_memory::{LibraryRow, Processes};
-use processes::{ProcessRow, process_loads};
+use crate::configuration::{ComparisonLimits, Limits};
+use cpu::{cpu_loads, largest_difference};
+use memory::memory_usages;
+use process_memory::Processes;
+use processes::process_loads;
+use recording::Recording;
 use startup::startup_loads;
 
 /// The program name in the first line of a `test.log` of this program.
@@ -99,33 +99,19 @@ pub struct Summary {
 /// [`SummaryError`] when the directory holds no recording of this program, a CSV file cannot be
 /// read, none holds a sample, a plot cannot be drawn, or a KPI file cannot be written.
 ///
-/// @satisfies: REQ-KPI-010 -- trigger "a CSV file of a recording holds no sample", response "write
-///     the KPI files that need only the other CSV files"
 /// @satisfies: REQ-KPI-011 -- trigger "a summary leaves out a KPI file", response "remove the one
 ///     of an earlier summary from the result directory"
 /// @satisfies: REQ-KPI-016 -- trigger "a recording holds an unreliable CPU load", response "give a
 ///     note that names CpuLoad2.mean as the value to use" via `largest_difference`
 pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryError> {
-    let log = directory.join("test.log");
-    // The recording may have ended inside a character of the last line.
-    let log_bytes = fs::read(&log).map_err(file_error(&log))?;
-    let log_text = String::from_utf8_lossy(&log_bytes);
-    check_origin(&log, &log_text)?;
-    let read = |name: &str| CsvTable::read(&directory.join(name));
-    let cpu_rows = read("sysStat.csv")?.rows(CpuRow::read)?;
-    let memory_rows = read("sysMem.csv")?.rows(MemoryRow::read)?;
-    let process_rows = read("sysProc.csv")?.rows(ProcessRow::read)?;
-    let processes = Processes::of(&process_rows);
-    let libraries = read("sysSmaps.csv")?;
-    // Without a row when the process memory was left out of the recording. Its rows mean nothing
-    // without those of the processes.
-    let libraries = if process_rows.is_empty() {
-        Vec::new()
-    } else {
-        libraries.rows(|row| LibraryRow::read(row, &processes))?
-    };
+    let recording = Recording::read(directory)?;
+    let cpu_rows = &recording.cpu;
+    let memory_rows = &recording.memory;
+    let process_rows = &recording.processes;
+    let processes = Processes::of(process_rows);
+    let libraries = &recording.libraries;
 
-    let mut notes: Vec<String> = unfinished(&log_text).into_iter().collect();
+    let mut notes: Vec<String> = unfinished(&recording.log).into_iter().collect();
     let mut tables = Vec::new();
     for (source, name, missing, empty, table) in [
         (
@@ -133,21 +119,21 @@ pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryEr
             "KPI_CpuLoad.txt",
             "KPI_CpuLoad.txt, CpuLoad2.txt or CpuLoad2.png",
             cpu_rows.is_empty(),
-            cpu::table(&cpu_loads(&cpu_rows)),
+            cpu::table(&cpu_loads(cpu_rows)),
         ),
         (
             "sysMem.csv",
             "KPI_MemoryUsage.txt",
             "KPI_MemoryUsage.txt, Memory.txt or Memory.png",
             memory_rows.is_empty(),
-            memory::table(&memory_usages(&memory_rows)),
+            memory::table(&memory_usages(memory_rows)),
         ),
         (
             "sysProc.csv",
             "KPI_ProcTop.txt",
             "KPI_ProcTop.txt, KPI_StartupTop or KPI_MemoryTop file",
             process_rows.is_empty(),
-            processes::table(&process_loads(&process_rows)),
+            processes::table(&process_loads(process_rows)),
         ),
     ] {
         if empty {
@@ -158,36 +144,33 @@ pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryEr
             tables.push((name, table));
         }
     }
-    if tables.is_empty() {
-        return Err(SummaryError::Empty(directory.to_owned()));
-    }
     // No file for a window without a sample.
     let startup_tables: Vec<(&str, String)> = STARTUP_WINDOWS
         .iter()
         .filter_map(|&(name, window)| {
-            let loads = startup_loads(&process_rows, window)?;
+            let loads = startup_loads(process_rows, window)?;
             Some((name, startup::table(&loads)))
         })
         .collect();
     let startup_files: Vec<&str> = startup_tables.iter().map(|(name, _)| *name).collect();
     tables.extend(startup_tables);
-    tables.extend(process_memory::tables(&libraries, &processes));
+    tables.extend(process_memory::tables(libraries, &processes));
 
     let mut contents: Vec<(&str, Vec<u8>)> = tables
         .into_iter()
         .map(|(name, text)| (name, text.into_bytes()))
         .collect();
-    let cpu = timeline::cpu(&cpu_rows);
+    let cpu = timeline::cpu(cpu_rows);
     if !cpu.is_empty() {
         contents.push(("CpuLoad2.txt", timeline::cpu_table(&cpu).into_bytes()));
         contents.push(("CpuLoad2.png", plot::cpu("CpuLoad2.png", &cpu)?));
     }
-    let memory = timeline::memory(&memory_rows);
+    let memory = timeline::memory(memory_rows);
     if !memory.is_empty() {
         contents.push(("Memory.txt", timeline::memory_table(&memory).into_bytes()));
         contents.push(("Memory.png", plot::memory("Memory.png", &memory)?));
     }
-    let difference = largest_difference(&cpu_rows);
+    let difference = largest_difference(cpu_rows);
     // With a tolerance: exactly the limit can come out a little above it as a float.
     if let Some(points) = difference.filter(|&points| points - UNRELIABLE_DIFFERENCE > 1e-6) {
         notes.push(format!(
@@ -201,13 +184,8 @@ pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryEr
 
     let top = top_text(directory);
     let report = report::build(&report::Input {
-        cpu: &cpu_rows,
-        memory: &memory_rows,
-        processes: &process_rows,
-        libraries: &libraries,
+        recording: &recording,
         limits,
-        log: &log_text,
-        baseline: baseline(directory),
         top: top.as_deref(),
         startup_files: &startup_files,
     });
@@ -236,6 +214,42 @@ pub fn summarise(directory: &Path, limits: &Limits) -> Result<Summary, SummaryEr
     Ok(Summary { files, notes })
 }
 
+/// The name of the comparison. It is no KPI file: a summary neither writes nor removes it.
+const COMPARISON: &str = "comparison.md";
+
+/// Writes into `after` what got worse in its recording against the one in `before`, both judged by
+/// `limits` and the changes by `worse`, replacing an older comparison. [`Summary::notes`] holds the
+/// outcome.
+///
+/// # Errors
+///
+/// [`SummaryError`] when a directory holds no recording of this program, a CSV file cannot be
+/// read, none holds a sample, or the comparison cannot be written. Nothing is written then.
+pub fn compare(
+    before: &Path,
+    after: &Path,
+    limits: &Limits,
+    worse: &ComparisonLimits,
+) -> Result<Summary, SummaryError> {
+    let earlier = Recording::read(before)?;
+    let later = Recording::read(after)?;
+    let names = [directory_name(before)?, directory_name(after)?];
+    let (report, note) = report::comparison::build([&earlier, &later], names, limits, worse);
+    let path = after.join(COMPARISON);
+    fs::write(&path, report::markdown::render(&report)).map_err(file_error(&path))?;
+    Ok(Summary {
+        files: vec![path],
+        notes: vec![note],
+    })
+}
+
+/// The name of a directory, also when it is given as `.`.
+fn directory_name(directory: &Path) -> Result<String, SummaryError> {
+    let full = fs::canonicalize(directory).map_err(file_error(directory))?;
+    let name = full.file_name().unwrap_or(full.as_os_str());
+    Ok(name.to_string_lossy().into_owned())
+}
+
 /// The names of all files a summary can write.
 fn file_names() -> impl Iterator<Item = &'static str> {
     ["KPI_CpuLoad.txt", "KPI_MemoryUsage.txt", "KPI_ProcTop.txt"]
@@ -245,16 +259,6 @@ fn file_names() -> impl Iterator<Item = &'static str> {
         .chain(["CpuLoad2.txt", "CpuLoad2.png", "Memory.txt", "Memory.png"])
         .chain(report::CHART_FILES)
         .chain([REPORT])
-}
-
-/// The baseline in `testinfo.yaml`; `None` when the file is missing or unreadable.
-fn baseline(directory: &Path) -> Option<String> {
-    #[derive(Deserialize)]
-    struct TestInfo {
-        baseline: Option<String>,
-    }
-    let text = fs::read_to_string(directory.join("testinfo.yaml")).ok()?;
-    serde_saphyr::from_str::<TestInfo>(&text).ok()?.baseline
 }
 
 /// The content of `top.txt`, with invalid characters replaced; `None` without the file. What

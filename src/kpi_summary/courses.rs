@@ -81,6 +81,13 @@ impl Course {
         Some(user.saturating_add(system))
     }
 
+    /// The CPU time in clock ticks from the start of the process to its last sample.
+    pub(super) fn total_ticks(&self) -> u64 {
+        self.samples
+            .last()
+            .map_or(0, |last| last.user.saturating_add(last.system))
+    }
+
     /// The load between the first and the last sample, in percent of one core.
     pub(super) fn mean(&self) -> Option<f64> {
         let (first, last) = self.samples.first().zip(self.samples.last())?;

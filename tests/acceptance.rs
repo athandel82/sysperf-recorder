@@ -2,6 +2,8 @@
 //! except `ssh_security_system.rs`, which has a root file of its own.
 //! It includes `support/` by the same path as the other root files, so that coverage does not count it once more.
 
+#[path = "support/compare.rs"]
+mod compare_support;
 #[path = "support/program.rs"]
 mod program;
 mod support;

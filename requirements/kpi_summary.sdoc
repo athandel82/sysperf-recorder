@@ -54,6 +54,7 @@ Main features:
 - Process KPIs: the busiest processes, over the recording and during the startup, and the memory of each process.
 - Plots: the CPU shares and the memory over time, with their values.
 - Report: the verdict, the findings and the tables of report.md.
+- Comparison: what got worse against another recording, in comparison.md.
 - Incomplete and Unusable Recordings: what is calculated from a part, and when nothing is.
 
 Terms: see the glossary.
@@ -327,5 +328,32 @@ TITLE: Unreadable row
 STATEMENT: If a row of a CSV file cannot be read, the KPI summary shall fail with an error naming the file and the line.
 RATIONALE: A KPI calculated from the other rows would be wrong without a sign.
 COMMENT: A row that has not one field per column, or lacks a number a KPI needs. A last row without its line break is left out instead: the recording ended while it was written.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Comparison
+
+[REQUIREMENT]
+UID: REQ-KPI-023
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-COMPARE
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: What got worse
+STATEMENT: When two recordings are compared, the KPI summary shall name in comparison.md each compared figure that got worse.
+RATIONALE: A new build that needs more CPU time or memory would go unnoticed.
+COMMENT: The terms compared figure and worse are defined in the glossary; of recordings that are not comparable, only the restart is a compared figure. A suspected leak of both recordings is worse when its growth is higher by more than the leak limit. The limits are settings. comparison.md lies in the result directory of the later recording. The Python tool compares nothing.
+
+[REQUIREMENT]
+UID: REQ-KPI-024
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-COMPARE
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Recordings that cannot be compared
+STATEMENT: If the recordings given for a comparison are not comparable, the KPI summary shall name each reason in comparison.md.
+RATIONALE: The tester would take the difference between two devices or scenarios for a fault of the build.
+COMMENT: The term comparable recordings is defined in the glossary with the reasons. No figure but a restart is judged then.
 
 [[/SECTION]]

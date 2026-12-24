@@ -1,10 +1,12 @@
 //! Acceptance tests of the configuration file.
 
 use std::cell::RefCell;
+use std::fs;
 
 use sysperf_recorder::{ConnectionError, DeviceConnection, Host};
 use tempfile::TempDir;
 
+use crate::compare_support::{AT_THE_LIMITS, compare_of, pair, table_row};
 use crate::support;
 
 use support::report::{Recording, report_of, section, verdict};
@@ -200,4 +202,57 @@ fn req_req_cfg_003_report_limits() {
     );
     let report = std::fs::read_to_string(outcome.result().join("report.md")).expect("a report");
     assert!(report.contains("add up to at least 7 s"), "{report}");
+}
+
+/// @verifies: REQ-CFG-004 -- asserts response "take the comparison limits from the configuration
+///     file"
+#[test]
+fn the_comparison_limits_come_from_the_configuration_file() {
+    let dir = TempDir::new().expect("a temporary directory");
+    let (before, after) = pair(&AT_THE_LIMITS);
+    let (first, second) = (dir.path().join("before"), dir.path().join("after"));
+    before.write(&first);
+    after.write(&second);
+    let file = dir.path().join("config.yaml");
+    let config = file.to_str().expect("UTF-8 path");
+
+    let defaults = compare_of(&first, &second, &[]);
+
+    for (key, value, row) in [
+        ("available_memory_points", 6, "Lowest available memory"),
+        ("cpu_load_points", 6, "Mean CPU load"),
+        ("disk_wait_points", 6, "Disk wait"),
+        ("swap_growth_mb", 51, "Swap growth"),
+        ("leak_growth_mb", 11, "Suspected leaks"),
+        ("program_cpu_points", 11, "Programs by CPU"),
+        ("program_memory_mb", 21, "Programs by memory"),
+        ("program_percent", 21, "Programs by memory"),
+    ] {
+        let text = format!("host:\n  connection: local\ncomparison:\n  {key}: {value}\n");
+        fs::write(&file, text).expect("writable test directory");
+
+        let changed = compare_of(&first, &second, &["-c", config]);
+
+        let result = |text: &str| {
+            let row = if row.starts_with("Programs") {
+                let rows = section(text, row);
+                let app = rows.iter().find(|line| line.starts_with("| `app` |"));
+                app.expect("a row of app").to_string()
+            } else {
+                table_row(text, row).to_owned()
+            };
+            row.ends_with("| ⚠ worse |")
+        };
+        assert!(result(&defaults), "{key}: {defaults}");
+        assert!(!result(&changed), "{key}: {changed}");
+        let limits = section(&changed, "Limits used").join("\n");
+        assert!(limits.contains(&value.to_string()), "{key}: {limits}");
+        assert!(!limits.contains("Defaults"), "{limits}");
+    }
+    assert!(
+        section(&defaults, "Limits used")
+            .join("\n")
+            .contains("Defaults"),
+        "{defaults}"
+    );
 }

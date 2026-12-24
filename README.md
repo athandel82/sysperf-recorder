@@ -9,8 +9,8 @@ For `startup` also the **DLT messages** of the device can be recorded (`--dlt`).
 After a successful recording `test` calculates the **CPU load, the memory usage, the process KPIs and the startup KPIs**; the
 command `summary` does so for an older recording. Both also draw the CPU load and the memory over time as **plots**, with
 their values as text, and write a **report** (`report.md`) that says whether the device is healthy and what to look
-at first. Nothing of the summary of the Python tool is missing but its DLT files, which hold no data,
-and a few averages and ranges in the text files of the plots.
+at first. The command `compare` says what got worse in a recording against an earlier one.
+Nothing of the summary of the Python tool is missing but its DLT files, which hold no data, and a few averages and ranges in the text files of the plots.
 
 [`examples/`](examples/README.md) shows what the reports look like, made from synthetic data.
 
@@ -165,6 +165,7 @@ exits with 1; the recording stays.
 | `host.reconnect` | ssh, adb | `true`: after a lost connection connect again for up to 300 seconds and go on with the recording; `false`: end it with an error at once | `true` |
 | `result_dir` | all | parent of the result directories, relative to the current directory; created if it is missing | `./result/` |
 | `limits.*` | report | the limits of the [report](#report) | see there |
+| `comparison.*` | compare | the limits of a [comparison](#comparing-two-recordings) | see there |
 
 A key without a value counts as left out, so `host` without one is an error; so is an empty `host.name`, `host.serial` or
 `result_dir` (`""`).
@@ -336,6 +337,7 @@ holds:
 | `report.md`, `report-*.svg` | written with them: the [report](#report) and its charts |
 | `KPI_*.txt` | after a successful recording, or written by `summary`: the [KPI files](#summary) |
 | `CpuLoad2.png`, `CpuLoad2.txt`, `Memory.png`, `Memory.txt` | written with them: the [plots](#plots) and their values |
+| `comparison.md` | written by [`compare`](#comparing-two-recordings) into the directory of the later recording |
 
 In the CSV files fields are separated by `;` (a `;` or control character inside a value is written as `_`), and all start
 with these columns:
@@ -643,6 +645,58 @@ by the CPU time of each interval, not the plain mean of the rows.
 With one sample only, both pictures are written: dots in the memory plot, empty axes in the CPU plot and a time axis of
 1 second. Without a sample in a CSV file, its plot and values are not written. If the device restarts during the
 recording (the uptime falls), the plots and their values end before that, and a note on standard error says so.
+
+## Comparing two recordings
+
+```sh
+cargo run --release -- compare result/20260102030405_BUILD_41 result/20260109030405_BUILD_42
+```
+
+`compare` takes the result directory of the earlier recording, then that of the later one, and writes `comparison.md`
+into the second (replacing an older one). It prints the path of the file and, as a note on standard error, the outcome.
+It reads the CSV files, `test.log` and `testinfo.yaml` of both, needs no device and no earlier `summary`, and changes
+nothing in the first directory. `summary` neither writes nor removes `comparison.md`. `-c config.yaml` names a
+configuration file for the limits; its sections `limits` and `comparison` are used.
+[`examples/load-after/comparison.md`](examples/load-after/comparison.md) shows what such a file looks like, made from
+synthetic data.
+
+For a pair that can be compared, record the **same scenario** for the **same time** on the **same device**, with the same
+options. The program cannot tell `fsread_stress` and `base_load` apart: the file shows both recording names, so give
+recordings names that say what they are.
+
+| Outcome | Meaning |
+|---|---|
+| ⚠ Got worse | a figure got worse beyond its limit, or only the later recording has a restart of the device |
+| ? Not comparable | the recordings differ too much; the reasons are listed |
+| ? Unclear | nothing is worse, but a recording failed or is incomplete, or CPU load, available memory or all figures of the programs are not known in both |
+| ✔ Nothing got worse | no compared figure got worse beyond its limit |
+
+Two recordings cannot be compared when only one begins with the start of the device (its first sample has an uptime of
+at most 120 seconds); only one ran `top`; only one holds process memory; the numbers of cores differ; the total memory
+differs by more than 5 %; the shorter lasted less than 90 % of the time of the longer; or no figure is known in both.
+The number of cores is calculated from the CPU counters, so cores switched on or off count as a difference. A restart
+that only the later recording has is named even then, so that a build that crashes the device is not hidden.
+
+The file holds the verdict, at most 5 findings, a table of the device's figures, the programs by memory and by CPU (all
+processes of one name added up, all `kworker/…` as `kworker`; 10 rows, but every one that is worse or was not compared), and the limits used.
+
+| Key in `comparison` | Default | Worse when |
+|---|---|---|
+| `available_memory_points` | 5 | the lowest available memory, in percent of the total, fell by at least this |
+| `cpu_load_points` | 5 | the mean CPU load, in percent of all cores, rose by at least this |
+| `disk_wait_points` | 5 | the mean `iowait`, in percent of all cores, rose by at least this |
+| `swap_growth_mb` | 50 | the growth of the used swap, last minus first sample, is higher by at least this |
+| `leak_growth_mb` | 10 | a program has a suspected leak only in the later recording, and its growth is higher by at least this; or it has one in both, and its growth is higher by more than this |
+| `program_cpu_points` | 10 | the CPU load of a program, in percent of one core, rose by at least this **and** by `program_percent` |
+| `program_memory_mb` | 20 | the mean memory of a program rose by at least this **and** by `program_percent` |
+| `program_percent` | 20 | the relative part for programs, in percent of the earlier value |
+
+Each value is a number of 0 or more. A change exactly at a limit is worse, except for a suspected leak of both
+recordings. The defaults are not yet checked on real
+devices. One recording each can differ by chance: record both again before you call a change a regression.
+
+The exit status is 0 whenever the comparison was written, whatever its outcome; a script reads the outcome from the
+note or the file.
 
 ## Exit status
 

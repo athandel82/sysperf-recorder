@@ -16,6 +16,45 @@ pub struct Configuration {
     pub result_dir: PathBuf,
     /// The limits by which the report of a recording judges the device.
     pub limits: Limits,
+    /// The limits by which a comparison judges a figure as worse.
+    pub comparison: ComparisonLimits,
+}
+
+/// From which change on a figure of a comparison counts as worse; the defaults are not yet checked
+/// on real devices.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ComparisonLimits {
+    /// The fall of the lowest available memory, in percentage points of the total.
+    pub available_memory_points: f64,
+    /// The rise of the mean CPU load, in percentage points of all cores.
+    pub cpu_load_points: f64,
+    /// The rise of the mean `iowait`, in percentage points of all cores.
+    pub disk_wait_points: f64,
+    /// How much more the used swap grows, in MB.
+    pub swap_growth_mb: f64,
+    /// How much more a program with a suspected leak grows than before, in MB.
+    pub leak_growth_mb: f64,
+    /// The rise of the CPU load of a program, in percentage points of one core.
+    pub program_cpu_points: f64,
+    /// The rise of the mean memory of a program, in MB.
+    pub program_memory_mb: f64,
+    /// The rise a program also needs, in percent of the earlier value.
+    pub program_percent: f64,
+}
+
+impl Default for ComparisonLimits {
+    fn default() -> Self {
+        Self {
+            available_memory_points: 5.0,
+            cpu_load_points: 5.0,
+            disk_wait_points: 5.0,
+            swap_growth_mb: 50.0,
+            leak_growth_mb: 10.0,
+            program_cpu_points: 10.0,
+            program_memory_mb: 20.0,
+            program_percent: 20.0,
+        }
+    }
 }
 
 /// From which value on a check of the report counts as exceeded; the defaults are not yet checked
@@ -152,6 +191,8 @@ impl Configuration {
     ///
     /// @satisfies: REQ-CFG-003 -- response "take the report limits from the configuration file" via
     ///     `LimitsSection::check`
+    /// @satisfies: REQ-CFG-004 -- response "take the comparison limits from the configuration
+    ///     file" via `ComparisonSection::check`
     /// @satisfies: REQ-CFG-001 -- response "take the connection type and the parent directory of
     ///     the results from the configuration file"
     /// @satisfies: REQ-CFG-002 -- trigger "the configuration file is missing or invalid", response
@@ -162,9 +203,9 @@ impl Configuration {
     /// [`ConfigurationError`] when the file cannot be read, is no YAML, lacks `host` or, for SSH,
     /// `host.username`, or holds an unknown key or an unsupported value, such as an empty
     /// `result_dir`, `host.name` for SSH or `host.serial` for ADB. A key without a value counts
-    /// as left out. A limit must be a finite number of 0 or more, a percent value at most 100, and
-    /// the critical memory limit at most the available one. The text names the faulty key or value
-    /// and never shows lines of the file.
+    /// as left out. A limit must be a finite number of 0 or more, a percent value of `limits` at
+    /// most 100, and the critical memory limit at most the available one. The text names the faulty
+    /// key or value and never shows lines of the file.
     pub fn load(file: &Path) -> Result<Self, ConfigurationError> {
         let failure = |cause: String| ConfigurationError {
             file: file.to_owned(),
@@ -189,10 +230,16 @@ impl Configuration {
             .unwrap_or_default()
             .check()
             .map_err(failure)?;
+        let comparison = settings
+            .comparison
+            .unwrap_or_default()
+            .check()
+            .map_err(failure)?;
         Ok(Self {
             host,
             result_dir,
             limits,
+            comparison,
         })
     }
 }
@@ -204,6 +251,7 @@ struct Settings {
     host: Option<HostSection>,
     result_dir: Option<PathBuf>,
     limits: Option<LimitsSection>,
+    comparison: Option<ComparisonSection>,
 }
 
 /// The section `limits`. Text, so that the error of a value can name its key.
@@ -226,18 +274,8 @@ impl LimitsSection {
     fn check(self) -> Result<Limits, String> {
         let default = Limits::default();
         let value = |key: &str, text: Option<String>, default: f64| {
-            let Some(text) = text else {
-                return Ok(default);
-            };
-            let number = text
-                .parse()
-                .ok()
-                .filter(|number: &f64| number.is_finite() && *number >= 0.0)
-                .ok_or_else(|| format!("limits.{key}: '{text}' is no number of 0 or more"))?;
-            if key.ends_with("_percent") && number > 100.0 {
-                return Err(format!("limits.{key}: '{text}' is above 100 %"));
-            }
-            Ok(number)
+            let highest_100 = key.ends_with("_percent");
+            number(&format!("limits.{key}"), text, default, highest_100)
         };
         let limits = Limits {
             cpu_load_percent: value(
@@ -294,6 +332,88 @@ impl LimitsSection {
         }
         Ok(limits)
     }
+}
+
+/// The section `comparison`, as `limits`.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ComparisonSection {
+    available_memory_points: Option<String>,
+    cpu_load_points: Option<String>,
+    disk_wait_points: Option<String>,
+    swap_growth_mb: Option<String>,
+    leak_growth_mb: Option<String>,
+    program_cpu_points: Option<String>,
+    program_memory_mb: Option<String>,
+    program_percent: Option<String>,
+}
+
+impl ComparisonSection {
+    /// The limits, with the default for each key left out, or why a value is invalid.
+    fn check(self) -> Result<ComparisonLimits, String> {
+        let default = ComparisonLimits::default();
+        let value = |key: &str, text: Option<String>, default: f64| {
+            number(&format!("comparison.{key}"), text, default, false)
+        };
+        Ok(ComparisonLimits {
+            available_memory_points: value(
+                "available_memory_points",
+                self.available_memory_points,
+                default.available_memory_points,
+            )?,
+            cpu_load_points: value(
+                "cpu_load_points",
+                self.cpu_load_points,
+                default.cpu_load_points,
+            )?,
+            disk_wait_points: value(
+                "disk_wait_points",
+                self.disk_wait_points,
+                default.disk_wait_points,
+            )?,
+            swap_growth_mb: value(
+                "swap_growth_mb",
+                self.swap_growth_mb,
+                default.swap_growth_mb,
+            )?,
+            leak_growth_mb: value(
+                "leak_growth_mb",
+                self.leak_growth_mb,
+                default.leak_growth_mb,
+            )?,
+            program_cpu_points: value(
+                "program_cpu_points",
+                self.program_cpu_points,
+                default.program_cpu_points,
+            )?,
+            program_memory_mb: value(
+                "program_memory_mb",
+                self.program_memory_mb,
+                default.program_memory_mb,
+            )?,
+            program_percent: value(
+                "program_percent",
+                self.program_percent,
+                default.program_percent,
+            )?,
+        })
+    }
+}
+
+/// The value of `key`, a finite number of 0 or more, or `default` for a key left out.
+fn number(key: &str, text: Option<String>, default: f64, highest_100: bool) -> Result<f64, String> {
+    let Some(text) = text else {
+        return Ok(default);
+    };
+    let number = text
+        .parse()
+        .ok()
+        .filter(|number: &f64| number.is_finite() && *number >= 0.0)
+        .ok_or_else(|| format!("{key}: '{text}' is no number of 0 or more"))?;
+    if highest_100 && number > 100.0 {
+        return Err(format!("{key}: '{text}' is above 100 %"));
+    }
+    Ok(number)
 }
 
 #[derive(Deserialize)]

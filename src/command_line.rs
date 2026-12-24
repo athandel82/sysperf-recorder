@@ -9,9 +9,9 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum, value_parser};
 
 use crate::clock::Clock;
-use crate::configuration::{Configuration, ConfigurationError, Host, Limits};
+use crate::configuration::{ComparisonLimits, Configuration, ConfigurationError, Host, Limits};
 use crate::device_connection::{ConnectionError, DeviceConnection, DltReceiver, restart};
-use crate::kpi_summary::{SummaryError, summarise};
+use crate::kpi_summary::{self, SummaryError, summarise};
 use crate::recorder::{Activity, Recorder, RecorderError, check_target};
 
 /// Connects to a device; [`crate::connect`] is the real one.
@@ -72,6 +72,16 @@ enum Command {
         /// The result directory of the recording.
         directory: PathBuf,
         /// Configuration file for the limits of the report [default: the default limits].
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
+    /// Write what got worse in a recording against an earlier one into its directory.
+    Compare {
+        /// The result directory of the earlier recording.
+        before: PathBuf,
+        /// The result directory of the later recording.
+        after: PathBuf,
+        /// Configuration file for the limits [default: the default limits].
         #[arg(short, long)]
         config: Option<PathBuf>,
     },
@@ -155,7 +165,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
                 return Err(Arguments::command().error(ErrorKind::ArgumentConflict, message));
             }
             Command::Test { scenario, file, .. } => scenario.activity(file.clone())?,
-            Command::Summary { .. } => Activity::None,
+            Command::Summary { .. } | Command::Compare { .. } => Activity::None,
         };
         Ok((arguments, activity))
     });
@@ -191,6 +201,17 @@ pub fn run(args: impl IntoIterator<Item = OsString>, mut system: System) -> u8 {
             },
             _,
         )) => summary(&directory, config.as_deref(), &mut system),
+        Ok((
+            Arguments {
+                command:
+                    Command::Compare {
+                        before,
+                        after,
+                        config,
+                    },
+            },
+            _,
+        )) => compare(&before, &after, config.as_deref(), &mut system),
         Err(usage) if usage.use_stderr() => {
             // A failed write to `err` is ignored: nothing is left to report it to.
             let _ = write!(system.err, "{}", usage.render());
@@ -219,6 +240,32 @@ fn summary(directory: &Path, config: Option<&Path>, system: &mut System) -> Resu
     };
     let files = write_summary(directory, &limits, system)?;
     print_paths(&files, system.out)
+}
+
+/// Runs the `compare` command: writes the comparison, judged by the limits of `config`, and prints
+/// its path, with the outcome as a note on standard error.
+///
+/// @satisfies: REQ-CLI-012 -- trigger "the compare command is given", response "print the path of
+///     the comparison written for the two named result directories"
+fn compare(
+    before: &Path,
+    after: &Path,
+    config: Option<&Path>,
+    system: &mut System,
+) -> Result<(), Failure> {
+    let (limits, worse) = match config {
+        Some(file) => {
+            let configuration = Configuration::load(file)?;
+            (configuration.limits, configuration.comparison)
+        }
+        None => (Limits::default(), ComparisonLimits::default()),
+    };
+    let comparison = kpi_summary::compare(before, after, &limits, &worse)?;
+    for note in &comparison.notes {
+        // A failed write is ignored: the note is no reason to lose the comparison.
+        let _ = writeln!(system.err, "note: {note}");
+    }
+    print_paths(&comparison.files, system.out)
 }
 
 /// Why a command failed.

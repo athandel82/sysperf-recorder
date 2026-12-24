@@ -1,6 +1,7 @@
 //! The report of a recording as data: what it says, without how a file format lays it out.
 
 mod charts;
+pub(super) mod comparison;
 mod details;
 mod health;
 pub(super) mod markdown;
@@ -9,13 +10,10 @@ mod top_output;
 
 pub(super) use charts::Chart;
 
-use super::cpu::CpuRow;
-use super::memory::MemoryRow;
-use super::process_memory::LibraryRow;
-use super::processes::ProcessRow;
+use super::recording::Recording;
 use super::{Ending, ending, message};
 use crate::configuration::Limits;
-use health::{Figures, Verdict};
+use health::Figures;
 
 /// The names of the files of all charts.
 pub(super) const CHART_FILES: [&str; 4] = [
@@ -30,14 +28,8 @@ const LISTED_FINDINGS: usize = 5;
 
 /// What a report is made from.
 pub(super) struct Input<'r> {
-    pub(super) cpu: &'r [CpuRow],
-    pub(super) memory: &'r [MemoryRow],
-    pub(super) processes: &'r [ProcessRow],
-    pub(super) libraries: &'r [LibraryRow],
+    pub(super) recording: &'r Recording,
     pub(super) limits: &'r Limits,
-    /// The content of `test.log`.
-    pub(super) log: &'r str,
-    pub(super) baseline: Option<String>,
     /// The content of `top.txt`, empty when it cannot be read; `None` without one.
     pub(super) top: Option<&'r str>,
     /// The names of the `KPI_StartupTop` files written.
@@ -93,15 +85,18 @@ pub(super) struct Finding {
     pub(super) evidence: Text,
 }
 
-/// The report of a recording.
+/// The report of a recording, or the comparison of two.
 pub(super) struct Report {
     pub(super) title: Text,
-    pub(super) meta: Text,
-    pub(super) verdict: Verdict,
+    pub(super) meta: Block,
+    /// The symbol and words of the verdict.
+    pub(super) verdict: &'static str,
     pub(super) sentence: Text,
     pub(super) findings: Vec<Finding>,
-    /// The number of findings that are not listed.
-    pub(super) more_findings: usize,
+    /// The line about the findings that are not listed.
+    pub(super) more: Option<Text>,
+    /// Blocks below the findings, without a heading.
+    pub(super) below: Vec<Block>,
     pub(super) charts: Vec<Chart>,
     /// Each with its heading; the first is `Details`.
     pub(super) sections: Vec<(Text, Vec<Block>)>,
@@ -109,12 +104,7 @@ pub(super) struct Report {
 
 /// The report of a recording.
 pub(super) fn build(input: &Input) -> Report {
-    let figures = Figures::of(input);
-    let name = input
-        .log
-        .lines()
-        .find_map(|line| message(line).strip_prefix("Recording: "))
-        .unwrap_or_default();
+    let figures = Figures::of(input.recording, input.limits);
     let verdict = health::verdict(&figures);
     let mut findings = health::findings(&figures);
     let more_findings = findings.len().saturating_sub(LISTED_FINDINGS);
@@ -122,25 +112,34 @@ pub(super) fn build(input: &Input) -> Report {
     let charts = charts::draw(&figures);
     let sections = details::sections(input, &figures, &charts);
     Report {
-        title: Text::device(name),
-        meta: meta(input, &figures),
-        verdict,
+        title: Text::device(name(&input.recording.log)),
+        meta: Block::Paragraph(meta(input.recording, &figures)),
+        verdict: verdict.label(),
         sentence: health::sentence(&figures),
         findings,
-        more_findings,
+        more: (more_findings > 0)
+            .then(|| Text::plain(format!("{more_findings} more: see Health."))),
+        below: Vec::new(),
         charts,
         sections,
     }
 }
 
-/// The line about the recording below the title; what is unknown is left out.
-fn meta(input: &Input, figures: &Figures) -> Text {
+/// The recording name in `test.log`.
+fn name(log: &str) -> &str {
+    log.lines()
+        .find_map(|line| message(line).strip_prefix("Recording: "))
+        .unwrap_or_default()
+}
+
+/// The line about a recording below the title; what is unknown is left out.
+fn meta(recording: &Recording, figures: &Figures) -> Text {
     let mut items = Vec::new();
-    if let Some(baseline) = &input.baseline {
+    if let Some(baseline) = &recording.baseline {
         items.push(Text::plain("Baseline ").then_device(baseline));
     }
     // Date and time of the first line of the log.
-    let mut fields = input.log.split_whitespace();
+    let mut fields = recording.log.split_whitespace();
     if let Some((date, time)) = fields.next().zip(fields.next()) {
         items.push(Text::plain("start ").then_device(format!("{date} {time}")));
     }

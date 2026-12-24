@@ -1,21 +1,18 @@
 //! A report as Markdown.
 
-use super::health::Verdict;
 use super::{Block, Part, Report, Text};
 
-/// The content of `report.md`.
+/// The content of `report.md` or `comparison.md`.
 pub(in super::super) fn render(report: &Report) -> String {
     let mut blocks = vec![
         format!("# {}", text(&report.title, false)),
-        text(&report.meta, false),
+        block(&report.meta),
     ];
-    let verdict = match report.verdict {
-        Verdict::Healthy => "✔ Healthy",
-        Verdict::NeedsAttention => "⚠ Needs attention",
-        Verdict::Unhealthy => "✖ Unhealthy",
-        Verdict::Unclear => "? Unclear",
-    };
-    blocks.push(format!("**{verdict}** — {}", text(&report.sentence, false)));
+    blocks.push(format!(
+        "**{}** — {}",
+        report.verdict,
+        text(&report.sentence, false)
+    ));
     let findings: Vec<String> = report
         .findings
         .iter()
@@ -31,9 +28,8 @@ pub(in super::super) fn render(report: &Report) -> String {
     if !findings.is_empty() {
         blocks.push(findings.join("\n"));
     }
-    if report.more_findings > 0 {
-        blocks.push(format!("{} more: see Health.", report.more_findings));
-    }
+    blocks.extend(report.more.iter().map(|line| text(line, false)));
+    blocks.extend(report.below.iter().map(block));
     blocks.extend(
         report
             .charts

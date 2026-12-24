@@ -1,4 +1,4 @@
-//! The reports in `examples/` against what `summary` writes now from their recordings: the file names
+//! The reports and the comparison in `examples/` against what `summary` and `compare` write now from their recordings: the file names
 //! and the text files (`report.md` and its
 //! charts among them), so that these cannot go stale. The content of the pictures is not compared, so a
 //! changed drawing leaves them stale until they are made again. It carries no requirement link.
@@ -9,6 +9,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
+use crate::compare_support::compare_of;
 use crate::support;
 
 use support::kpi::summary;
@@ -35,19 +36,29 @@ fn names(directory: &Path) -> BTreeSet<String> {
 
 #[test]
 fn the_examples_are_what_summary_writes_from_their_recordings() {
-    for example in ["load", "startup"] {
-        let committed = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("examples")
-            .join(example);
-        let copy = TempDir::new().expect("a temporary directory");
+    // Each with the example it is compared with.
+    for (example, earlier) in [
+        ("load", None),
+        ("startup", None),
+        ("load-after", Some("load")),
+    ] {
+        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+        let committed = examples.join(example);
+        let dir = TempDir::new().expect("a temporary directory");
+        // The comparison shows the name of the directory.
+        let copy = dir.path().join(example);
+        fs::create_dir(&copy).expect("own directory");
         for name in RECORDING {
-            fs::copy(committed.join(name), copy.path().join(name)).expect("a recording file");
+            fs::copy(committed.join(name), copy.join(name)).expect("a recording file");
         }
 
-        let (code, _, err) = summary(copy.path());
+        let (code, _, err) = summary(&copy);
 
         assert_eq!((code, err.as_str()), (0, ""), "{example}");
-        assert_eq!(names(copy.path()), names(&committed), "{example}");
+        if let Some(earlier) = earlier {
+            compare_of(&examples.join(earlier), &copy, &[]);
+        }
+        assert_eq!(names(&copy), names(&committed), "{example}");
         // Pictures are not compared: their values are in the text file written with each.
         for name in names(&committed).iter().filter(|name| {
             [".txt", ".md", ".svg"]
@@ -55,7 +66,7 @@ fn the_examples_are_what_summary_writes_from_their_recordings() {
                 .any(|end| name.ends_with(end))
         }) {
             let read = |directory: &Path| fs::read_to_string(directory.join(name)).expect("text");
-            assert_eq!(read(copy.path()), read(&committed), "{example}/{name}");
+            assert_eq!(read(&copy), read(&committed), "{example}/{name}");
         }
     }
 }

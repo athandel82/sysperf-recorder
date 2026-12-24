@@ -50,7 +50,7 @@ Purpose: the one place where a tester's input and the program's errors meet the 
 Used by: testers and test automation, through the sysperf-recorder program.
 
 Main features:
-- Commands: running a scenario and summarising it, summarising an older recording.
+- Commands: running a scenario and summarising it, summarising an older recording, comparing two recordings.
 - Messages: where the result is and why a command failed.
 
 Terms: see the glossary.
@@ -139,6 +139,17 @@ TITLE: Scenario startup
 STATEMENT: When the scenario startup is given for an SSH or ADB device, the command line shall restart the device before the recording.
 RATIONALE: The tester could not see what the device does while it starts.
 COMMENT: The recording starts as soon as the device answers. Its snapshot in Test_Start holds no process memory, because reading it would slow the startup.
+
+[REQUIREMENT]
+UID: REQ-CLI-012
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-COMPARE
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Comparison of two recordings
+STATEMENT: When the compare command is given, the command line shall print the path of the comparison written for the two named result directories.
+RATIONALE: The tester would have to search for the file in two directories.
+COMMENT: First the earlier recording, then the later one. -c/--config names a configuration file for the limits. A note on standard error gives the outcome. The exit code is 0 whatever the outcome.
 
 [[/SECTION]]
 

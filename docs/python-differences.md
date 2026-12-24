@@ -8,6 +8,7 @@ whole Python tool: its commands `test`, `summary`, `list` and `capture`, the fiv
 | There is no Python library: no `import perf` with functions such as `init`, `execute_command`, `record_marker` or `get_file` | scripts run the program instead. Markers, device commands and file transfers of their own during a recording are not possible |
 | The scenarios are built in and started only with `test` | each has the phases that the KPI files expect; Python can also run `base_load` and `short` as scripts, with other default names (`BASELOAD_IDLE`, `BASE_LOAD_SHORT_TEST`), and its `test` runs any script added beside them |
 | The commands `list` and `capture` are not offered | `test --help` lists the scenarios; in Python `capture` only says that it is not implemented |
+| `compare` says what got worse in a recording against an earlier one | Python compares nothing |
 | `--version` prints the version | Python writes its version only to `test.log` |
 | The machine the program runs on can be recorded (`host.connection: local`) | recording it needs no network login |
 | `host.connection` accepts `ssh`, `adb` and `local` | `local` is new; any other value is refused, as in Python |

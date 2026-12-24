@@ -1,0 +1,7 @@
+2026-12-23 09:30:00 INFO     sysperf-recorder 0.1.0
+2026-12-23 09:30:00 INFO     Recording: BASE_LOAD_NEW_BUILD
+2026-12-23 09:30:00 INFO     Device: root@synthetic-device
+2026-12-23 09:30:00 INFO     Marker: Test_Start
+2026-12-23 09:30:00 INFO     Marker: Test_Main
+2026-12-23 09:40:00 INFO     Marker: Test_End
+2026-12-23 09:40:00 INFO     Recording ended
