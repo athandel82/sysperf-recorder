@@ -68,8 +68,13 @@ impl Program {
     }
 
     /// Waits for the program to end.
-    pub fn end(mut self) -> Output {
-        until("the program ends", || {
+    pub fn end(self) -> Output {
+        self.end_within(LIMIT)
+    }
+
+    /// Waits for the program to end, at most `limit`.
+    pub fn end_within(mut self, limit: Duration) -> Output {
+        until_within("the program ends", limit, || {
             let child = self.0.as_mut().expect("a running program");
             child.try_wait().expect("a child").is_some()
         });
@@ -93,10 +98,14 @@ impl Drop for Program {
 /// # Panics
 ///
 /// When that takes longer than 30 seconds.
-pub fn until(what: &str, mut done: impl FnMut() -> bool) {
+pub fn until(what: &str, done: impl FnMut() -> bool) {
+    until_within(what, LIMIT, done);
+}
+
+fn until_within(what: &str, limit: Duration, mut done: impl FnMut() -> bool) {
     let start = Instant::now();
     while !done() {
-        assert!(start.elapsed() < LIMIT, "not in time: {what}");
+        assert!(start.elapsed() < limit, "not in time: {what}");
         thread::sleep(Duration::from_millis(10));
     }
 }

@@ -4,7 +4,10 @@
 
 Unit, component, property, integration, acceptance and end-to-end tests exist. Acceptance tests carry a requirement link
 and lie in `tests/acceptance/`; unlinked edge cases of the same entry point stay beside them. The integration tests in
-`tests/integration/` run whole recordings: `parity_system.rs` checks one against the Python tool's file names and column
+`tests/integration/` run whole recordings: `simulator_e2e.rs` runs the built program with each scenario against a
+simulated device in a process of its own, over SSH, and compares the rows and KPI files with the load that device
+simulates, also across a restart, a lost connection and an unexpected restart; despite its name it is an integration
+test, run by default, because the device is a fake; `parity_system.rs` checks one against the Python tool's file names and column
 names, with a new and an old kernel; `scenarios_system.rs` runs the built program with each scenario over a local, an
 SSH and an ADB connection; `kpi_system.rs` compares every line of every KPI file of two recordings, with a new kernel on
 4 cores and an old one on 2, with values calculated by hand; `robustness_system.rs` checks that a failed or interrupted
@@ -32,7 +35,8 @@ with its first test; planned folders are named relative to `tests/`.
 In `component/`, `property/` and `e2e/` the folder is one Cargo test target through its `main.rs`. The acceptance
 tests are one target, `tests/acceptance.rs`, except `ssh_security_system`, which like each integration file has a
 target of its name, `tests/<name>.rs`. These
-root files only name the modules: a new file needs its line there, or it never runs. They lie beside `tests/support/`,
+root files only name the modules (that of `simulator_e2e` also the fakes only it uses): a new file needs its line there,
+or it never runs. They lie beside `tests/support/`,
 which holds the shared fakes, and include it by one path, so that coverage does not count the support code once more.
 
 A property test states a rule that holds for every text and tries it on generated ones. Its seed is fixed, so every run
@@ -45,6 +49,7 @@ tries the same texts, and it writes no regression file: a text that once failed 
 | Standard output and error | `System::out`, `System::err` passed to `run` | a `Vec<u8>` in the test |
 | Device | `System::connect` (`Connect`), giving a `DeviceConnection` | `FakeDevice` in `tests/support/mod.rs`; `device_output` there answers as a healthy device and panics on a command the program is not known to run |
 | SSH host | its address in the configuration, and `ConnectOptions` passed to `connect` (SSH files, time limits) | `SshServer` in `tests/support/ssh_server.rs`, in the test process on a free port of `127.0.0.1` |
+| Simulated device (SSH host with changing load) | its address in the configuration | `SimulatedDevice` in `tests/support/simulator.rs`, a process of its own; its model, pure functions of the uptime, in `tests/support/device_model.rs`. It runs each command text with `sh` on a tree of the model's files: a command that names an absolute path outside the tree, other than `/dev/null`, or `..` is refused and not run, as are other constructs that could leave it; `PATH` holds only fakes and wrappers of the few real programs the commands need. This checks the text and is no sandbox. In `simulator_e2e.rs` the built program runs with failing `reboot`, `sync`, `tee`, `dd` and `top` first in its `PATH`, so that a fault that ran device commands here would not restart this machine or drop its page cache |
 | ADB device (the `adb` program) | `ConnectOptions::adb`, passed to `connect` | `fake_adb` in `tests/support/adb.rs`: a shell script that notes its arguments and by default runs the device command with `sh` |
 | Programs of the device, for the built program | `PATH` and `HOME` of the program | scripts that `tests/integration/scenarios_system.rs` writes with `fake_program` and puts first in `PATH`: `cat` (answers the uptime), `reboot`, `top`, `sync`, `tee`, `dd`, `fake_adb` and, with `--dlt`, `fake_dlt`; over SSH, that file's `ssh_server` answers each command with what `sh` gives with that `PATH`. No test runs a real `reboot` or drops the page cache |
 | DLT daemon (the `dlt-receive` program) | `System::dlt`, and `ConnectOptions::dlt_receive` passed to `dlt_receiver` | `fake_dlt` in `tests/support/dlt.rs`: a shell script that notes its arguments and then runs the body of the test |
@@ -62,15 +67,19 @@ trait, passed in by the caller, with its fake in `tests/support/`.
 | component, property | 1 s | (shared) |
 | integration, acceptance | 5 s | (shared) |
 
-The budgets are proposals; nothing enforces them yet.
+The budgets are proposals; nothing enforces them yet. Exception: the budget of a test of `simulator_e2e.rs` is 30
+seconds, as the program records in real time; the tests run side by side. That is a budget, not a time limit: a test
+there waits up to 120 seconds for the program to end.
 
 ## Waiting and time
 
 - A test never depends on a fixed time to pass: it waits for a condition, such as a file, a row or a call of a fake.
   A fixed pause is allowed only before an interrupt, so that the work under test has begun: the test also passes when
   the interrupt comes earlier, and the pause is far shorter than any time limit the test checks.
-- A time limit that is not the behaviour under test is generous: 30 seconds in `tests/support/program.rs`.
+- A time limit that is not the behaviour under test is generous: 30 seconds in `tests/support/program.rs`, 120 seconds
+  for the program's end in `simulator_e2e.rs`.
 - A test on real time checks a lower limit; an upper one only where the time is the behaviour under test.
+- A test in real time compares with the uptimes the simulated device logged, never with planned sample times.
 - A test that acts while the program runs holds the program at that point, for example in a device command, instead of
   checking afterwards that it was in time.
 

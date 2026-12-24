@@ -81,6 +81,8 @@ pub struct Setup {
     pub public_key: Option<PublicKey>,
     pub reply: Answer,
     pub fault: Option<Fault>,
+    /// While false, an accepted connection is dropped. The port stays bound.
+    pub available: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 impl Default for Setup {
@@ -92,6 +94,7 @@ impl Default for Setup {
             public_key: None,
             reply: Box::new(|command, _| Reply::healthy(command)),
             fault: None,
+            available: Box::new(|| true),
         }
     }
 }
@@ -241,6 +244,9 @@ async fn serve(listener: TcpListener, setup: Arc<Setup>, log: Arc<Mutex<Log>>) {
         ..server::Config::default()
     });
     while let Ok((stream, _)) = listener.accept().await {
+        if !(setup.available)() {
+            continue;
+        }
         let session = Client {
             setup: Arc::clone(&setup),
             log: Arc::clone(&log),
