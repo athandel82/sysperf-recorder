@@ -33,6 +33,7 @@ Baseline `synthetic-1.0` · start `2026-12-22 09:30:00` · 600 s · 4 cores
 
 | Check | Figure | Limit | Result |
 |---|---|---|---|
+| Restart | none | none allowed | ✔ ok |
 | CPU load high | 48 s at or above 80 % | at least 30 s | ⚠ exceeded |
 | Memory short | lowest available 41.4 % | below 20 % (Unhealthy below 5 %) | ✔ ok |
 | Swap grows | +127.0 MB | at least 50 MB | ⚠ exceeded |

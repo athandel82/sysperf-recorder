@@ -31,8 +31,9 @@
 | busiest output of top | the output of `top` in `top.txt` whose second list shows the lowest idle share; without an idle share, the last output with a second list |
 | report chart | one of: CPU load over time, available memory over time, load of the processes, resident memory of the processes over time |
 | report limit | a value of the section `limits` from which on a check of the report counts as exceeded |
-| verdict | `Unhealthy`: the lowest available memory is below the critical limit; else `Needs attention`: another report limit is exceeded; else `Unclear`: the recording failed or is incomplete, or CPU load or available memory could not be checked; else `Healthy` |
-| finding | an exceeded report limit, a failed or incomplete recording, or the processes that use the most CPU time. Order of urgency: critical memory, failed or incomplete recording, short memory, suspected leaks (highest growth first), high CPU load, disk wait, swap, processes with the most CPU time |
+| verdict | `Unhealthy`: the lowest available memory is below the critical limit; else `Needs attention`: another report limit is exceeded, or the device restarted during the recording; else `Unclear`: the recording failed or is incomplete, or CPU load or available memory could not be checked; else `Healthy` |
+| restart during a recording | the uptime falls from one sample to the next in a CSV file, or the recording failed because the device had restarted while the connection was lost |
+| finding | an exceeded report limit, a restart during the recording, a failed or incomplete recording, or the processes that use the most CPU time. Order of urgency: critical memory, restart, failed or incomplete recording, short memory, suspected leaks (highest growth first), high CPU load, disk wait, swap, processes with the most CPU time |
 | suspected leak | a process whose resident memory rises as often, as much and as fast as the leak limits say, counted over at least 10 process samples from 120 seconds of uptime on |
 | memory growth | resident memory (`rss`) of a process in its last process sample minus that in its first |
 | CPU load | 100 % minus the idle share, for the time between two CPU samples; waiting for the disk (`iowait`) counts as load |

@@ -9,6 +9,7 @@ use super::super::process_memory::{Content, changes};
 use super::super::processes::{Process, ProcessRow};
 use super::super::recording::Recording;
 use super::super::timeline::before_restart;
+use super::super::{Ending, ending};
 use super::{Finding, Text, failure};
 use crate::configuration::Limits;
 
@@ -20,6 +21,13 @@ pub(super) const LEAK_SAMPLES: usize = 10;
 
 /// The most suspected leaks with a finding of their own.
 const LEAK_FINDINGS: usize = 2;
+
+/// The most processes that the finding about short memory names.
+const NAMED_PROCESSES: usize = 3;
+
+/// The failure that `recorder` writes into the log when the device restarted: the usual sign of a
+/// restart, as the connection is lost with the device and no later sample shows it.
+const RESTART_FAILURE: &str = "the device restarted while the connection was lost";
 
 /// Whether `value` is at or above `limit`, with a tolerance: exactly the limit can come out a
 /// little below it as a float.
@@ -136,7 +144,11 @@ pub(super) struct Figures<'r> {
     pub(super) with_swap: BTreeMap<Process, f64>,
     /// The growth of the heap between the snapshots, in MB.
     pub(super) heap: BTreeMap<Process, f64>,
-    pub(super) restarted: bool,
+    /// The seconds from the first sample to the last one before a restart of the device; `None`
+    /// without a sign of one.
+    pub(super) restart: Option<f64>,
+    /// Whether the log names the restart as the cause of the failure.
+    restart_in_log: bool,
     /// `None` for a success; else the cause, `None` when the log does not say how it ended.
     pub(super) failure: Option<Option<String>>,
 }
@@ -163,6 +175,20 @@ impl<'r> Figures<'r> {
             processes.last().map(|row| row.uptime),
         ];
         let duration = lasts.into_iter().flatten().reduce(f64::max);
+        // Only of the files whose uptime falls.
+        let fallen = [
+            (cpu_kept < recording.cpu.len(), lasts[0]),
+            (memory_kept < recording.memory.len(), lasts[1]),
+            (process_kept < recording.processes.len(), lasts[2]),
+        ]
+        .into_iter()
+        .filter_map(|(falls, last)| last.filter(|_| falls))
+        .reduce(f64::min);
+        let restart_in_log =
+            matches!(ending(&recording.log), Ending::Failed(cause) if cause == RESTART_FAILURE);
+        let restart = fallen
+            .or_else(|| duration.filter(|_| restart_in_log))
+            .map(|last| last - start);
 
         let snapshots: HashSet<_> = processes.iter().map(|row| &row.snapshot).collect();
         let libraries_kept = recording
@@ -271,11 +297,47 @@ impl<'r> Figures<'r> {
             leaks,
             with_swap,
             heap,
-            restarted: cpu_kept < recording.cpu.len()
-                || memory_kept < recording.memory.len()
-                || process_kept < recording.processes.len(),
+            restart,
+            restart_in_log,
             failure: failure(&recording.log),
         }
+    }
+
+    /// The failure to report beside a restart: none when it is that restart.
+    pub(super) fn other_failure(&self) -> Option<&Option<String>> {
+        self.failure.as_ref().filter(|_| !self.restart_in_log)
+    }
+
+    /// The largest processes, highest first, of the last process sample with a readable `rss` at or
+    /// before `time`, else of the first one with it; with the time of that sample. A later one can
+    /// miss a process that was ended for lack of memory.
+    fn largest(&self, time: f64) -> Option<(f64, Vec<(f64, &Course)>)> {
+        let times = || {
+            self.courses
+                .iter()
+                .flat_map(|course| &course.samples)
+                .filter(|sample| sample.rss.is_some())
+                .map(|sample| sample.time)
+        };
+        let at = times()
+            .filter(|&sample| reaches(time, sample))
+            .reduce(f64::max)
+            .or_else(|| times().reduce(f64::min))?;
+        let mut largest: Vec<(f64, &Course)> = self
+            .courses
+            .iter()
+            .filter_map(|course| {
+                let sample = course
+                    .samples
+                    .iter()
+                    .find(|sample| sample.time.total_cmp(&at).is_eq())?;
+                Some((sample.rss?, course))
+            })
+            .collect();
+        // Stable: equal ones stay in the order of their IDs.
+        largest.sort_by(|one, other| other.0.total_cmp(&one.0));
+        largest.truncate(NAMED_PROCESSES);
+        Some((at, largest))
     }
 
     fn critical(&self) -> bool {
@@ -446,10 +508,11 @@ fn swap(rows: &[super::super::memory::MemoryRow], start: f64) -> Swap {
 pub(super) fn verdict(figures: &Figures) -> Verdict {
     if figures.critical() {
         Verdict::Unhealthy
-    } else if figures
-        .checks()
-        .iter()
-        .any(|&(_, exceeded)| exceeded == Some(true))
+    } else if figures.restart.is_some()
+        || figures
+            .checks()
+            .iter()
+            .any(|&(_, exceeded)| exceeded == Some(true))
     {
         Verdict::NeedsAttention
     } else if figures.failure.is_some() || figures.cpu.is_none() || figures.memory.is_none() {
@@ -462,7 +525,10 @@ pub(super) fn verdict(figures: &Figures) -> Verdict {
 /// The words beside the verdict.
 pub(super) fn sentence(figures: &Figures) -> Text {
     let mut words = Vec::new();
-    match &figures.failure {
+    if figures.restart.is_some() {
+        words.push("The device restarted during the recording.".to_owned());
+    }
+    match figures.other_failure() {
         Some(Some(_)) => words.push("The recording failed.".to_owned()),
         Some(None) => words.push("The recording is incomplete.".to_owned()),
         None => {}
@@ -520,20 +586,23 @@ pub(super) fn findings(figures: &Figures) -> Vec<Finding> {
         .memory
         .as_ref()
         .filter(|m| is_below(m.percent, limits.memory_available_percent))
-        .map(|memory| Finding {
-            title: Text::plain(format!("Available memory fell to {:.1} %", memory.percent)),
-            evidence: Text::plain(format!(
-                "{:.1} MB of {:.1} MB at {:.0} s. Next: see which process holds the most.",
-                memory.mb, memory.total_mb, memory.time
-            )),
-        });
+        .map(|memory| memory_finding(figures, memory));
     let (critical, short) = if figures.critical() {
         (memory, None)
     } else {
         (None, memory)
     };
     findings.extend(critical);
-    match &figures.failure {
+    if let Some(time) = figures.restart {
+        findings.push(Finding {
+            title: Text::plain("The device restarted during the recording"),
+            evidence: Text::plain(format!(
+                "Last sample before it at {time:.0} s; only what came before counts. Next: look \
+                 for the cause in the log of the device."
+            )),
+        });
+    }
+    match figures.other_failure() {
         Some(Some(cause)) => findings.push(Finding {
             title: Text::plain("The recording failed"),
             evidence: Text::device(cause).then(". Next: see what is missing below."),
@@ -622,6 +691,37 @@ pub(super) fn findings(figures: &Figures) -> Vec<Finding> {
     }
     findings.extend(busiest_finding(figures));
     findings
+}
+
+fn memory_finding(figures: &Figures, memory: &MemoryFigures) -> Finding {
+    let mut evidence = Text::plain(format!(
+        "{:.1} MB of {:.1} MB at {:.0} s. ",
+        memory.mb, memory.total_mb, memory.time
+    ));
+    if let Some((time, largest)) = figures.largest(memory.time) {
+        let (noun, them) = if largest.len() == 1 {
+            ("process", "it")
+        } else {
+            ("processes", "them")
+        };
+        evidence = evidence.then(format!("Largest {noun} at {time:.0} s: "));
+        for (i, (mb, course)) in largest.into_iter().enumerate() {
+            if i > 0 {
+                evidence = evidence.then(", ");
+            }
+            evidence = evidence
+                .then_device(&course.name)
+                .then(format!(" {mb:.1} MB"));
+        }
+        evidence = evidence.then(format!(". Next: start with {them}."));
+    } else {
+        evidence =
+            evidence.then("Which process held the most is not known, see Not in this report.");
+    }
+    Finding {
+        title: Text::plain(format!("Available memory fell to {:.1} %", memory.percent)),
+        evidence,
+    }
 }
 
 fn leak_finding(figures: &Figures, leak: &Leak) -> Finding {

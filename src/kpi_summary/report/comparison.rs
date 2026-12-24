@@ -212,13 +212,27 @@ impl Measure {
 }
 
 fn restart(before: &Side, after: &Side) -> DeviceFigure {
-    let (before, after) = (before.figures.restarted, after.figures.restarted);
+    // As in the report: a recording that did not end well may have missed a restart.
+    let seen = |side: &Side| match (&side.figures.restart, &side.figures.failure) {
+        (Some(_), _) => Some(true),
+        (None, Some(_)) => None,
+        (None, None) => Some(false),
+    };
+    let (before, after) = (seen(before), seen(after));
     let judgement = match (before, after) {
-        (false, true) => Judgement::Worse,
-        (true, false) => Judgement::Better,
+        (Some(false) | None, Some(true)) => Judgement::Worse,
+        (Some(true), Some(false)) => Judgement::Better,
+        (None, _) | (_, None) => Judgement::NotCompared,
         _ => Judgement::Same,
     };
-    let value = |restarted| if restarted { "yes" } else { "no" }.to_owned();
+    let value = |restarted| {
+        match restarted {
+            Some(true) => "yes",
+            Some(false) => "no",
+            None => MISSING,
+        }
+        .to_owned()
+    };
     DeviceFigure {
         name: "Restart of the device",
         short: Some("restart"),
@@ -230,7 +244,7 @@ fn restart(before: &Side, after: &Side) -> DeviceFigure {
         finding: (judgement == Judgement::Worse).then(|| Finding {
             title: Text::plain("The device restarted during the recording"),
             evidence: Text::plain(
-                "It did not before. Next: look for the cause in the log of the device.",
+                "None is seen before. Next: look for the cause in the log of the device.",
             ),
         }),
     }
@@ -620,17 +634,17 @@ fn reasons(before: &Side, after: &Side, any_figure: bool) -> Vec<String> {
     reasons
 }
 
-/// What the recordings themselves say about how far they can be trusted, never with a cause: it
-/// can hold text of the device.
+/// What the recordings themselves say about how far they can be trusted. The cause of a failure is
+/// left out, as it can hold text of the device.
 fn endings(sides: [&Side; 2]) -> Vec<String> {
     let mut sentences = Vec::new();
     for (which, side) in ["Before", "After"].into_iter().zip(sides) {
-        match &side.figures.failure {
+        match side.figures.other_failure() {
             Some(Some(_)) => sentences.push(format!("{which}: the recording failed.")),
             Some(None) => sentences.push(format!("{which}: the recording is incomplete.")),
             None => {}
         }
-        if side.figures.restarted {
+        if side.figures.restart.is_some() {
             sentences.push(format!(
                 "{which}: the device restarted, only what came before it counts."
             ));
@@ -639,9 +653,12 @@ fn endings(sides: [&Side; 2]) -> Vec<String> {
     sentences
 }
 
-/// The names of the figures that could not be compared.
+/// The names of the figures that could not be compared; not the restart, as `endings` names the
+/// failure that hides it.
 fn not_compared(figures: &[DeviceFigure], memory: bool, cpu: bool) -> Vec<&'static str> {
-    let unknown = |figure: &&DeviceFigure| figure.judgement == Judgement::NotCompared;
+    let unknown = |figure: &&DeviceFigure| {
+        figure.judgement == Judgement::NotCompared && figure.short != Some("restart")
+    };
     let mut names: Vec<&str> = figures
         .iter()
         .filter(unknown)
@@ -776,7 +793,7 @@ pub(in super::super) fn build(
             .any(|figure| figure.judgement != Judgement::NotCompared);
     let reasons = reasons(&before, &after, any_figure);
     let comparable = reasons.is_empty();
-    let restarted = !before.figures.restarted && after.figures.restarted;
+    let restarted = before.figures.restart.is_none() && after.figures.restart.is_some();
 
     // Of recordings that are not comparable, only the restart is a compared figure.
     let listed = |figure: &&DeviceFigure| comparable || figure.short == Some("restart");

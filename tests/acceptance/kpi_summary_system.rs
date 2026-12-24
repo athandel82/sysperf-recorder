@@ -1604,7 +1604,7 @@ fn an_interval_under_a_second_gives_no_note() {
 #[test]
 fn req_req_kpi_017_verdict() {
     // Given: all below the limits; load 80 % for exactly 30 s; 4 % of the memory available; a
-    // failed recording without an exceeded limit
+    // failed recording without an exceeded limit; a restart of the device without one
     let healthy = Recording::idle(20);
     let mut busy = Recording::idle(20);
     // Intervals of 4 s, then one of 2 s: 30 s in all
@@ -1619,12 +1619,17 @@ fn req_req_kpi_017_verdict() {
     full.system[5].available = 40_000;
     let mut failed = Recording::idle(20);
     failed.log = vec!["ERROR    Recording failed: connection lost".to_owned()];
+    let mut restarted = Recording::idle(20);
+    let mut after = restarted.system[0];
+    after.uptime = 10.0;
+    restarted.system.push(after);
 
     for (case, recording, expected) in [
         ("healthy", healthy, "**✔ Healthy**"),
         ("load", busy, "**⚠ Needs attention**"),
         ("memory", full, "**✖ Unhealthy**"),
         ("failed", failed, "**? Unclear**"),
+        ("restart", restarted, "**⚠ Needs attention**"),
     ] {
         // When: it is summarised
         let dir = TempDir::new().expect("temporary directory");

@@ -190,7 +190,7 @@ fn missing(figures: &Figures, charts: &[Chart], top: Option<Unusable>) -> Vec<Te
             );
         }
     }
-    if figures.restarted {
+    if figures.restart.is_some() {
         add(
             "what came after a restart",
             "the device restarted during the recording",
@@ -217,60 +217,72 @@ fn processes(count: usize) -> String {
     format!("{count} {noun}")
 }
 
+/// The row of `Health` about a restart, which has no limit to set.
+fn restart_row(figures: &Figures) -> Vec<Text> {
+    // A recording that did not end well may have missed a restart.
+    let (figure, result) = if figures.restart.is_some() {
+        ("restarted", "⚠ restarted")
+    } else if figures.failure.is_some() {
+        (MISSING, "– not checked")
+    } else {
+        ("none", "✔ ok")
+    };
+    row(["Restart", figure, "none allowed", result].map(str::to_owned))
+}
+
 fn health(figures: &Figures) -> Block {
     let limits = figures.limits;
-    let rows = figures
-        .checks()
-        .into_iter()
-        .map(|(check, exceeded)| {
-            let figure = match check {
-                Check::CpuLoad => figures.cpu.as_ref().map(|cpu| {
-                    format!(
-                        "{:.0} s at or above {} %",
-                        cpu.high_seconds, limits.cpu_load_percent
-                    )
-                }),
-                Check::Memory => figures
-                    .memory
-                    .as_ref()
-                    .map(|m| format!("lowest available {:.1} %", m.percent)),
-                Check::Swap => match figures.swap {
-                    Swap::None => Some("no swap".to_owned()),
-                    _ => figures.swap.growth().map(|mb| format!("{mb:+.1} MB")),
-                },
-                Check::DiskWait => figures
-                    .cpu
-                    .as_ref()
-                    .map(|cpu| format!("mean {:.1} %", cpu.iowait)),
-                Check::Leak => figures.leaks_judged.then(|| processes(figures.leaks.len())),
-            };
-            let limit = match check {
-                Check::CpuLoad => format!("at least {} s", limits.cpu_load_seconds),
-                Check::Memory => format!(
-                    "below {} % (Unhealthy below {} %)",
-                    limits.memory_available_percent, limits.memory_critical_percent
-                ),
-                Check::Swap => format!("at least {} MB", limits.swap_growth_mb),
-                Check::DiskWait => format!("at least {} %", limits.disk_wait_percent),
-                Check::Leak => format!(
-                    "rises in at least {} % of the steps, {} MB and {} MB/min",
-                    limits.leak_rising_steps_percent,
-                    limits.leak_growth_mb,
-                    limits.leak_growth_mb_per_minute
-                ),
-            };
-            let result = match exceeded {
-                Some(true) => "⚠ exceeded",
-                Some(false) => "✔ ok",
-                None => "– not checked",
-            };
-            row([
-                check.name().to_owned(),
-                figure.unwrap_or_else(|| MISSING.to_owned()),
-                limit,
-                result.to_owned(),
-            ])
-        })
+    let checks = figures.checks().into_iter().map(|(check, exceeded)| {
+        let figure = match check {
+            Check::CpuLoad => figures.cpu.as_ref().map(|cpu| {
+                format!(
+                    "{:.0} s at or above {} %",
+                    cpu.high_seconds, limits.cpu_load_percent
+                )
+            }),
+            Check::Memory => figures
+                .memory
+                .as_ref()
+                .map(|m| format!("lowest available {:.1} %", m.percent)),
+            Check::Swap => match figures.swap {
+                Swap::None => Some("no swap".to_owned()),
+                _ => figures.swap.growth().map(|mb| format!("{mb:+.1} MB")),
+            },
+            Check::DiskWait => figures
+                .cpu
+                .as_ref()
+                .map(|cpu| format!("mean {:.1} %", cpu.iowait)),
+            Check::Leak => figures.leaks_judged.then(|| processes(figures.leaks.len())),
+        };
+        let limit = match check {
+            Check::CpuLoad => format!("at least {} s", limits.cpu_load_seconds),
+            Check::Memory => format!(
+                "below {} % (Unhealthy below {} %)",
+                limits.memory_available_percent, limits.memory_critical_percent
+            ),
+            Check::Swap => format!("at least {} MB", limits.swap_growth_mb),
+            Check::DiskWait => format!("at least {} %", limits.disk_wait_percent),
+            Check::Leak => format!(
+                "rises in at least {} % of the steps, {} MB and {} MB/min",
+                limits.leak_rising_steps_percent,
+                limits.leak_growth_mb,
+                limits.leak_growth_mb_per_minute
+            ),
+        };
+        let result = match exceeded {
+            Some(true) => "⚠ exceeded",
+            Some(false) => "✔ ok",
+            None => "– not checked",
+        };
+        row([
+            check.name().to_owned(),
+            figure.unwrap_or_else(|| MISSING.to_owned()),
+            limit,
+            result.to_owned(),
+        ])
+    });
+    let rows = std::iter::once(restart_row(figures))
+        .chain(checks)
         .collect();
     table(["Check", "Figure", "Limit", "Result"], rows)
 }

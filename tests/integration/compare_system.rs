@@ -187,6 +187,27 @@ fn short(restart: bool) -> Recording {
 }
 
 #[test]
+fn a_restart_named_by_the_log_is_said_once() {
+    let mut after = Recording::idle(101);
+    after.log = vec![
+        "ERROR    Recording failed: the device restarted while the connection was lost".to_owned(),
+    ];
+
+    let text = compared(&Recording::idle(101), &after);
+
+    assert_eq!(verdict(&text), WORSE, "{text}");
+    assert_eq!(
+        findings(&text),
+        ["The device restarted during the recording"]
+    );
+    has(
+        &text,
+        "After: the device restarted, only what came before it counts.",
+    );
+    assert!(!text.contains("the recording failed"), "{text}");
+}
+
+#[test]
 fn a_restart_counts_also_when_nothing_else_can_be_compared() {
     let dir = TempDir::new().expect("a temporary directory");
     let (first, second) = (dir.path().join("before"), dir.path().join("after"));
@@ -521,4 +542,33 @@ fn figures_at_the_edges_are_named_or_said_to_be_missing() {
     let text = compare_of(&first, &second, &[]);
 
     has(&text, "- no figure is known in both recordings\n");
+}
+
+#[test]
+fn a_restart_that_may_be_unseen_is_not_called_none() {
+    let failed = || {
+        let mut recording = Recording::idle(101);
+        recording.log = vec!["ERROR    Recording failed: connection lost".to_owned()];
+        recording
+    };
+    let mut restarted = Recording::idle(101);
+    let mut sample = restarted.system[0];
+    sample.uptime = 10.0;
+    restarted.system.push(sample);
+    let idle = Recording::idle(101);
+
+    for (before, after, row) in [
+        (&idle, &failed(), "| no | – | – | – | – not compared |"),
+        (
+            &restarted,
+            &failed(),
+            "| yes | – | – | – | – not compared |",
+        ),
+        (&failed(), &restarted, "| – | yes | – | – | ⚠ worse |"),
+    ] {
+        let text = compared(before, after);
+
+        has(&text, &format!("| Restart of the device {row}"));
+        assert!(!text.contains("Not compared: restart"), "{text}");
+    }
 }

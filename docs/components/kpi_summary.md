@@ -24,9 +24,9 @@
   - A CPU load that the counters contradict is reported in a note, not corrected — the files keep the values of
     `idle_proc`, and the kernel version does not tell which source is right.
   - The notes are returned, not printed — only the command line talks to the user.
-  - The file names, the column names and the first and last line of `test.log` that `recorder` writes are repeated
-    here as text, without an import — a result directory is the interface between the two; the integration tests summarise
-    what a recording wrote.
+  - The file names, the column names, the first and last line of `test.log` and the failure text of a restart that
+    `recorder` writes are repeated here as text, without an import — a result directory is the interface between the
+    two; the integration tests summarise what a recording wrote.
   - The report is data first, and a writer lays it out — a further format needs only a writer.
   - Only `svg` knows the SVG format, and it knows nothing of recordings — a chart changes in one place.
   - Text from the device is marked in the report's data and escaped by the writer — a process name must not become markup.

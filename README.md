@@ -552,12 +552,20 @@ about the recording.
 | Verdict | Meaning |
 |---|---|
 | ✔ Healthy | no limit is exceeded |
-| ⚠ Needs attention | a limit is exceeded |
+| ⚠ Needs attention | a limit is exceeded, or the device restarted during the recording |
 | ✖ Unhealthy | available memory fell below the critical limit |
-| ? Unclear | no limit is exceeded, but the recording failed or is incomplete, or CPU load or available memory could not be checked |
+| ? Unclear | no limit is exceeded and no restart is seen, but the recording failed or is incomplete, or CPU load or available memory could not be checked |
 
-Findings are: too little available memory, a failed or incomplete recording, suspected leaks, a high CPU load, waiting
-for the disk, growth of the used swap, and the two processes with the most CPU time.
+Findings are: too little available memory, a restart of the device, a failed or incomplete recording, suspected leaks,
+a high CPU load, waiting for the disk, growth of the used swap, and the two processes with the most CPU time. The finding
+about memory names up to 3 processes with the most resident memory, from the last process sample at or before the lowest
+memory sample that gives it, else from the first one.
+
+The device **restarted during the recording** when the uptime falls in a CSV file, or when the recording failed because
+the device had restarted while the connection was lost, which is the usual case over SSH and ADB. Only what came before
+counts. The finding gives the time of the last sample before the restart. In the second case it stands for the failure
+too, which is not listed again. When a recording failed or is incomplete without such a sign, the check `Restart` says
+`not checked`: the device may have restarted unseen.
 
 | Key in `limits` | Default | The check is exceeded when |
 |---|---|---|
@@ -676,6 +684,8 @@ at most 120 seconds); only one ran `top`; only one holds process memory; the num
 differs by more than 5 %; the shorter lasted less than 90 % of the time of the longer; or no figure is known in both.
 The number of cores is calculated from the CPU counters, so cores switched on or off count as a difference. A restart
 that only the later recording has is named even then, so that a build that crashes the device is not hidden.
+For a recording that failed or is incomplete without a sign of a restart, the restart is `not compared`: it may have
+happened unseen.
 
 The file holds the verdict, at most 5 findings, a table of the device's figures, the programs by memory and by CPU (all
 processes of one name added up, all `kworker/…` as `kworker`; 10 rows, but every one that is worse or was not compared), and the limits used.

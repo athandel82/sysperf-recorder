@@ -448,4 +448,10 @@ fn a_restart_during_a_recording_ends_it_and_keeps_its_rows() {
     let err = String::from_utf8_lossy(&summary.stderr);
     assert_eq!(summary.status.code(), Some(0), "{err}");
     check_cpu_load(&result, &recording.device);
+    let report = fs::read_to_string(result.join("report.md")).expect("a report");
+    assert!(report.contains("**⚠ Needs attention**"), "{report}");
+    assert!(
+        report.contains(". **The device restarted during the recording**"),
+        "{report}"
+    );
 }

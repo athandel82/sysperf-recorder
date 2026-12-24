@@ -234,7 +234,10 @@ fn only_the_rows_before_a_restart_count() {
     );
     assert_eq!(
         findings(&report),
-        ["`b` and `a` use 100.0 % of the CPU time of all processes"]
+        [
+            RESTARTED,
+            "`b` and `a` use 100.0 % of the CPU time of all processes"
+        ]
     );
     has(&report, "| `a` | 1 | 0.4 | 0.4 | +0.0 |");
 }
@@ -354,7 +357,226 @@ fn cpu_and_memory_samples_after_a_restart_do_not_count() {
     after.uptime = 1110.0;
     recording.system.push(after);
 
-    assert_eq!(verdict(&report(&recording)), "**✔ Healthy**");
+    assert_eq!(verdict(&report(&recording)), "**⚠ Needs attention**");
+}
+
+const RESTARTED: &str = "The device restarted during the recording";
+
+/// The last line of a log that names the restart, as `recorder` writes it.
+const LOST_BY_RESTART: &str =
+    "ERROR    Recording failed: the device restarted while the connection was lost";
+
+/// Appends a CPU and memory sample of another start of the device.
+fn restart(recording: &mut Recording) {
+    let mut after = recording.system[0];
+    after.uptime = 10.0;
+    recording.system.push(after);
+}
+
+#[test]
+fn a_restart_is_a_finding_said_once_with_a_row_in_health() {
+    let by_uptime = {
+        let mut recording = Recording::idle(20);
+        restart(&mut recording);
+        recording
+    };
+    let by_log = {
+        let mut recording = Recording::idle(20);
+        recording.log = vec![LOST_BY_RESTART.to_owned()];
+        recording
+    };
+    let other_failure = {
+        let mut recording = Recording::idle(20);
+        restart(&mut recording);
+        recording.log = vec!["ERROR    Recording failed: interrupted by SIGINT".to_owned()];
+        recording
+    };
+    let critical = {
+        let mut recording = Recording::idle(20);
+        recording.system[5].available = 40_000;
+        recording.log = vec![LOST_BY_RESTART.to_owned()];
+        recording
+    };
+
+    for (case, recording, expected, sentence, first) in [
+        (
+            "by uptime",
+            by_uptime,
+            "**⚠ Needs attention**",
+            "** — The device restarted during the recording. No limit is exceeded.",
+            &[RESTARTED][..],
+        ),
+        (
+            "by log",
+            by_log,
+            "**⚠ Needs attention**",
+            "** — The device restarted during the recording. No limit is exceeded.",
+            &[RESTARTED],
+        ),
+        (
+            "with another failure",
+            other_failure,
+            "**⚠ Needs attention**",
+            "** — The device restarted during the recording. The recording failed. No limit",
+            &[RESTARTED, "The recording failed"],
+        ),
+        (
+            "with critical memory",
+            critical,
+            "**✖ Unhealthy**",
+            "** — The device restarted during the recording. Exceeded: memory short.",
+            &["Available memory fell to 4.0 %", RESTARTED],
+        ),
+    ] {
+        let report = report(&recording);
+
+        assert_eq!(verdict(&report), expected, "{case}\n{report}");
+        has(&report, sentence);
+        let titles = findings(&report);
+        assert_eq!(titles.get(..first.len()), Some(first), "{case}\n{report}");
+        let failed = titles.contains(&"The recording failed");
+        assert_eq!(failed, first.contains(&"The recording failed"), "{case}");
+        has(
+            &report,
+            "Last sample before it at 76 s; only what came before counts. Next: look for the \
+             cause in the log of the device.",
+        );
+        has(
+            &report,
+            "| Restart | restarted | none allowed | ⚠ restarted |",
+        );
+        has(
+            &report,
+            "- what came after a restart: the device restarted during the recording",
+        );
+    }
+    has(
+        &report(&Recording::idle(20)),
+        "| Restart | none | none allowed | ✔ ok |",
+    );
+}
+
+#[test]
+fn a_restart_that_may_be_unseen_is_not_checked() {
+    let failed = |log: &str| {
+        let mut recording = Recording::idle(20);
+        recording.log = vec![log.to_owned()];
+        recording
+    };
+    let mut restarted = failed("ERROR    Recording failed: connection lost");
+    restart(&mut restarted);
+
+    for (case, recording, row) in [
+        (
+            "lost connection",
+            failed("ERROR    Recording failed: connection lost"),
+            "| Restart | – | none allowed | – not checked |",
+        ),
+        (
+            "incomplete",
+            failed("INFO     Marker: Test_Main"),
+            "| Restart | – | none allowed | – not checked |",
+        ),
+        (
+            "failed after a restart",
+            restarted,
+            "| Restart | restarted | none allowed | ⚠ restarted |",
+        ),
+    ] {
+        let report = report(&recording);
+
+        has(&report, row);
+        let sentence = report
+            .lines()
+            .find(|line| line.contains("** — "))
+            .expect("a verdict");
+        assert!(
+            !sentence.to_lowercase().contains("not checked: restart"),
+            "{case}\n{report}"
+        );
+    }
+}
+
+#[test]
+fn the_time_of_a_restart_is_that_of_the_earliest_file() {
+    let mut recording = Recording::idle(61);
+    restart(&mut recording);
+    recording.processes.truncate(11);
+    recording
+        .processes
+        .push((30.0, vec![task(1, "init", 5, 10)]));
+
+    has(&report(&recording), "Last sample before it at 200 s;");
+}
+
+/// Short memory at 200 s. `a` is the largest until it ends after 200 s; `d` grows most.
+fn short_memory() -> Recording {
+    let mut recording = Recording::idle(101);
+    recording.page_kb = Some(1024);
+    recording.system[50].available = 150_000;
+    for (i, (_, tasks)) in recording.processes.iter_mut().enumerate() {
+        *tasks = vec![
+            task(2, "b", 0, 200),
+            task(3, "c", 0, 100),
+            task(4, "d", 0, 10 + 5 * i as u64),
+        ];
+        if i <= 10 {
+            tasks.push(task(5, "a", 0, 300));
+        }
+    }
+    recording
+}
+
+#[test]
+fn short_memory_names_the_largest_processes_of_that_time() {
+    let at_200 = short_memory();
+    let mut unreadable = short_memory();
+    for task in &mut unreadable.processes[10].1 {
+        task.rss = "?".to_owned();
+    }
+    let mut early = short_memory();
+    early.system[50].available = 500_000;
+    early.system[0].available = 150_000;
+    for task in &mut early.processes[0].1 {
+        task.rss = "?".to_owned();
+    }
+
+    for (recording, expected) in [
+        (
+            at_200,
+            "at 200 s. Largest processes at 200 s: `a` 300.0 MB, `b` 200.0 MB, `c` 100.0 MB. \
+             Next: start with them.",
+        ),
+        (
+            unreadable,
+            "at 200 s. Largest processes at 180 s: `a` 300.0 MB, `b` 200.0 MB, `c` 100.0 MB.",
+        ),
+        (
+            early,
+            "at 0 s. Largest processes at 20 s: `a` 300.0 MB, `b` 200.0 MB, `c` 100.0 MB.",
+        ),
+    ] {
+        has(&report(&recording), expected);
+    }
+}
+
+#[test]
+fn short_memory_with_one_or_no_known_process() {
+    let mut one = Recording::idle(20);
+    one.page_kb = Some(1024);
+    one.system[5].available = 150_000;
+    let mut none = Recording::idle(20);
+    none.page_kb = None;
+    none.system[5].available = 150_000;
+
+    has(
+        &report(&one),
+        "Largest process at 20 s: `init` 10.0 MB. Next: start with it.",
+    );
+    has(
+        &report(&none),
+        "at 20 s. Which process held the most is not known, see Not in this report.",
+    );
 }
 
 /// The charts in `directory`, by the name after `report-`.
