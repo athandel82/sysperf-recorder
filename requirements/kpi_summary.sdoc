@@ -88,6 +88,17 @@ RATIONALE: A wrong idle time of the kernel would go unnoticed without a second s
 COMMENT: Column CpuLoad2.mean. The term counter load is defined in the glossary. The Python tool leaves out nice and steal.
 
 [REQUIREMENT]
+UID: REQ-KPI-016
+STATUS: Approved
+FEATURE: FEAT-SYSPERF-SUMMARY-CPU
+VERIFICATION_METHOD: test
+TEST_LEVELS: integration
+TITLE: Unreliable CPU load
+STATEMENT: If a recording holds an unreliable CPU load, the KPI summary shall give a note that names CpuLoad2.mean as the value to use.
+RATIONALE: The tester would take a busy device for an idle one, or the reverse, on kernels that update the idle time late.
+COMMENT: The term unreliable CPU load is defined in the glossary. The note goes to standard error and gives the largest difference; the KPI files and the exit code stay the same.
+
+[REQUIREMENT]
 UID: REQ-KPI-003
 STATUS: Approved
 FEATURE: FEAT-SYSPERF-SUMMARY-MEMORY

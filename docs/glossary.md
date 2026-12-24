@@ -28,6 +28,7 @@
 | KPI file | a text file or plot with values calculated from the CSV files of a recording |
 | CPU load | 100 % minus the idle share, for the time between two CPU samples; waiting for the disk (`iowait`) counts as load |
 | counter load | the share of the CPU time between two CPU samples in which the cores were not idle, by the counters of the `cpu` line of `/proc/stat`; `guest` and `guest_nice` are part of `user` and `nice`; for a phase, over all its intervals together; waiting for the disk (`iowait`) counts as load |
+| unreliable CPU load | a CPU load that differs from the counter load of the same interval by more than 10 percentage points; intervals under 1 second do not count |
 | CPU share | the part of the CPU time between two CPU samples that one counter of the `cpu` line except `idle`, `guest` and `guest_nice` grew by, in percent of all cores |
 | used memory | `MemTotal` minus `MemFree` |
 | really used memory | `MemTotal` minus `MemAvailable`; on a kernel without `MemAvailable`, minus `MemFree`, `Buffers` and `Cached`, plus `Shmem` |

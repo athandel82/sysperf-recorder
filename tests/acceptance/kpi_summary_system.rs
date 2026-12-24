@@ -1505,3 +1505,81 @@ fn a_process_row_that_cannot_be_read() {
         assert!(!directory.join(CPU).exists());
     }
 }
+
+/// Records `/proc/uptime` and the counters of a device with 1 core, one pair per sample.
+fn one_core(dir: &Path, samples: &[(&str, &str)]) -> PathBuf {
+    let time = (4 * (samples.len() - 1) + 1).to_string();
+    let answers = samples.iter().map(|(uptime, ticks)| {
+        let memory = NEW_KERNEL[0];
+        Ok(format!("{uptime}\ncpu  {ticks}\ncpu0 1 1 1 1\n{memory}"))
+    });
+    let device = FakeDevice::new(answers);
+    let outcome = record(dir, &["-t", &time], &device, &FakeClock::new());
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
+    without_kpi_files(outcome.result())
+}
+
+/// The note about an unreliable CPU load with the largest difference `points`.
+fn unreliable(points: &str) -> String {
+    format!(
+        "note: CpuLoad.mean, CpuLoad.min and CpuLoad.max are unreliable: idle time and CPU counters \
+         differ by up to {points} percentage points; use CpuLoad2.mean\n"
+    )
+}
+
+/// The exit code and standard error of a summary of the samples of [`one_core`].
+fn cpu_notes(samples: &[(&str, &str)]) -> (u8, String) {
+    let dir = TempDir::new().expect("temporary directory");
+    let (code, _, err) = summary(&one_core(dir.path(), samples));
+    (code, err)
+}
+
+/// @verifies: REQ-KPI-016 -- trigger "a recording holds an unreliable CPU load", asserts response
+///     "give a note that names CpuLoad2.mean as the value to use"
+///
+/// STATEMENT: If a recording holds an unreliable CPU load, the KPI summary shall give a note that
+/// names CpuLoad2.mean as the value to use.
+#[test]
+fn req_req_kpi_016_unreliable_cpu_load() {
+    // Given: idle shares of 100 % and 40 % where the counters say 25 % and 60 % idle
+    let samples = [
+        ("1000.00 500.00", "0 0 0 1000"),
+        ("1004.00 504.00", "300 0 0 1100"),
+        ("1008.00 505.60", "460 0 0 1340"),
+    ];
+
+    // When: it is summarised
+    let (code, notes) = cpu_notes(&samples);
+
+    // Then: a note gives the largest difference, 75, and the value to use
+    assert_eq!((code, notes), (0, unreliable("75")));
+}
+
+#[test]
+fn a_difference_up_to_10_points_or_a_single_sample_gives_no_note() {
+    // Idle share 60 % where the counters say 50 % idle
+    let limit = [
+        ("1000.00 500.00", "0 0 0 1000"),
+        ("1004.00 502.40", "200 0 0 1200"),
+    ];
+    // 4 % against 14 %: 10 points that come out a little above 10 as floats
+    let rounded = [
+        ("1000.00 500.00", "0 0 0 1000"),
+        ("1004.00 503.84", "56 0 0 1344"),
+    ];
+    for samples in [&limit[..], &limit[..1], &rounded[..]] {
+        assert_eq!(cpu_notes(samples), (0, String::new()), "{samples:?}");
+    }
+}
+
+#[test]
+fn an_interval_under_a_second_gives_no_note() {
+    // Both sources say 25 % load in 4 s; then 0 % against 100 % in 0.5 s
+    let samples = [
+        ("1000.00 500.00", "0 0 0 1000"),
+        ("1004.00 503.00", "100 0 0 1300"),
+        ("1004.50 503.50", "150 0 0 1300"),
+    ];
+
+    assert_eq!(cpu_notes(&samples), (0, String::new()));
+}

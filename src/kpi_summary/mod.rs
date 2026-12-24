@@ -14,7 +14,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use cpu::{CpuRow, cpu_loads};
+use cpu::{CpuRow, cpu_loads, largest_difference};
 use csv_table::CsvTable;
 use memory::{MemoryRow, memory_usages};
 use process_memory::{LibraryRow, Processes};
@@ -29,6 +29,10 @@ const STARTUP_WINDOWS: [(&str, f64); 2] = [
     ("KPI_StartupTop_60.txt", 60.0),
     ("KPI_StartupTop_120.txt", 120.0),
 ];
+
+/// The difference between CPU load and counter load, in percentage points, above which the CPU load
+/// of a recording is unreliable: where both sources are right, they agree within rounding.
+const UNRELIABLE_DIFFERENCE: f64 = 10.0;
 
 /// A recording cannot be summarised.
 #[derive(Debug, thiserror::Error)]
@@ -72,8 +76,8 @@ pub enum SummaryError {
 pub struct Summary {
     /// The paths of the KPI files written.
     pub files: Vec<PathBuf>,
-    /// What a reader of the files has to know, one line each: the recording is not complete, or a
-    /// KPI file is missing because there is no sample for it.
+    /// What a reader of the files has to know, one line each: the recording is not complete, a KPI
+    /// file is missing because there is no sample for it, or a value is not reliable.
     pub notes: Vec<String>,
 }
 
@@ -90,6 +94,8 @@ pub struct Summary {
 ///     the KPI files that need only the other CSV files"
 /// @satisfies: REQ-KPI-011 -- trigger "a summary leaves out a KPI file", response "remove the one
 ///     of an earlier summary from the result directory"
+/// @satisfies: REQ-KPI-016 -- trigger "a recording holds an unreliable CPU load", response "give a
+///     note that names CpuLoad2.mean as the value to use" via `largest_difference`
 pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
     let log = directory.join("test.log");
     // The recording may have ended inside a character of the last line.
@@ -166,6 +172,14 @@ pub fn summarise(directory: &Path) -> Result<Summary, SummaryError> {
     if !memory.is_empty() {
         contents.push(("Memory.txt", timeline::memory_table(&memory).into_bytes()));
         contents.push(("Memory.png", plot::memory("Memory.png", &memory)?));
+    }
+    let difference = largest_difference(&cpu_rows);
+    // With a tolerance: exactly the limit can come out a little above it as a float.
+    if let Some(points) = difference.filter(|&points| points - UNRELIABLE_DIFFERENCE > 1e-6) {
+        notes.push(format!(
+            "CpuLoad.mean, CpuLoad.min and CpuLoad.max are unreliable: idle time and CPU counters \
+             differ by up to {points:.0} percentage points; use CpuLoad2.mean"
+        ));
     }
     if cpu.len() < cpu_rows.len() || memory.len() < memory_rows.len() {
         notes.push("the device restarted: CpuLoad2 and Memory end before that".to_owned());

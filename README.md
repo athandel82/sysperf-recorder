@@ -249,7 +249,8 @@ because `top` covers only 3 of the 4 seconds between the two rows.
 The `top` of BusyBox prints this line as `CPU:  12% usr   3% sys ...  84% idle ...`: take 100 − `idle` of it. Its column
 `%CPU` of a process is a share of **all cores**, that of the `top` of procps a share of **one core**. BusyBox also prints
 the whole command line of each process, which can hold passwords: look through `top.txt` before you pass it on. On a
-kernel before 5.16, `idle_proc` can be wrong, see [Compatibility](docs/compatibility.md).
+kernel before 5.16, `idle_proc` can be wrong (see [Summary](#summary)): compare with `Total_CPU_Load` of the next
+row of `CpuLoad2.txt` there.
 
 ## Reading from the storage
 
@@ -421,6 +422,18 @@ An interval is the time between two rows and belongs to the phase it ends in.
 Time in which a core waits for the disk counts as load in all these values, because the kernel does not count it as idle.
 A high load can therefore mean waiting instead of computing, above all with `fsread_stress`. `IOWait_pct` of
 `CpuLoad2.txt` shows how much it was in percent, and the growth of the counter `iowait` in `sysStat.csv` in clock ticks.
+
+**Idle time on older kernels.** A kernel without the fix updates the idle time of `/proc/uptime` late while a core
+sleeps: mainline before 5.16; stable kernels have the fix from 5.15.3 and by 5.10.80, 5.4.y (seen in 5.4.250) and older
+do not. `idle_proc` and with it `CpuLoad.mean`, `CpuLoad.min` and `CpuLoad.max` can then be wrong. The counters of
+`/proc/stat`, and so `CpuLoad2.mean` and `CpuLoad2.txt`, are not affected. The two sources can also split waiting for
+the disk differently.
+
+When the two sources differ by more than 10 percentage points in an interval of 1 second or more, `summary` and `test`
+print a note on standard error with the largest difference; use `CpuLoad2.mean` then. No note does not prove that
+`CpuLoad.*` is exact: on a kernel before 5.16, prefer `CpuLoad2.mean` and `CpuLoad2.txt` anyway. The column `idle_proc`
+of `sysMem.csv`, `sysProc.csv` and `sysSmaps.csv` has the same fault. Before 3.2 the counter `idle` is late too, so
+single rows of both sources are unreliable; over a long phase `CpuLoad2.mean` is still the better value.
 
 `KPI_MemoryUsage.txt` holds means over the samples of the phase; 1 MB is 1024 kB.
 

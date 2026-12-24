@@ -39,6 +39,15 @@ struct Recording {
     _dir: TempDir,
     result: PathBuf,
     out: String,
+    err: String,
+}
+
+/// The note about an idle time that the counters contradict by up to `points` percentage points.
+fn unreliable(points: &str) -> String {
+    format!(
+        "note: CpuLoad.mean, CpuLoad.min and CpuLoad.max are unreliable: idle time and CPU counters \
+         differ by up to {points} percentage points; use CpuLoad2.mean\n"
+    )
 }
 
 fn samples() -> PathBuf {
@@ -61,10 +70,11 @@ fn record(sample: &Path, top_file: &Path) -> Recording {
         &connect,
         &FakeClock::new(),
     );
-    assert_eq!((outcome.code, outcome.err.as_str()), (0, ""));
+    assert_eq!(outcome.code, 0, "{}", outcome.err);
     Recording {
         result: outcome.result().to_owned(),
         out: outcome.out,
+        err: outcome.err,
         _dir: dir,
     }
 }
@@ -249,6 +259,12 @@ fn check_form(name: &str, form: &Form) {
         assert!(!log.contains(" WARNING "), "{log}");
         let printed = format!("{}\n", result.display());
         assert_eq!(recording.out, printed);
+        let note = if form.idle_late {
+            unreliable("69")
+        } else {
+            String::new()
+        };
+        assert_eq!(recording.err, note, "{name} with {top_file:?}");
         for (file, lines) in expected(form) {
             assert_eq!(rows_of(result, file), lines, "{file} with {top_file:?}");
         }
@@ -345,6 +361,15 @@ fn check_sample(sample: &Path) {
     assert!((2..=3).contains(&count), "{sample:?}: {count} moments");
     let recording = record(sample, &sample.join("top.txt"));
     let result = &recording.result;
+    // A further sample may lag, by any number of points; nothing else is said.
+    let (start, end) = (unreliable("#"), "percentage points; use CpuLoad2.mean\n");
+    let start = start.split('#').next().expect("a first part");
+    let err = recording.err.as_str();
+    assert!(
+        err.is_empty()
+            || (err.lines().count() == 1 && err.starts_with(start) && err.ends_with(end)),
+        "{sample:?}: {err}"
+    );
     check_counters(sample, result);
     check_memory(sample, result);
     check_processes(sample, result);

@@ -19,6 +19,8 @@
   - All KPIs are calculated before a file is written or removed — an error leaves no half summary.
   - The font of the plots is embedded — the picture is the same on every host and needs no system library.
   - The text file of a plot holds exactly what the plot shows; only `plot` knows `plotters` and `png`.
+  - A CPU load that the counters contradict is reported in a note, not corrected — the files keep the values of
+    `idle_proc`, and the kernel version does not tell which source is right.
   - The notes are returned, not printed — only the command line talks to the user.
   - The file names, the column names and the first and last line of `test.log` that `recorder` writes are repeated
     here as text, without an import — a result directory is the interface between the two; the integration tests summarise

@@ -20,6 +20,10 @@ const BUSY: [(&str, bool); COUNTERS] = [
 /// The number of counters besides `idle`.
 pub(super) const COUNTERS: usize = 7;
 
+/// The seconds an interval needs to be compared: in a shorter one, rounding to hundredths of a
+/// second and to clock ticks alone makes the two sources differ widely.
+const COMPARABLE_SECONDS: f64 = 1.0;
+
 /// What a row of `sysStat.csv` says about the CPU load.
 pub(super) struct CpuRow {
     marker: String,
@@ -140,6 +144,22 @@ impl Interval<'_> {
     }
 }
 
+/// The largest difference between the CPU load and the counter load of one interval, in percentage
+/// points; `None` without an interval of at least [`COMPARABLE_SECONDS`] that has both.
+pub(super) fn largest_difference(rows: &[CpuRow]) -> Option<f64> {
+    intervals(rows)
+        .iter()
+        .filter_map(|interval| {
+            let (load, seconds) = interval.load?;
+            let counter_load = interval.shares()?.load;
+            // The difference of two uptimes is compared in their hundredths: as a float, 1 s can
+            // come out a little short.
+            ((seconds * 100.0).round() >= COMPARABLE_SECONDS * 100.0)
+                .then(|| (load - counter_load).abs())
+        })
+        .reduce(f64::max)
+}
+
 /// The CPU load of each phase, in the order of the recording. An interval belongs to the phase it
 /// ends in and counts for the time it covers, so that one made longer by a skipped sample does too.
 ///
@@ -256,6 +276,36 @@ mod tests {
             let loads = cpu_loads(&rows);
 
             assert_eq!(loads, [load("a", [None; 4], rows.len())], "{case}");
+        }
+    }
+
+    #[test]
+    fn the_largest_difference_is_of_the_intervals_with_both_loads_and_long_enough() {
+        // Every interval has 100 ticks more idle and 100 more busy than the one before: 50 % load
+        let ends = |second: f64, share: Option<f64>| {
+            [
+                row("a", 10.0, None, 100.0, 200.0),
+                row("a", second, share, 200.0, 400.0),
+            ]
+        };
+        let both = [
+            row("a", 10.0, None, 100.0, 200.0),
+            row("a", 14.0, Some(70.0), 200.0, 400.0),
+            row("a", 18.0, Some(10.0), 300.0, 600.0),
+        ];
+        let across = [
+            row("a", 1023.07, None, 100.0, 200.0),
+            row("a", 1024.07, Some(90.0), 200.0, 400.0),
+        ];
+        for (case, rows, expected) in [
+            ("1 s, a little less as a float", &across[..], Some(40.0)),
+            ("the larger of 20 and 40 points", &both[..], Some(40.0)),
+            ("1 s", &ends(11.0, Some(90.0)), Some(40.0)),
+            ("under 1 s", &ends(10.5, Some(90.0)), None),
+            ("no CPU load", &ends(14.0, None), None),
+            ("one sample", &both[..1], None),
+        ] {
+            assert_eq!(largest_difference(rows), expected, "{case}");
         }
     }
 
