@@ -1,2 +1,2 @@
    marker  MemUsed.mean(%)  MemReallyUsed.mean(%)  MemUsed.mean(MB)  MemReallyUsed.mean(MB)  MemTotal(MB)  count
-Test_Main            41.11                  24.60           1578.77                  944.79       3840.00     34
+Test_Main            33.24                  14.51           1276.52                  557.10       3840.00     34

@@ -48,19 +48,19 @@ fn the_load_example_has_the_expected_figures_and_findings() {
         [
             "`media_server` keeps growing: suspected leak",
             "`nav_engine` keeps growing: suspected leak",
-            "CPU load at or above 80 % for 48 s",
-            "Swap use grew by 127.0 MB",
-            "`media_server` and `nav_engine` use 71.4 % of the CPU time of all processes",
+            "CPU load at or above 80 % for 44 s",
+            "Swap use grew by 127.1 MB",
+            "`media_server` and `nav_engine` use 71.9 % of the CPU time of all processes",
         ],
         "{report}"
     );
     for text in [
         "600 s · 4 cores",
-        "Mean CPU load 44.7 %, lowest available memory 1588.5 MB (41.4 %)",
+        "Mean CPU load 40.0 %, lowest available memory 3045.3 MB (79.3 %)",
         "+85.2 MB in 10 minutes",
-        "+24.5 MB in 10 minutes, 2.0 MB/min",
-        "Highest 85.3 % at 344 s",
-        "| 1.3 % (limit 10 %) | 2 (processes) |",
+        "+24.5 MB in 10 minutes, 2.5 MB/min",
+        "Highest 91.0 % at 356 s",
+        "| 1.4 % (limit 10 %) | 2 (processes) |",
     ] {
         has(&report, text);
     }
@@ -75,7 +75,7 @@ fn the_startup_example_is_healthy_and_judges_no_leak() {
     assert_eq!(verdict(&report), "**✔ Healthy**", "{report}");
     has(
         &report,
-        "Mean CPU load 45.9 %, lowest available memory 2768.3 MB (72.1 %)",
+        "Mean CPU load 41.1 %, lowest available memory 3205.2 MB (83.5 %)",
     );
     has(
         &report,
@@ -779,13 +779,13 @@ fn the_startup_example_says_how_the_startup_went() {
 
     let report = report_of(copy.path());
 
-    has(&report, "The load settled 62 s after the start.");
+    has(&report, "The load settled 57 s after the start.");
     assert_eq!(
         startup_list(&report),
         [
-            "- The recording began 14 s after the start of the device; what came before is not in \
+            "- The recording began 13 s after the start of the device; what came before is not in \
              it.",
-            "- Settled after 62 s: from then on the load stayed below 50 % for at least 30 s.",
+            "- Settled after 57 s: from then on the load stayed below 50 % for at least 30 s.",
             "- Of the processes below, `ota_agent` started last, after 72 s.",
         ]
     );
@@ -796,10 +796,10 @@ fn the_startup_example_says_how_the_startup_went() {
     assert_eq!(rows.len(), 12, "{report}");
     assert_eq!(
         rows[0],
-        "| Program | PID | Started after | CPU time until 44 s | CPU time until 104 s |"
+        "| Program | PID | Started after | CPU time until 43 s | CPU time until 103 s |"
     );
-    assert_eq!(rows[2], "| `nav_engine` | 561 | 34 s | 16.9 s | 58.2 s |");
-    assert_eq!(rows[5], "| `ota_agent` | 702 | 72 s | – | 11.7 s |");
+    assert_eq!(rows[2], "| `nav_engine` | 561 | 34 s | 16.6 s | 57.5 s |");
+    assert_eq!(rows[5], "| `ota_agent` | 702 | 72 s | – | 15.6 s |");
     has(
         &report,
         "CPU time after the last process sample of the first 60 and 120 s is not counted. \

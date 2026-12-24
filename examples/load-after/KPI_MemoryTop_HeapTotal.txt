@@ -2,9 +2,9 @@ ProcId      ProcName  HeapTotal_Start  HeapTotal_End  HeapTotal_Delta
      1       systemd             3100           3100                0
    208      journald             4448           4448                0
    431      netlinkd             4200           4200                0
-   547  media_server            38000         104000            66000
-   574    nav_engine           102144         126144            24000
-   611     hmi_shell           276040         276040                0
-   655    sensor_hub             5200          42064            36864
-   719     ota_agent             8800           8800                0
+   547  media_server            38000         197760           159760
+   574    nav_engine            96000         152000            56000
+   611     hmi_shell           211000         211000                0
+   655    sensor_hub             5200          41348            36148
+   719     ota_agent            12800          12800                0
    768  diag_service             3400           3400                0

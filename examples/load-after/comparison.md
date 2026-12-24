@@ -5,26 +5,26 @@
 
 **⚠ Got worse** — Worse: available memory, CPU load, 2 programs.
 
-1. **Lowest available memory fell by 6.3 points**  
-   From 41.4 to 35.0 % of the total. Next: see which program grew.
-2. **Mean CPU load rose by 7.4 points**  
-   From 44.7 to 52.2 % of all cores. Next: see which program grew.
+1. **Lowest available memory fell by 6.6 points**  
+   From 79.3 to 72.7 % of the total. Next: see which program grew.
+2. **Mean CPU load rose by 7.8 points**  
+   From 40.0 to 47.8 % of all cores. Next: see which program grew.
 3. **`sensor_hub` has a suspected leak**  
-   It grew by 35.3 MB, before by -0.7 MB. Next: see its course in report.md.
+   It grew by 35.3 MB, before by 0.0 MB. Next: see its course in report.md.
 4. **`hmi_shell` uses 210.0 MB more memory**  
-   From 141.6 to 351.6 MB (+148 %). Next: compare its heap in both reports.
-5. **`hmi_shell` uses 24.0 points more CPU**  
-   From 17.9 to 41.9 % of one core (+134 %). Next: compare its load in both reports.
+   From 145.3 to 355.3 MB (+144 %). Next: compare its heap in both reports.
+5. **`hmi_shell` uses 23.7 points more CPU**  
+   From 19.1 to 42.9 % of one core (+124 %). Next: compare its load in both reports.
 
 ## Details
 
 | Figure | Before | After | Change | Limit | Result |
 |---|---|---|---|---|---|
 | Restart of the device | no | no | – | – | ✔ ok |
-| Lowest available memory | 41.4 % | 35.0 % | -6.3 points | 5 points | ⚠ worse |
-| Mean CPU load | 44.7 % | 52.2 % | +7.4 points | 5 points | ⚠ worse |
-| Disk wait | 1.3 % | 1.3 % | +0.0 points | 5 points | ✔ ok |
-| Swap growth | 127.0 MB | 133.8 MB | +6.8 MB | 50 MB | ✔ ok |
+| Lowest available memory | 79.3 % | 72.7 % | -6.6 points | 5 points | ⚠ worse |
+| Mean CPU load | 40.0 % | 47.8 % | +7.8 points | 5 points | ⚠ worse |
+| Disk wait | 1.4 % | 1.4 % | +0.0 points | 5 points | ✔ ok |
+| Swap growth | 127.1 MB | 133.9 MB | +6.8 MB | 50 MB | ✔ ok |
 | Suspected leaks | 2 | 3 | +1 | 10 MB more growth | ⚠ worse |
 
 Worse suspected leak: `sensor_hub`
@@ -35,15 +35,15 @@ Mean resident memory (rss) over the process samples, in MB; the processes of one
 
 | Program | Before | After | Change | Result |
 |---|---|---|---|---|
-| `hmi_shell` | 141.6 | 351.6 | +210.0 | ⚠ worse |
-| `sensor_hub` | 12.9 | 30.9 | +18.0 | ✔ ok |
-| `nav_engine` | 190.9 | 196.9 | +6.0 | ✔ ok |
-| `journald` | 7.8 | 9.8 | +2.0 | ✔ ok |
-| `diag service` | 8.9 | 8.9 | +0.0 | ✔ ok |
-| `media_server` | 175.7 | 175.7 | +0.0 | ✔ ok |
-| `netlinkd` | 11.0 | 11.0 | +0.0 | ✔ ok |
-| `ota_agent` | 25.2 | 25.2 | +0.0 | ✔ ok |
-| `systemd` | 10.4 | 10.4 | +0.0 | ✔ ok |
+| `hmi_shell` | 145.3 | 355.3 | +210.0 | ⚠ worse |
+| `sensor_hub` | 13.4 | 31.1 | +17.6 | ✔ ok |
+| `nav_engine` | 190.8 | 196.8 | +6.0 | ✔ ok |
+| `journald` | 8.1 | 10.1 | +2.0 | ✔ ok |
+| `diag service` | 9.3 | 9.3 | +0.0 | ✔ ok |
+| `media_server` | 175.6 | 175.6 | +0.0 | ✔ ok |
+| `netlinkd` | 11.5 | 11.5 | +0.0 | ✔ ok |
+| `ota_agent` | 26.0 | 26.0 | +0.0 | ✔ ok |
+| `systemd` | 10.8 | 10.8 | +0.0 | ✔ ok |
 
 ### Programs by CPU
 
@@ -51,14 +51,14 @@ CPU time between the first and the last process sample, in percent of one core; 
 
 | Program | Before | After | Change | Result |
 |---|---|---|---|---|
-| `hmi_shell` | 17.9 | 41.9 | +24.0 | ⚠ worse |
-| `netlinkd` | 4.1 | 7.6 | +3.5 | ✔ ok |
-| `media_server` | 54.3 | 56.8 | +2.5 | ✔ ok |
-| `diag service` | 1.2 | 1.2 | +0.0 | ✔ ok |
-| `journald` | 2.8 | 2.8 | +0.0 | ✔ ok |
-| `nav_engine` | 52.6 | 52.6 | +0.0 | ✔ ok |
-| `ota_agent` | 9.0 | 9.0 | +0.0 | ✔ ok |
-| `sensor_hub` | 7.1 | 7.1 | +0.0 | ✔ ok |
+| `hmi_shell` | 19.1 | 42.9 | +23.7 | ⚠ worse |
+| `netlinkd` | 4.0 | 8.0 | +4.0 | ✔ ok |
+| `media_server` | 54.3 | 57.8 | +3.4 | ✔ ok |
+| `nav_engine` | 52.7 | 52.5 | -0.2 | ✔ ok |
+| `ota_agent` | 9.3 | 9.5 | +0.2 | ✔ ok |
+| `journald` | 2.8 | 2.7 | -0.1 | ✔ ok |
+| `sensor_hub` | 5.6 | 5.7 | +0.1 | ✔ ok |
+| `diag service` | 0.5 | 0.5 | +0.0 | ✔ ok |
 | `systemd` | 0.6 | 0.6 | +0.0 | ✔ ok |
 
 ### Limits used

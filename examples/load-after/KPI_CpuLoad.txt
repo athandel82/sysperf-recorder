@@ -1,2 +1,2 @@
    marker  CpuLoad.mean  CpuLoad2.mean  CpuLoad.min  CpuLoad.max  CpuLoad.len
-Test_Main         52.03          52.18        20.00        92.00          150
+Test_Main         47.84          47.84        17.00        94.00          150

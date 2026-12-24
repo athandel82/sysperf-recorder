@@ -12,8 +12,8 @@ their values as text, and write a **report** (`report.md`) that says whether the
 at first. The command `compare` says what got worse in a recording against an earlier one.
 Nothing of the summary of the Python tool is missing but its DLT files, which hold no data, and a few averages and ranges in the text files of the plots.
 
-[`examples/`](examples/README.md) shows what the reports look like, among them recordings of the scenarios `short`,
-`top_compare` and `fsread_stress`, made from synthetic data.
+[`examples/`](examples/README.md) shows what the reports look like: a recording of every scenario and a comparison of
+two, made from synthetic data.
 
 ## Get the program
 
@@ -205,7 +205,9 @@ The snapshot `Test_Start` holds no process memory, because reading it would slow
 The section `Startup` of the [report](#report) says when the load settled and which processes used the CPU time of the
 startup; `KPI_StartupTop_60.txt` and `KPI_StartupTop_120.txt` list more of them.
 `KPI_CpuLoad.txt`, `KPI_MemoryUsage.txt` and `KPI_ProcTop.txt` mean the same as for the other scenarios; the
-`KPI_MemoryTop_*.txt` files have one snapshot, so their `End` and `Delta` are `NaN`.
+`KPI_MemoryTop_*.txt` files have one snapshot, so their `End` and `Delta` are `NaN`. Their `_Start` columns hold that
+only snapshot, taken at the end of the recording. [`examples/load`](examples/load/report.md) is an example with two
+snapshots and all values.
 
 ### DLT messages
 
@@ -527,7 +529,9 @@ and only `..._Delta` is a difference.
 - A process that a snapshot does not hold (not yet started, ended or not readable) is `NaN` there and in `Delta`.
 - A process whose rows could not all be written to `sysSmaps.csv`, as on a full disk, has none there. A recording
   ended by force or by a power loss while they were written can keep a part of them, and too little memory.
-- With one snapshot only, as after a failed recording or for `startup`, `End` and `Delta` are `NaN`.
+- With one snapshot only, as after a failed recording or for `startup`, `End` and `Delta` are `NaN`. For `startup` the
+  `_Start` columns hold that snapshot, although it was taken at the end of the recording;
+  [`examples/load`](examples/load/report.md) is an example with all values.
 - A process without heap (or anonymous memory) in a snapshot that holds it has 0 there. The heap and anonymous files list
   only processes that have such memory in one of the two snapshots.
 - Named anonymous memory, such as Android's `[anon:libc_malloc]` (`[anon:…]`), counts only in `KPI_MemoryTop_Total.txt`,

@@ -16,20 +16,20 @@
 <text x="239.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">50 s</text>
 <text x="414.0" y="296.0" font-size="14.0" fill="#666666" text-anchor="middle">100 s</text>
 <text x="16.0" y="48.0" font-size="13.0" fill="#666666" text-anchor="start">Memory in RAM (rss) in MB; grey: 8 other processes</text>
-<path d="M99.0,146.8 L169.0,146.8 L239.0,146.8 L309.0,146.8 L379.0,146.8 L449.0,146.8 L519.0,146.8 L540.0,146.8" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
-<path d="M309.0,249.6 L379.0,249.6 L449.0,249.6 L519.0,249.6 L540.0,249.6" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
-<path d="M64.0,262.5 L99.0,262.5 L169.0,262.5 L239.0,262.5 L309.0,262.5 L379.0,262.5 L449.0,262.5 L519.0,262.5 L540.0,262.5" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
-<path d="M64.0,264.4 L99.0,264.4 L169.0,264.4 L239.0,264.4 L309.0,264.4 L379.0,264.4 L449.0,264.4 L519.0,264.4 L540.0,264.4" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
-<path d="M64.0,265.1 L99.0,265.1 L169.0,265.1 L239.0,265.1 L309.0,265.1 L379.0,265.1 L449.0,265.1 L519.0,265.1 L540.0,265.1" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
-<path d="M239.0,266.6 L309.0,266.6 L379.0,266.6 L449.0,266.6 L519.0,266.6 L540.0,266.6" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
-<path d="M64.0,267.8 L99.0,267.8 L169.0,267.8 L239.0,267.8 L309.0,267.8 L379.0,267.8 L449.0,267.8 L519.0,267.8 L540.0,267.8" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
-<path d="M64.0,269.0 L99.0,269.0 L169.0,269.0 L239.0,269.0 L309.0,269.0 L379.0,269.0 L449.0,269.0 L519.0,269.0 L540.0,269.0" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
-<path d="M169.0,102.0 L239.0,102.0 L309.0,102.0 L379.0,102.0 L449.0,102.0 L519.0,102.0 L540.0,102.0" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linejoin="round"/>
-<circle cx="540.0" cy="102.0" r="5" fill="#2a78d6" stroke="#ffffff" stroke-width="2"/>
-<text x="552.0" y="100.0" font-size="15.0" fill="#191919" text-anchor="start" font-weight="bold">nav_engine</text>
-<text x="552.0" y="117.0" font-size="14.0" fill="#666666" text-anchor="start">170.6 MB</text>
-<path d="M99.0,132.9 L169.0,132.9 L239.0,132.9 L309.0,132.9 L379.0,132.9 L449.0,132.9 L519.0,132.9 L540.0,132.9" fill="none" stroke="#eb6834" stroke-width="3" stroke-linejoin="round"/>
-<circle cx="540.0" cy="132.9" r="5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
-<text x="552.0" y="138.0" font-size="15.0" fill="#191919" text-anchor="start" font-weight="bold">hmi_shell</text>
-<text x="552.0" y="155.0" font-size="14.0" fill="#666666" text-anchor="start">140.3 MB</text>
+<path d="M99.0,219.1 L169.0,148.3 L239.0,148.3 L309.0,148.3 L379.0,148.3 L449.0,148.3 L519.0,148.3 L540.0,148.3" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M309.0,255.2 L379.0,249.5 L449.0,249.5 L519.0,249.5 L540.0,249.5" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,266.7 L99.0,264.3 L169.0,262.3 L239.0,262.3 L309.0,262.3 L379.0,262.3 L449.0,262.3 L519.0,262.3 L540.0,262.3" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,267.3 L99.0,265.5 L169.0,264.3 L239.0,264.3 L309.0,264.3 L379.0,264.3 L449.0,264.3 L519.0,264.3 L540.0,264.3" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,266.0 L99.0,265.0 L169.0,265.0 L239.0,265.0 L309.0,265.0 L379.0,265.0 L449.0,265.0 L519.0,265.0 L540.0,265.0" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M239.0,267.3 L309.0,266.5 L379.0,266.5 L449.0,266.5 L519.0,266.5 L540.0,266.5" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,268.9 L99.0,267.7 L169.0,267.7 L239.0,267.7 L309.0,267.7 L379.0,267.7 L449.0,267.7 L519.0,267.7 L540.0,267.7" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64.0,270.0 L99.0,269.1 L169.0,269.1 L239.0,269.1 L309.0,269.1 L379.0,269.1 L449.0,269.1 L519.0,269.1 L540.0,269.1" fill="none" stroke="#c2c2c2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M169.0,161.9 L239.0,103.8 L309.0,103.8 L379.0,103.8 L449.0,103.8 L519.0,103.8 L540.0,103.8" fill="none" stroke="#2a78d6" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="540.0" cy="103.8" r="5" fill="#2a78d6" stroke="#ffffff" stroke-width="2"/>
+<text x="552.0" y="101.8" font-size="15.0" fill="#191919" text-anchor="start" font-weight="bold">nav_engine</text>
+<text x="552.0" y="118.8" font-size="14.0" fill="#666666" text-anchor="start">168.8 MB</text>
+<path d="M99.0,182.0 L169.0,134.7 L239.0,134.7 L309.0,134.7 L379.0,134.7 L449.0,134.7 L519.0,134.7 L540.0,134.7" fill="none" stroke="#eb6834" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="540.0" cy="134.7" r="5" fill="#eb6834" stroke="#ffffff" stroke-width="2"/>
+<text x="552.0" y="139.8" font-size="15.0" fill="#191919" text-anchor="start" font-weight="bold">hmi_shell</text>
+<text x="552.0" y="156.8" font-size="14.0" fill="#666666" text-anchor="start">138.5 MB</text>
 </svg>

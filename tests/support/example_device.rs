@@ -2,6 +2,7 @@
 //! and its answers are pure functions of the story and the time on a fake clock. Integers only, so
 //! that every machine gives the same bytes.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -20,8 +21,10 @@ pub struct Story {
     pub args: &'static [&'static str],
     pub start: jiff::civil::DateTime,
     pub baseline: &'static str,
-    /// The uptime in seconds when the recording starts.
+    /// The uptime in seconds at second 0 of the story.
     pub uptime: u64,
+    /// The recording restarts the device first; the story begins with that restart.
+    pub restarts: bool,
     pub tasks: Vec<Task>,
     /// The disk wait in percent of one core.
     pub iowait: Course,
@@ -43,6 +46,8 @@ pub struct Task {
     /// 0: no real-time task. A real-time task locks its memory.
     pub rt_priority: u64,
     pub threads: u64,
+    /// Whether it was started on the serial console.
+    pub console: bool,
     /// Percent of one core.
     pub cpu: Course,
     /// `None`: a kernel thread.
@@ -72,10 +77,18 @@ const STACK: u64 = 132;
 /// Time of `top -b -n 2 -d 3`, where 3.1 s covers both lists, and of a read of the file.
 const TOP_TIME: Duration = Duration::from_millis(3100);
 const READ_TIME: Duration = Duration::from_secs(2);
-/// What the device used before the recording: ticks of disk wait, and interrupts per second.
+/// What the device used before the recording: ticks of disk wait, and interrupts per second. A
+/// device that restarts has used nothing yet.
 const IOWAIT_BEFORE: u64 = 18_000;
 const IRQ: u64 = 1;
 const SOFTIRQ: u64 = 4;
+/// The uptime of a device before the recording restarts it, and how long it is away.
+const UPTIME_BEFORE_RESTART: &str = "5000.00 16800.00\n";
+const BOOT_TIME: Duration = Duration::from_secs(12);
+/// `ttyS0`: major 4, minor 64.
+const SERIAL_CONSOLE: u64 = 4 * 256 + 64;
+/// The signals that the first process blocks while it waits for them.
+const BLOCKED_BY_INIT: u64 = 671_173_123;
 
 fn value(course: Course, second: u64) -> u64 {
     let Some(&(first, mut before)) = course.first() else {
@@ -314,7 +327,8 @@ impl Counters {
             nice: 0,
             system: 0,
             idle: 0,
-            iowait: IOWAIT_BEFORE + (0..n).map(|s| value(story.iowait, s)).sum::<u64>(),
+            iowait: IOWAIT_BEFORE * u64::from(!story.restarts)
+                + (0..n).map(|s| value(story.iowait, s)).sum::<u64>(),
             irq: IRQ * uptime,
             softirq: SOFTIRQ * uptime,
         };
@@ -364,6 +378,8 @@ impl Counters {
 pub struct ExampleDevice {
     story: Rc<Story>,
     clock: FakeClock,
+    /// The time on the clock at which the device was restarted.
+    rebooted: Rc<Cell<Option<Duration>>>,
 }
 
 impl ExampleDevice {
@@ -371,12 +387,14 @@ impl ExampleDevice {
         Self {
             story: Rc::new(story),
             clock: clock.clone(),
+            rebooted: Rc::default(),
         }
     }
 
     /// Hundredths of a second since the story began.
     fn now(&self) -> u64 {
-        (self.clock.elapsed().as_millis() / 10) as u64
+        let boot = self.rebooted.get().unwrap_or_default();
+        (self.clock.elapsed().saturating_sub(boot).as_millis() / 10) as u64
     }
 
     /// The tasks there are at `t`, in the order of the shell pattern `/proc/[0-9]*`.
@@ -480,7 +498,7 @@ impl ExampleDevice {
             ("Zswap", 0),
             ("Zswapped", 0),
             ("Dirty", 16 + noise(11, t / 400) % 60 * 4),
-            ("Writeback", 0),
+            ("Writeback", noise(13, t / 400) % 4 * 4),
             ("AnonPages", anonymous),
             ("Mapped", programs + LIBC + frames),
             ("Shmem", shmem),
@@ -566,8 +584,12 @@ impl ExampleDevice {
             number(parent),
             number(group),
             number(group),
-            "0".to_owned(),
-            "-1".to_owned(),
+            number(if task.console { SERIAL_CONSOLE } else { 0 }),
+            if task.console {
+                number(group)
+            } else {
+                "-1".to_owned()
+            },
             number(flags),
             number(minflt),
             number(children * 184_220),
@@ -588,10 +610,11 @@ impl ExampleDevice {
             number(user(start)),
             number(user(start + library * 1024)),
             number(user(stack)),
+            // kstkesp, kstkeip and signal
             "0".to_owned(),
             "0".to_owned(),
             "0".to_owned(),
-            "0".to_owned(),
+            number(if task.pid == 1 { BLOCKED_BY_INIT } else { 0 }),
             number(if kernel { 2_147_483_647 } else { 4096 }),
             number(user(17_663)),
             number(u64::from(state != "R" && task.threads == 1)),
@@ -602,7 +625,8 @@ impl ExampleDevice {
             number(task.rt_priority),
             // `SCHED_FIFO`
             number(u64::from(task.rt_priority > 0)),
-            number(majflt / 4),
+            // Delay accounting is off, and there is no virtual machine.
+            "0".to_owned(),
             "0".to_owned(),
             "0".to_owned(),
             number(user(start + 0x60_0000)),
@@ -761,7 +785,14 @@ impl DeviceConnection for ExampleDevice {
     fn execute(&mut self, command: &str) -> Result<String, ConnectionError> {
         let t = self.now();
         let head = || self.uptime_file(t) + &self.cpu_lines(t);
-        let answer = if command.starts_with("for pid in ") && command.contains("/smaps") {
+        let waits_for_restart = self.story.restarts && self.rebooted.get().is_none();
+        let answer = if command == "reboot" {
+            self.rebooted.set(Some(self.clock.elapsed()));
+            self.clock.advance(BOOT_TIME);
+            String::new()
+        } else if waits_for_restart && command == UPTIME_COMMAND {
+            UPTIME_BEFORE_RESTART.to_owned()
+        } else if command.starts_with("for pid in ") && command.contains("/smaps") {
             self.smaps(command, t)
         } else if command == UPTIME_COMMAND {
             self.uptime_file(t)

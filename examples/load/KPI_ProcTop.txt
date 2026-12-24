@@ -1,10 +1,10 @@
 PID       Command  CPU_%  TotalTime_Delta  UserTime_Delta  SystemTime_Delta  Samples
-533  media_server  54.28            32571           26057              6514       32
-561    nav_engine  52.55            31533           27749              3784       32
-602     hmi_shell  17.91            10749            7524              3225       32
-702     ota_agent   8.98             5391            2965              2426       32
-640    sensor_hub   7.09             4255            1702              2553       32
-418      netlinkd   4.14             2486            1119              1367       32
-212      journald   2.81             1689             844               845       32
-755  diag_service   1.20              721             433               288       32
-  1       systemd   0.60              360             144               216       32
+533  media_server  54.31            32586           24439              8147       32
+561    nav_engine  52.72            31633           23725              7908       32
+602     hmi_shell  19.13            11480            8610              2870       32
+702     ota_agent   9.32             5595            4197              1398       32
+640    sensor_hub   5.61             3364            2523               841       32
+418      netlinkd   3.96             2379            1785               594       32
+212      journald   2.78             1666            1249               417       32
+  1       systemd   0.55              332             249                83       32
+755  diag_service   0.48              288             216                72       32

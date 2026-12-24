@@ -8,8 +8,8 @@ and lie in `tests/acceptance/`; unlinked edge cases of the same entry point stay
 simulated device in a process of its own, over SSH, and compares the rows and KPI files with the load that device
 simulates, also across a restart, a lost connection and an unexpected restart; despite its name it is an integration
 test, run by default, because the device is a fake; `compat_system.rs` records and summarises the samples of
-`tests/samples/`, one load in the form of five kernels, compares every KPI file with values calculated by hand and
-records every sample folder it finds, comparing the CSV files with the sample's own files. It also runs
+`tests/samples/`: of one load in the form of five kernels it compares every KPI file with values calculated by hand, and
+it records every sample folder it finds, also the one collected in a container, comparing the CSV files with the sample's own files. It also runs
 `tools/collect-sample.sh`, which makes such a folder, on this machine, on a made-up device and with a hostile `top` and a
 `sed` that masks nothing; `SYSPERF_ROOT` puts a folder in front of the `/proc` and `/etc/issue` the script reads;
 `parity_system.rs` checks one against the Python tool's file names and column names, with a new and an old kernel; `scenarios_system.rs` runs the built program with each scenario over a local, an
@@ -17,9 +17,9 @@ SSH and an ADB connection; `kpi_system.rs` compares every line of every KPI file
 4 cores and an old one on 2, with values calculated by hand; `robustness_system.rs` checks that a failed or interrupted
 recording ends with a message and exit status 1 and can still be summarised, and that one goes on after a short loss of
 the SSH connection; `examples_system.rs` checks every file in
-`examples/`, pictures included, byte by byte: `short`, `top_compare` and `fsread_stress` against a new recording of
-`ExampleDevice`, and `load`, `startup` and `load-after` against what `summary` and `compare` write from their
-recordings; it also checks that each recorded report still tells its story. `report_system.rs` checks `report.md` on the examples, on failed, interrupted and partial recordings and with hostile names, mostly on result files that `tests/support/report.rs` writes. SVG charts are tested as text: coordinates of single marks
+`examples/`, pictures included, byte by byte against a new recording of `ExampleDevice` and the comparison of two of
+them; it checks that each report still tells its story, that only the columns it lists have no value in any example,
+and that `NaN` stands only where `examples/README.md` explains it. `report_system.rs` checks `report.md` on the examples, on failed, interrupted and partial recordings and with hostile names, mostly on result files that `tests/support/report.rs` writes. SVG charts are tested as text: coordinates of single marks
 calculated by hand, and which files exist; their look is checked by eye when the drawing changes. `compare_system.rs` checks
 `comparison.md` on the examples and on pairs of result files that differ in one thing. `tests/e2e/` records this machine with the built program
 over a local connection, keeps one core busy meanwhile and checks the KPI files against its own readings of `/proc`. It
